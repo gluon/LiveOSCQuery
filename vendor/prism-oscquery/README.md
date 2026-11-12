@@ -1,0 +1,325 @@
+# prism-oscquery
+
+OSCQuery server and client in pure Python, for scripts, tools and hosts that are
+not Max, Unity or TouchDesigner. It speaks OSCQuery with libossia (Max, Unity,
+score) and with PRISM's TouchDesigner component, and adds what PRISM measured as
+necessary between them: no echo to the sender, crossed writes resolved, values
+sent as one bundle per tick, reconnection by itself, and who follows whom
+(`?PEERS`, `CLIENT_NAME`).
+
+Made at [PRISM](https://www.prism.cnrs.fr/) (CNRS). MIT licence.
+
+Version 0.4.0, 2026-11-12:
+[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.4.0).
+The same code is the core of the TouchDesigner component
+`oscquery` of [prism-td-components](https://gitlab.prism.cnrs.fr/labo/outils/prism-td-components),
+which embeds a frozen copy of a version of this package and is not where it is
+developed. Every version: [CHANGELOG.md](CHANGELOG.md).
+
+## Requirements
+
+- Python 3.11 or later. Tested on 3.11.14, 3.12.11, 3.13.13 and 3.14.6, macOS 15
+  (arm64). Not tested on Windows or Linux.
+- [`websockets`](https://pypi.org/project/websockets/) 17 or later (BSD-3-Clause),
+  installed with the package.
+- For mDNS, the `mdns` extra: [`zeroconf`](https://pypi.org/project/zeroconf/)
+  0.151.5 or later (LGPL-2.1-or-later) and [`ifaddr`](https://pypi.org/project/ifaddr/)
+  0.2 or later (MIT). Without it a server still serves and a client still
+  connects by host and port; neither announces nor finds a device by name.
+
+The core (`prism_oscquery` without `net`) uses the standard library only.
+
+## Installation
+
+The repository is on the lab's GitLab, with the visibility *internal*: any
+user signed in to `gitlab.prism.cnrs.fr` can clone it, with no access to ask
+for. git asks for that sign-in (Git Credential Manager or a personal access
+token, as in the lab's GitLab onboarding guide). `pip` also needs PyPI, for
+`websockets`, `zeroconf` and the build backend `hatchling`. The package is not
+on PyPI.
+
+In a venv, at a version tag, here `v0.4.0` (the tags are listed on the
+repository's GitLab page; `@main` takes the latest work, untagged):
+
+```
+python3 -m venv .venv
+.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.4.0"
+```
+
+or from a clone:
+
+```
+git clone https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git
+cd prism-oscquery
+python3 -m venv .venv
+.venv/bin/python -m pip install ".[mdns]"
+```
+
+Leave out `[mdns]` to install `websockets` only. Check:
+
+```
+.venv/bin/python -c "import prism_oscquery; print(prism_oscquery.__version__)"
+```
+
+## Quick start
+
+A device with three parameters:
+
+```python
+from prism_oscquery.net import OscQueryServer
+
+server = OscQueryServer("synth", http_port=7110, osc_port=7111)
+server.add_float("/filter/cutoff", 1000.0, min=20.0, max=20000.0, clip="both")
+server.add_bool("/filter/on", True)
+server.add_pulse("/trigger")
+server.on_change(lambda address, values: print("written by a client:", address, values))
+
+with server:                        # start() ... close()
+    server.set("/filter/cutoff", 440.0)
+    input("serving on 7110, Enter to stop\n")
+```
+
+What a client gets at `http://127.0.0.1:7110/filter/cutoff`:
+
+```json
+{"FULL_PATH": "/filter/cutoff", "TYPE": "f", "ACCESS": 3, "DESCRIPTION": "/filter/cutoff", "CRITICAL": true,
+ "RANGE": [{"MIN": 20.0, "MAX": 20000.0}], "CLIPMODE": ["both"], "VALUE": [440.0]}
+```
+
+Without a `description`, a parameter is described by its address.
+
+Following that device from another Python:
+
+```python
+from prism_oscquery.net import OscQueryClient
+
+client = OscQueryClient(host="127.0.0.1", port=7110, name="my_script")
+# or OscQueryClient(device="synth"), found over mDNS and followed if it moves
+client.on_change(lambda address, values: print("from the device:", address, values))
+with client:
+    client.wait_connected(5)
+    print(client.parameters["/filter/cutoff"].style, client.get("/filter/cutoff"))   # Float (440.0,)
+    client.set("/filter/cutoff", 880.0)
+    input("following, Enter to stop\n")
+```
+
+The device shows `my_script` among the clients of its `?PEERS`. Everything public
+is in [docs/api.md](docs/api.md).
+
+## How it runs
+
+Each server and each client owns one thread and one asyncio loop, which alone
+touch the core, and ticks 60 times per second (`rate=`). The methods may be
+called from any thread: what they ask goes through a queue drained at the next
+tick. Callbacks run on the object's thread: they should not wait. The windows of
+the core are counted in ticks: the crossing window of the server is 10 ticks,
+167 ms at 60. Lowering `rate` widens it.
+
+Within a tick, a local change is never lost to a value received in the same
+tick. On a server the local value wins and reaches every client, its writer
+included; on a client the write leaves, and the value of the device is read back
+if the two crossed.
+
+## Examples
+
+Each one runs as it is, takes `--help`, and is run by a test of
+`tests/test_net_examples.py`.
+
+| Example | What it shows | Page |
+|---|---|---|
+| [`examples/server.py`](examples/server.py) | a device with five parameters, one of them moving by itself | [docs/examples/server.md](docs/examples/server.md) |
+| [`examples/client.py`](examples/client.py) | following a device by host and port, or by its name over mDNS | [docs/examples/client.md](docs/examples/client.md) |
+| [`examples/bridge.py`](examples/bridge.py) | a parameter of one device follows a parameter of another | [docs/examples/bridge.md](docs/examples/bridge.md) |
+| [`examples/peers.py`](examples/peers.py) | who follows a device and what each one listens to, read from `?PEERS` with urllib | [docs/examples/peers.md](docs/examples/peers.md) |
+
+## Conformance to the OSCQuery proposal
+
+Against the [OSCQuery proposal](https://github.com/Vidvox/OSCQueryProposal/blob/e3d8e3b/README.md)
+at commit `e3d8e3b`; "l." is the line of its `README.md`. The proposal has no
+version number and has no security: neither does this package (see Limits).
+
+| Proposal | Server (`OscQueryServer`) | Client (`OscQueryClient`) | Test |
+|---|---|---|---|
+| HTTP 1.1 server; WebSocket on the same port or another (l. 52) | HTTP and WebSocket on one port | WebSocket on `WS_PORT` if published, else on the HTTP port | `test_host_info_answers_on_the_http_port`; `WS_PORT` itself: not by a test |
+| Path of the URL is the OSC address (l. 63) | yes | yes | `test_tree_subtree_attribute_and_errors` |
+| Query of the URL is one attribute (l. 64) | yes; an attribute it does not know: 204, without a body | asks `?HOST_INFO` and `?VALUE` | `test_an_unknown_attribute_is_204_without_a_body` |
+| Fragment stripped and disregarded (l. 65) | yes | sends none | `test_the_fragment_of_a_path_is_disregarded` |
+| JSON answers, `application/json` (l. 66) | yes | yes | not by a test |
+| mDNS, `_oscjson._tcp.` (l. 67) | announced with the `mdns` extra, withdrawn at close | finds a device by its name with the `mdns` extra | `test_the_device_is_announced_where_it_listens_and_withdrawn_at_close`, `test_a_device_is_followed_by_its_name`; on real mDNS, `test_the_client_follows_a_device_by_its_name` (run with `PRISM_MDNS_TESTS=1`) |
+| Errors 204 and 400 (l. 70, 71) | 204 for an attribute it does not know, as l. 64 says; l. 71 says 400 for the same case | treats any error as a failed request | `test_an_unknown_attribute_is_204_without_a_body` |
+| Error 404 (l. 72) | for an address it does not have | as above | `test_an_unknown_path_is_not_found` |
+| Error 408, made by the client (l. 73) | | a request with no answer in time fails, and the connection is tried again | not by a test |
+| `FULL_PATH`, `CONTENTS`, `TYPE` (l. 79 to 81) | yes; a container has `ACCESS` 0 and no `TYPE` | yes; a leaf without `TYPE` or `FULL_PATH` is refused | `test_tree_subtree_attribute_and_errors`, `test_leaf_without_type_or_path_is_refused` |
+| `T` and `F` used interchangeably (l. 81, 132) | a toggle accepts `T`, `F` or a number; its `TYPE` is its value, as libossia publishes it | reads `T` and `F` as one toggle | `test_toggle_type_is_its_value`, `test_toggle_accepts_numbers_and_impulses_take_anything`, `test_null_booleans_take_their_value_from_the_typetag` |
+| `HOST_INFO`: `NAME`, `EXTENSIONS` (l. 82 to 84) | yes; `EXTENSIONS` lists only what it serves | reads them; sends `CLIENT_NAME`, `PRISM_NAME` and `START_OSC_STREAMING` only to a server that declares them | `test_host_info_lists_only_what_is_served`, `test_the_client_gives_no_name_to_a_server_that_does_not_declare_it`, `test_a_device_that_does_not_declare_osc_streaming_is_not_sent_the_command` |
+| `OSC_IP` (l. 85) | not published: the OSC server is at the HTTP server's address | used for writes over UDP, unless it is a loopback address from a device that is not on this machine | `test_values_written_over_udp_go_to_the_published_osc_ip`, `test_a_loopback_osc_ip_says_nothing_about_a_device_on_the_network` |
+| `OSC_PORT`, `OSC_TRANSPORT` (l. 86, 87) | published, `UDP` | writes over UDP only to `UDP`; OSC over TCP: no | `test_demo_host_info`, `test_user_change_falls_back_to_udp_on_the_discovered_host` |
+| `WS_IP` (l. 88) | not published | not used: a server may publish 127.0.0.1 while it is reached over the network; the host is the one discovered or given | `test_urls_use_the_discovered_host_not_ws_ip` |
+| `WS_PORT` (l. 89) | not published: same port as HTTP | used if published | `test_demo_host_info` (read); its use: not by a test |
+| `ACCESS` (l. 96 to 99) | 1 for read-only, 3 otherwise, 0 for containers | `ACCESS` 0 skipped, 1 read-only and refused locally | `test_readonly_is_access_one`, `test_read_only_is_refused_locally`, `test_every_type_case` |
+| `VALUE` (l. 100 to 102) | yes; a value not yet defined: `{}` | reads it; `{}` means no value yet | `test_a_value_not_yet_defined_is_an_empty_object`, `test_after_a_crossing_an_empty_object_means_no_value_yet` |
+| `RANGE`: `MIN`, `MAX`, `VALS` (l. 103 to 106) | `MIN` and `MAX` for numbers, `VALS` for a menu | yes; `VALS` on a string makes a menu | `test_float_range_follows_the_clamps`, `test_menu_publishes_its_names_and_strmenu_none`, `test_every_type_case` |
+| `DESCRIPTION` (l. 107) | yes | read, not given by the API | `test_tree_subtree_attribute_and_errors` |
+| `TAGS` (l. 108) | no | read, not given by the API | not by a test |
+| `EXTENDED_TYPE` (l. 109) | colors only, one name per component: `color.rgb.r`, `color.rgb.g`, `color.rgb.b` and `color.rgb.a`, the names libossia reads (the proposal's example, l. 477, writes `color.rgba.r` and the like) | a color is recognised by these names, in `EXTENDED_TYPE` or in `UNIT` | `test_rgb_and_rgba_carry_their_components_in_extended_type`, `test_color_as_libossia_writes_it` |
+| `UNIT` (l. 110) | declared; no leaf carries one | read for colors (above), given in `ParSpec.units` | `test_describe_gives_access_type_range_and_unit` |
+| `CRITICAL` (l. 111) | every leaf `true`, so that libossia writes on the WebSocket | writes on the WebSocket in any case | `test_every_leaf_is_critical_so_libossia_writes_on_the_websocket` |
+| `CLIPMODE` (l. 112) | published; what clients write is bounded as it says | bounds its own writes as it says | `test_clipmode_of_each_side`, `test_decode_bounds_as_the_clipmode_says`, `test_write_is_clamped_and_typed` |
+| `OVERLOADS` (l. 113) | no | no | |
+| `HTML` (l. 114) | no | no | |
+| A supported attribute absent from a node (l. 117; `{}`, l. 338 to 346) | `{}` for an attribute it knows that the node does not have | reads `{}` | `test_a_known_attribute_a_node_does_not_have_is_an_empty_object` |
+| One item per type; brackets make inner arrays (l. 118, 119) | publishes no brackets | reads inner arrays; a numeric `TYPE` with brackets such as `i[ff]i` becomes a parameter of its values | `test_nested_arrays_follow_the_brackets_of_the_type`, `test_a_type_with_brackets_also_reads_a_flat_array` |
+| `null` as a placeholder (l. 120) | | yes | `test_null_booleans_take_their_value_from_the_typetag` |
+| One value for all elements (l. 121) | always arrays | yes | `test_a_single_value_stands_for_every_element`, `test_a_single_value_may_stand_for_the_elements_of_an_inner_array` |
+| OSC types and their JSON (l. 125 to 133) | `f` and `i` of 1 to 4 components, `T`/`F`, `s`, `I` for a pulse | `f` and `i` of 1 to 4 components, `T`/`F`, `s`, `N` and `I`; `h`, `d`, `t`, `S`, `c`, `r`, `b`, `m` and more than 4 components skipped and logged | `test_every_type_case`, `test_json_value_types` |
+| WebSocket opened by the client (l. 141) | accepts it | opens it after reading `HOST_INFO` and the tree | `test_connecting_reads_the_tree_and_the_values` |
+| Text messages, JSON `COMMAND` and `DATA` (l. 142 to 144) | yes | yes | `test_other_commands`, `test_listen_and_ignore` |
+| Binary OSC on the WebSocket (l. 145) | yes, one bundle per client and per tick | yes, one bundle per tick | `test_the_values_of_a_tick_leave_as_one_bundle`, `test_a_frame_of_changes_goes_as_one_bundle_on_the_websocket` |
+| `LISTEN` (l. 149, 150) | values go only to the clients that listen | listens to every leaf it follows | `test_values_go_only_to_listeners_once_per_frame_last_value`, `test_path_added_as_an_address_fetches_the_node_then_listens` |
+| `LISTEN` is specific to the address (l. 151) | yes: a container delivers only its own address | | `test_listen_on_a_container_delivers_only_that_address` |
+| Connection broken: listen again (l. 152) | forgets the client | reconnects by itself and listens again | `test_closed_websocket_retries_with_a_growing_delay`, `test_reconnection_keeps_parameters_whose_type_did_not_change` |
+| `IGNORE` (l. 153, 154) | yes | | `test_ignore_stops_the_values`, `test_listen_and_ignore` |
+| `PATH_CHANGED` (l. 158 to 160) | not sent and not declared: it sends `PATH_ADDED` and `PATH_REMOVED` | reads it, as a string or as an object, and reads the tree again | `test_path_changed_as_a_string_reads_the_tree_again`, `test_path_changed_carries_a_string_in_the_proposal` |
+| `PATH_RENAMED` (l. 161 to 165) | no: addresses are not renamed | reads the tree again | `test_other_commands` (read); reading the tree again: not by a test |
+| `PATH_REMOVED` (l. 166) | yes, per tick | yes | `test_a_parameter_removed_while_serving_is_announced`, `test_path_removed_rebuilds_without_the_subtree` |
+| `PATH_ADDED` (l. 167) | the address, as libossia sends it, then `ATTRIBUTES_CHANGED` with the node | takes the address or the node | `test_tree_changes_are_batched_and_libossia_gets_the_node`, `test_path_added_as_libossia_sends_it_and_as_a_node` |
+
+## Extensions
+
+### PRISM extensions
+
+Each is declared in the `EXTENSIONS` of the server's `HOST_INFO`; the client uses
+it only on a server that declares it. `?PEERS` and `CLIENT_NAME` are the names
+PRISM proposes for OSCQuery; `?PRISM_CONNECTIONS` and `PRISM_NAME` are the
+earlier names, kept until PRISM's other clients use the new ones, then removed.
+
+| Key | What it does | Server | Client | Since | Test |
+|---|---|---|---|---|---|
+| `PEERS` | `GET /?PEERS`, at the root only: `CLIENTS` (`IP`, `PORT`, `NAME`, `OSC_PORT`, `SENDER_PORT`, `LISTEN`, `PACKETS`) and `SENDERS`, the UDP sources that are no client (`IP`, `PORT`, `PACKETS`, `LAST_MS`), most recent first. A field it cannot fill is omitted. On another path, as an attribute it does not know | answers it; `peers()` gives the same | | 0.4.0 | `tests/test_peers.py`, `test_peers_is_served_over_http_and_by_the_api` |
+| `CLIENT_NAME` | WebSocket text `{"COMMAND": "CLIENT_NAME", "DATA": "<name>"}`: the name the server shows for that client in `?PEERS` | accepts it, for that connection | sends `name=` on each connection | 0.4.0 | `test_a_client_name_shows_in_peers`, `test_the_client_gives_client_name_to_a_server_that_declares_it`, `test_the_device_sees_the_name_of_the_client` |
+| `PRISM_CONNECTIONS` | `GET /?PRISM_CONNECTIONS`, on any path: the keys of `?PEERS` in the format of ossia-prism `2.1.0+prism.10` (`""` and 0 for what is unknown, senders oldest first) | answers it; `connections()` gives the same | | 0.3.3 | `test_prism_connections_lists_clients_and_senders_as_libossia_does`, `test_prism_connections_shows_the_name_a_client_gave` |
+| `PRISM_NAME`, implied by `PRISM_CONNECTIONS` | the earlier `CLIENT_NAME` | accepts it | sends it to a server that declares `PRISM_CONNECTIONS` and not `CLIENT_NAME`; never both | 0.3.5 | `test_the_client_gives_its_name_to_a_server_that_declares_prism_connections`, `test_a_server_that_declares_both_gets_client_name_only` |
+
+### What it speaks of libossia
+
+Not in the proposal, spoken by libossia (Max, Unity, score):
+
+| Key | Server | Client | Test |
+|---|---|---|---|
+| `ATTRIBUTES_CHANGED` | declared; sent with the node after `PATH_ADDED` | reads the node again at the next tick | `test_tree_changes_are_batched_and_libossia_gets_the_node`, `test_attributes_changed_reads_the_node_at_the_frame_start` |
+| `OSC_STREAMING`, `START_OSC_STREAMING` | declared; the UDP ports a client gives (`LOCAL_SERVER_PORT`, `LOCAL_SENDER_PORT`) make its datagrams its own: not echoed to it | sends it only to a device that declares `OSC_STREAMING`, and only when writing over UDP | `test_a_udp_write_from_the_sender_port_a_client_announced_is_not_echoed_to_it`, `test_a_device_that_does_not_declare_osc_streaming_is_not_sent_the_command`, `test_a_client_writing_over_udp_declares_its_port_for_both_roles` |
+
+## Functions
+
+Every function of the package, with the version of the core that brought it,
+where it is documented and what tests it. A name that starts with `test_` is a
+test of `tests/`, run by `pytest`. Versions before 0.4.0 are those of the core
+inside the TouchDesigner component, where it was developed; the `net` layer,
+which makes it a package, came with 0.4.0.
+
+| Function | Method or key | Since | Doc | Test |
+|---|---|---|---|---|
+| Server: publish parameters of every type | `OscQueryServer`, `add_float`, `add_int`, `add_bool`, `add_string`, `add_menu`, `add_rgb`, `add_rgba`, `add_pulse` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_the_tree_and_a_value_are_served`, `test_vectors_and_colors_are_values_of_several_components`, `test_booleans_are_served_as_booleans` |
+| Server: parameters added and removed while it serves | `add_*`, `remove` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_a_parameter_added_while_serving_is_announced`, `test_a_parameter_removed_while_serving_is_announced` |
+| Server: set, get and fire, from any thread, type and bounds kept | `set`, `get`, `pulse` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_set_keeps_the_type_and_the_bounds_of_the_leaf` |
+| Server: what clients write | `on_change` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_write_over_the_websocket_is_applied_relayed_and_not_echoed` |
+| Server: ports, 0 for a free one, a port taken raises | `http_port`, `osc_port`, `start` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_a_taken_port_raises_from_start`, `test_close_frees_the_ports_and_leaves_no_thread` |
+| Server: listen everywhere, on this machine or one interface; the announcement follows | `listen`, `interface` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_the_device_is_announced_where_it_listens_and_withdrawn_at_close` |
+| Server: announce over mDNS, withdraw at close; a name that cannot be announced refused | `announce` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_the_device_is_announced_where_it_listens_and_withdrawn_at_close`, `test_a_name_that_cannot_be_announced_is_refused` |
+| Server: tree, sub-tree and one attribute over HTTP | `/`, `/<address>?<ATTRIBUTE>` | 0.2.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_tree_subtree_attribute_and_errors`, `test_host_info_lists_only_what_is_served` |
+| Server: values out once per tick, one bundle per client, to the clients that listen | `LISTEN`, `IGNORE` | 0.2.0 | [How it runs](#how-it-runs) | `test_values_go_only_to_listeners_once_per_frame_last_value`, `test_the_values_of_a_tick_leave_as_one_bundle`, `test_unchanged_reading_sends_nothing` |
+| Server: a write applied, relayed to the other listeners, not echoed to its writer | | 0.2.0 | [How it runs](#how-it-runs) | `test_incoming_values_are_applied_once_per_frame_bounded_and_not_echoed`, `test_a_write_applied_as_written_is_not_echoed` |
+| Server: a write refused or bounded sends the real value back to its writer | | 0.2.0 | [How it runs](#how-it-runs) | `test_a_refused_write_sends_the_real_value_back_to_its_sender_only`, `test_a_write_beyond_the_range_is_bounded_and_its_writer_told` |
+| Server: a write that crossed a value sent to its writer goes back to it | | 0.3.2 | [How it runs](#how-it-runs) | `test_a_write_that_crossed_a_value_sent_to_its_sender_goes_back_to_it`, `test_the_answer_to_a_crossing_write_does_not_make_the_next_writes_crossings` |
+| Server: values over UDP, a client's declared sender port its own | `START_OSC_STREAMING` | 0.3.3 | [libossia](#what-it-speaks-of-libossia) | `test_udp_values_reach_every_websocket_listener`, `test_a_datagram_from_the_port_a_client_declared_is_not_echoed_to_it` |
+| Server: tree changes, per tick | `PATH_ADDED`, `PATH_REMOVED`, `ATTRIBUTES_CHANGED` | 0.2.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_tree_changes_are_batched_and_libossia_gets_the_node` |
+| Server: pings its clients, drops one silent for 15 s | | 0.2.0 | [Limits](#limits) | `test_a_client_gets_pings_and_stays_while_it_answers`, `test_a_silent_client_is_dropped_once_and_gets_nothing_more` |
+| Server: who follows it | `?PEERS`, `CLIENT_NAME`, `peers()` | 0.4.0 | [Extensions](#prism-extensions) | `tests/test_peers.py`, `test_peers_is_served_over_http_and_by_the_api` |
+| Server: who follows it, earlier names | `?PRISM_CONNECTIONS`, `PRISM_NAME`, `connections()` | 0.3.3 | [Extensions](#prism-extensions) | `test_prism_connections_lists_clients_and_senders_as_libossia_does`, `test_prism_connections_shows_the_name_a_client_gave` |
+| Client: follow a device by host and port | `OscQueryClient(host=, port=)` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_connecting_reads_the_tree_and_the_values` |
+| Client: follow a device by its name, at its new address when it moves | `device=`, `interface=` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_a_device_is_followed_by_its_name`, `test_a_device_announced_again_replaces_the_retry`; on real mDNS, `test_the_client_follows_a_device_by_its_name` (`PRISM_MDNS_TESTS=1`) |
+| Client: by name without zeroconf, says what to install | | 0.4.0 | [Troubleshooting](#troubleshooting) | `test_following_by_name_without_zeroconf_says_what_to_install` |
+| Client: the device's parameters, their values, its state | `parameters`, `get`, `state`, `wait_connected` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_connecting_reads_the_tree_and_the_values` |
+| Client: every type both ways | `set`, `pulse`, `on_change` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_every_type_goes_both_ways` |
+| Client: tree and status callbacks | `on_tree`, `on_status` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_parameter_added_on_the_device_appears`, `test_status_is_reported` |
+| Client: a leaf becomes a parameter of its type, or is skipped and logged | `ParSpec` | 0.1.0 | [API](docs/api.md#parspec) | `test_every_type_case`, `test_demo_specs` |
+| Client: a color by its component names becomes RGB or RGBA | `ParSpec.style` | 0.2.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_color_as_libossia_writes_it`, `test_the_client_reads_the_published_color_as_rgb` |
+| Client: writes bounded as `CLIPMODE` says; read-only refused locally | `set` | 0.1.0 | [API](docs/api.md#oscqueryclient) | `test_write_is_clamped_and_typed`, `test_clamp_follows_the_owner_clipmode`, `test_read_only_is_refused_locally` |
+| Client: listens to every leaf it follows | `LISTEN` | 0.1.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_path_added_as_an_address_fetches_the_node_then_listens`, `test_listen_and_ignore` |
+| Client: one bundle per tick on the WebSocket | | 0.1.0 | [How it runs](#how-it-runs) | `test_a_frame_of_changes_goes_as_one_bundle_on_the_websocket`, `test_without_bundles_each_change_is_its_own_message` |
+| Client: a value received is not sent back; the copy a device sends back of a write is dropped | | 0.1.0 | [How it runs](#how-it-runs) | `test_no_loop_a_received_value_is_not_sent_back`, `test_the_echo_of_our_own_write_is_dropped_before_decoding`, `test_an_echo_is_expected_for_a_bounded_time` |
+| Client: the last value of each leaf per tick | | 0.1.0 | [How it runs](#how-it-runs) | `test_only_the_last_value_of_each_address_is_applied` |
+| Client: a crossing write settled by reading `?VALUE` | | 0.3.2 | [How it runs](#how-it-runs) | `test_a_value_that_crossed_our_write_reads_the_device_value_again`, `test_a_value_newer_than_the_reading_wins` |
+| Client: a crossing write read whenever the value comes, after a stall or from a late device | | 0.3.4 | [How it runs](#how-it-runs) | `test_a_value_processed_after_a_stall_reads_the_device_value`, `test_a_value_the_device_sends_late_reads_its_value`, `test_a_value_applied_while_our_write_is_queued_reads_the_device_value` |
+| Client: a reading with no result asked again, then given up on and logged | | 0.3.4 | [How it runs](#how-it-runs) | `test_a_reading_dropped_for_a_newer_value_is_asked_again`, `test_an_answer_after_the_reading_was_given_up_on_is_ignored` |
+| Client: follows the device's tree changes | `PATH_ADDED`, `PATH_REMOVED`, `PATH_CHANGED`, `ATTRIBUTES_CHANGED` | 0.1.0; `PATH_CHANGED` as a string 0.4.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_path_added_as_an_address_fetches_the_node_then_listens`, `test_path_removed_rebuilds_without_the_subtree`, `test_attributes_changed_reads_the_node_at_the_frame_start`, `test_path_changed_as_a_string_reads_the_tree_again` |
+| Client: the forms of the proposal: one value for all, inner arrays, `null`, `{}` | | 0.4.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_a_single_value_stands_for_every_element`, `test_nested_arrays_follow_the_brackets_of_the_type`, `test_a_value_read_again_takes_the_forms_of_the_proposal` |
+| Client: reconnects with a doubling delay, parameters kept | | 0.1.0 | [Limits](#limits) | `test_closed_websocket_retries_with_a_growing_delay`, `test_retry_delay_is_capped_and_reset_on_success`, `test_reconnection_keeps_parameters_whose_type_did_not_change` |
+| Client: a device gone without closing is noticed by its pings, if it answered one before | | 0.4.0 | [Limits](#limits) | `test_a_device_that_stops_answering_pings_is_noticed`, `test_a_device_that_never_answers_pings_is_kept`, `test_the_pings_of_the_client_carry_text` |
+| Client: gives its name | `name=`, `CLIENT_NAME`, `PRISM_NAME` | 0.3.5; `CLIENT_NAME` 0.4.0 | [Extensions](#prism-extensions) | `test_the_client_gives_client_name_to_a_server_that_declares_it`, `test_the_name_is_given_again_on_each_connection`, `test_the_device_sees_the_name_of_the_client` |
+| Client: writes over UDP, to `OSC_IP`, its port declared | `session.write_udp` | 0.4.0 | [API](docs/api.md#writing-over-udp) | `test_a_client_writing_over_udp_declares_its_real_port_on_the_wire`, `test_values_written_over_udp_go_to_the_published_osc_ip`, `test_write_udp_writes_over_udp_to_a_device_that_streams` |
+| Core: no TouchDesigner, the standard library only, no network layer at import | `prism_oscquery` | 0.1.0 | [API](docs/api.md#the-core) | `test_core_never_imports_touchdesigner`, `test_the_core_uses_the_standard_library_only_and_no_concurrency`, `test_importing_the_package_loads_no_network_layer` |
+| Example: a device | `examples/server.py` | 0.4.0 | [page](docs/examples/server.md) | `test_the_examples_run_against_each_other` |
+| Example: following a device, by address or by name | `examples/client.py` | 0.4.0 | [page](docs/examples/client.md) | `test_the_examples_run_against_each_other`; by name, `test_the_client_follows_a_device_by_its_name` (`PRISM_MDNS_TESTS=1`) |
+| Example: a bridge between two devices | `examples/bridge.py` | 0.4.0 | [page](docs/examples/bridge.md) | `test_the_bridge_makes_a_parameter_of_one_device_follow_one_of_another` |
+| Example: who follows a device | `examples/peers.py` | 0.4.0 | [page](docs/examples/peers.md) | `test_peers_shows_who_follows_a_device_and_what_each_one_listens_to`, `test_peers_says_so_when_a_device_does_not_declare_peers` |
+
+## Limits
+
+- No security, as in the proposal: HTTP, WebSocket and OSC in clear, no
+  authentication. Any client on the network that finds a device can drive it.
+  `listen="localhost"` keeps a server on this machine.
+- A server publishes floats and ints of 1 to 4 components, booleans, strings,
+  menus, colors and pulses. Access is read-only or read-write.
+- A client skips, and logs, the types with no equivalent: more than 4
+  components, `h`, `d`, `t`, `S`, `c`, `r`, `b`, `m`, non-numeric mixes, and
+  `ACCESS` 0.
+- A client rereads the whole tree on each reconnection, keeping what did not
+  change.
+- A client notices a device gone without closing only if it answered a ping
+  before: a device that never answers is left alone.
+- A server does not send values to a client's UDP port: values leave on the
+  WebSocket.
+- A client writes on the WebSocket unless `session.write_udp` is set.
+- No `PATH_RENAMED`, `OVERLOADS`, `TAGS` or `HTML` from the server (see the
+  conformance table).
+- Tested on macOS only. The examples and the cross bench were not run on Windows
+  or Linux.
+
+## Troubleshooting
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| `RuntimeError: ... prism-oscquery[mdns]` when following by name | `zeroconf` is not installed | `pip install "prism-oscquery[mdns] @ git+..."`, or follow by host and port |
+| `not announced: zeroconf is not installed` in the log of a server | same | install the `mdns` extra; the server serves anyway |
+| `OSError` from `start()` | a port is taken | another port, or 0 for a free one (`http_port`, `osc_port` tell it once started) |
+| A client stays `waiting` | the device is not there, or not at that address | check `curl 'http://<host>:<port>/?HOST_INFO'`; by name, check that the device announces on a network this machine shares |
+| A parameter of the device is missing from `parameters` | its type has no equivalent (see Limits) | the log says `skipped <address>: <reason>` at level WARNING |
+| `peers.py` says `does not declare PEERS` | the device is not a PRISM one, or older | nothing to read: it does not say who follows it |
+
+Log messages go to the logger `prism_oscquery`; `logging.basicConfig(level=logging.INFO)`
+shows them.
+
+## Tests
+
+From a clone, in a venv with the package's requirements and `pytest`:
+
+```
+.venv/bin/python -m pip install ".[mdns]" pytest
+.venv/bin/python -m pytest
+```
+
+`tests/test_live_demo.py` runs only with `PRISM_LIVE_DEVICE=<host>:<port>`, against
+the ossia-prism demo device exposed in Max. `test_the_client_follows_a_device_by_its_name`
+runs only with `PRISM_MDNS_TESTS=1`: it announces a device over mDNS on loopback.
+
+The cross bench of this package against Max and TouchDesigner,
+`oscquery/tests/python_run.py`, lives in prism-td-components with the Max patch
+and the TouchDesigner peer it shares with that component's bench; it runs on the
+`prism_oscquery` installed in its venv. Its last results are in that repository's
+`oscquery/DEVELOPMENT.md`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Copyright 2026 CNRS. Author: Julien Bayle,
+[PRISM](https://www.prism.cnrs.fr/).

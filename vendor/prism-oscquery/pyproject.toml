@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 CNRS
+# SPDX-FileContributor: Julien Bayle, PRISM <https://www.prism.cnrs.fr/>
+# SPDX-License-Identifier: MIT
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "prism-oscquery"
+dynamic = ["version"]
+description = "OSCQuery server and client in pure Python"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Julien Bayle, PRISM", email = "bayle@prism.cnrs.fr" }]
+dependencies = ["websockets>=17"]
+
+[project.urls]
+Homepage = "https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery"
+Changelog = "https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+mdns = ["zeroconf>=0.151.5", "ifaddr>=0.2"]
+
+[tool.hatch.version]
+path = "src/prism_oscquery/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/prism_oscquery"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src/prism_oscquery", "examples", "docs", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

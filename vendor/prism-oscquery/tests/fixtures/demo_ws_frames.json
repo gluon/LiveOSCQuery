@@ -1,0 +1,11 @@
+{
+    "source": "ossia-prism demo (expose oscquery 7001 7002), WebSocket frames received by a WebSocket DAT in TouchDesigner 2025.33230 on 2026-10-27, after UDP writes to /ui/gain and /ui/voices",
+    "frames_hex": [
+        "2f75692f6761696e000000002c660000c1a00000",
+        "2f75692f6761696e000000002c660000c0d00000",
+        "2f75692f6761696e000000002c66000040500000",
+        "2f75692f766f6963657300002c69000000000007",
+        "2f75692f6761696e000000002c660000c1400000",
+        "2f75692f766f6963657300002c69000000000004"
+    ]
+}

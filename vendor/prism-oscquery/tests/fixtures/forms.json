@@ -1,0 +1,66 @@
+{
+    "FULL_PATH": "/",
+    "CONTENTS": {
+        "bench": {
+            "FULL_PATH": "/bench",
+            "CONTENTS": {
+                "float_scalar": {
+                    "FULL_PATH": "/bench/float_scalar",
+                    "TYPE": "f",
+                    "VALUE": 1.5,
+                    "RANGE": {"MIN": 0.0, "MAX": 10.0},
+                    "ACCESS": 3,
+                    "CLIPMODE": "both",
+                    "UNIT": "gain.db"
+                },
+                "float_array": {
+                    "FULL_PATH": "/bench/float_array",
+                    "TYPE": "f",
+                    "VALUE": [1.5],
+                    "RANGE": [{"MIN": 0.0, "MAX": 10.0}],
+                    "ACCESS": 1,
+                    "CLIPMODE": ["both"],
+                    "UNIT": ["gain.db"]
+                },
+                "bool_true": {"FULL_PATH": "/bench/bool_true", "TYPE": "T", "VALUE": null, "ACCESS": 3},
+                "bool_false": {"FULL_PATH": "/bench/bool_false", "TYPE": "F", "VALUE": null, "ACCESS": 3},
+                "bool_json": {"FULL_PATH": "/bench/bool_json", "TYPE": "T", "VALUE": true, "ACCESS": 3},
+                "int_norange": {"FULL_PATH": "/bench/int_norange", "TYPE": "i", "VALUE": 4, "ACCESS": 3},
+                "string_vals": {
+                    "FULL_PATH": "/bench/string_vals",
+                    "TYPE": "s",
+                    "VALUE": "hello",
+                    "RANGE": [{"VALS": ["hello", "world"]}],
+                    "ACCESS": 3
+                },
+                "string_free": {"FULL_PATH": "/bench/string_free", "TYPE": "s", "VALUE": "h", "ACCESS": 2},
+                "list3": {
+                    "FULL_PATH": "/bench/list3",
+                    "TYPE": "fff",
+                    "VALUE": [7.0, 8.0, 9.0],
+                    "RANGE": [{"MIN": 0, "MAX": 10}, {"MIN": 0, "MAX": 10}, {"MIN": 0, "MAX": 10}],
+                    "ACCESS": 3,
+                    "CLIPMODE": "both",
+                    "EXTENDED_TYPE": ["list"]
+                },
+                "float_low": {"FULL_PATH": "/bench/float_low", "TYPE": "f", "VALUE": 1.0, "RANGE": [{"MIN": 0, "MAX": 10}], "ACCESS": 3, "CLIPMODE": "low"},
+                "float_high": {"FULL_PATH": "/bench/float_high", "TYPE": "f", "VALUE": 1.0, "RANGE": [{"MIN": 0, "MAX": 10}], "ACCESS": 3, "CLIPMODE": ["high"]},
+                "float_wrap": {"FULL_PATH": "/bench/float_wrap", "TYPE": "f", "VALUE": 1.0, "RANGE": [{"MIN": 0, "MAX": 10}], "ACCESS": 3, "CLIPMODE": "wrap"},
+                "color": {
+                    "FULL_PATH": "/bench/color",
+                    "TYPE": "ffff",
+                    "VALUE": [1.0, 0.5, 0.0, 1.0],
+                    "ACCESS": 3,
+                    "UNIT": ["color.rgba"]
+                },
+                "bang": {"FULL_PATH": "/bench/bang", "TYPE": "I", "ACCESS": 2},
+                "nil": {"FULL_PATH": "/bench/nil", "TYPE": "N", "ACCESS": 2},
+                "list6": {"FULL_PATH": "/bench/list6", "TYPE": "ffffff", "VALUE": [1, 2, 3, 4, 5, 6], "ACCESS": 3},
+                "double": {"FULL_PATH": "/bench/double", "TYPE": "d", "VALUE": 1.0, "ACCESS": 3},
+                "mismatch": {"FULL_PATH": "/bench/mismatch", "TYPE": "ff", "VALUE": [1.0], "ACCESS": 3},
+                "noaccess": {"FULL_PATH": "/bench/noaccess", "TYPE": "f", "VALUE": 0.0, "ACCESS": 0}
+            }
+        },
+        "toplevel": {"FULL_PATH": "/toplevel", "TYPE": "f", "VALUE": 0.0, "RANGE": [{"MIN": 0, "MAX": 1}], "ACCESS": 3}
+    }
+}

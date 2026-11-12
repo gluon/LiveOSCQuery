@@ -1,0 +1,26 @@
+{
+    "NAME": "v8connector_demo",
+    "WS_IP": "127.0.0.1",
+    "WS_PORT": 7002,
+    "OSC_PORT": 7001,
+    "OSC_TRANSPORT": "UDP",
+    "EXTENSIONS": {
+        "TYPE": true,
+        "ACCESS": true,
+        "VALUE": true,
+        "RANGE": true,
+        "TAGS": true,
+        "CLIPMODE": true,
+        "UNIT": true,
+        "CRITICAL": true,
+        "DESCRIPTION": true,
+        "HTML": true,
+        "OSC_STREAMING": true,
+        "LISTEN": true,
+        "ECHO": true,
+        "PATH_CHANGED": false,
+        "PATH_RENAMED": true,
+        "PATH_ADDED": true,
+        "PATH_REMOVED": true
+    }
+}

@@ -1,0 +1,16 @@
+version = 1
+
+# Files without a comment syntax, or without a header: data, documentation
+# and git metadata written for this repository, and the copy of the licence
+# text at the root, where GitLab looks for it.
+[[annotations]]
+path = [
+  "**/*.json",
+  "**/*.md",
+  ".gitignore",
+  "LICENSE",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 CNRS"
+SPDX-FileContributor = "Julien Bayle, PRISM <https://www.prism.cnrs.fr/>"
+SPDX-License-Identifier = "MIT"

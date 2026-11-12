@@ -1,0 +1,80 @@
+{
+    "FULL_PATH": "/",
+    "CONTENTS": {
+        "manual": {
+            "FULL_PATH": "/manual",
+            "CONTENTS": {
+                "level": {
+                    "FULL_PATH": "/manual/level",
+                    "TYPE": "f",
+                    "VALUE": 0.5,
+                    "RANGE": [
+                        {
+                            "MIN": 0.0,
+                            "MAX": 1.0
+                        }
+                    ],
+                    "ACCESS": 3,
+                    "CLIPMODE": "none",
+                    "DEFAULT_VALUE": 0.5,
+                    "REFRESH_RATE": 10,
+                    "PRIORITY": 0.0
+                }
+            }
+        },
+        "ui": {
+            "FULL_PATH": "/ui",
+            "PRIORITY": 0.0,
+            "CONTENTS": {
+                "gain": {
+                    "FULL_PATH": "/ui/gain",
+                    "TYPE": "f",
+                    "VALUE": -12.0,
+                    "RANGE": [
+                        {
+                            "MIN": -60.0,
+                            "MAX": 6.0
+                        }
+                    ],
+                    "ACCESS": 3,
+                    "CLIPMODE": "both",
+                    "UNIT": [
+                        "gain.db"
+                    ],
+                    "DEFAULT_VALUE": -12.0
+                },
+                "cutoff": {
+                    "FULL_PATH": "/ui/cutoff",
+                    "TYPE": "f",
+                    "VALUE": 1000.0,
+                    "RANGE": [
+                        {
+                            "MIN": 20.0,
+                            "MAX": 20000.0
+                        }
+                    ],
+                    "ACCESS": 3,
+                    "CLIPMODE": "both",
+                    "UNIT": [
+                        "time.Hz"
+                    ],
+                    "DEFAULT_VALUE": 1000.0
+                },
+                "voices": {
+                    "FULL_PATH": "/ui/voices",
+                    "TYPE": "i",
+                    "VALUE": 4,
+                    "RANGE": [
+                        {
+                            "MIN": 1,
+                            "MAX": 16
+                        }
+                    ],
+                    "ACCESS": 3,
+                    "CLIPMODE": "both",
+                    "DEFAULT_VALUE": 4
+                }
+            }
+        }
+    }
+}
