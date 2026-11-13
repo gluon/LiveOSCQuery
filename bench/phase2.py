@@ -237,16 +237,22 @@ def structure(a):
     if not A.start():
         raise SystemExit("A did not connect")
     time.sleep(1.0)
-    n = ex("result = len(song.tracks)")
+    # Live adds the track after the selected track: the last one is selected, so that the new track
+    # comes at the end and its deletion leaves no other track renamed into its path
+    ex("song.view.selected_track = song.tracks[-1]")
+    before = ex("result = [t._live_ptr for t in song.tracks]")
     mark = len(A.texts)
     A.client.pulse("/create_midi_track")
+    wait_for(lambda: ex("result = len(song.tracks)") > len(before), 20)
+    # Live adds the track after the selected track: found by identity
+    n = ex(f"result = [i for i, t in enumerate(song.tracks) if t._live_ptr not in {before!r}][0]")
     path = f"/tracks/{n}"
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and not any(path + "/" in a_ for a_ in A.client.parameters):
         time.sleep(0.1)
     time.sleep(1.0)
     created = [t for _, t in A.texts[mark:]]
-    in_live = ex(f"result = [len(song.tracks), song.tracks[-1].name]")
+    in_live = ex(f"result = [len(song.tracks), song.tracks[{n}].name]")
     _, body, _ = http(port, path)
     server_leaves = leaves_of(json.loads(body))
     client_leaves = [p for p in A.client.parameters if p.startswith(path + "/")]
@@ -294,10 +300,10 @@ def renames(port):
             task = asyncio.create_task(reader())
             await ws.send(listen("/tracks/1/mute"))
             await asyncio.sleep(0.5)
-            moved = ex("result = song.tracks[1].name")
+            moved = ex("result = song.tracks[1]._live_ptr")    # by identity: Live renumbers default names
             ex("song.duplicate_track(0)")
             await asyncio.sleep(1.5)
-            at = ex(f"result = [t.name for t in song.tracks].index({moved!r}, 2)")
+            at = ex(f"result = [t._live_ptr for t in song.tracks].index({moved!r})")
             before = ex(f"result = song.tracks[{at}].mute")
             ex(f"song.tracks[{at}].mute = {not before}")
             await asyncio.sleep(0.8)
