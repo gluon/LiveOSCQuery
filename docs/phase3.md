@@ -221,3 +221,15 @@ pile up. Whether ossia closes a connection it no longer waits for was not
 observed: Max has been quit. Proposals: a client should not read a large
 path again while its last reading of it is under way; on the server, queries
 for the same path are already shared, and their answer could be too.
+
+## Network change
+
+Found while benching: this machine changed networks (its address moved from
+one private network to another). The device stayed announced on the address
+it no longer had: a browse of `_oscjson._tcp` found no service, and
+prism-oscquery's client, following the device by name, never connected. The
+core announces once, on the addresses of that moment. The server now reads
+the network interfaces every 5 s and announces the device again when they
+change (`tests/test_announce.py`). After a reload on the new network, the
+client found the device by name and connected in 1.2 s. The change of
+interfaces itself, in Live, was not provoked again.

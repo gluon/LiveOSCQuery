@@ -26,6 +26,8 @@ This subclass adds what the core does not do, without changing it:
 - Live functions are leaves with ACCESS 2, without VALUE; ?VALUE on them is
   answered 204 (l. 96 to 101). Containers carry the Live name in DESCRIPTION.
 - Only the values that changed are compared at each tick, not all of them.
+- The device is announced again when the machine's network addresses change:
+  the core announces it once, on the addresses of that moment.
 - A container's JSON is written from each leaf's ready members, a slice of
   leaves at a time, never as one json.dumps of the whole tree: one long call
   would hold the GIL, and Live's thread with it.
@@ -50,6 +52,7 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote
 
 from prism_oscquery.net import OscQueryServer
+from prism_oscquery.net import announce as announce_mod
 from prism_oscquery.net.host import flat, log
 from prism_oscquery.params import ParSpec
 from prism_oscquery.publish import Leaf, json_value
@@ -61,6 +64,7 @@ from prism_oscquery.tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
 READ_TIMEOUT = 1.0          # seconds an HTTP query waits for Live's values, per 20,000 of them
 READ_LIMIT = 5.0            # at most: websockets closes a connection whose answer takes over 10 s
 SLICE = 4000                # leaves handled between two pauses that let the server's tick run
+INTERFACES_EVERY = 5.0      # seconds between two readings of the network interfaces
 SAMPLES = 4096              # tick intervals kept for the statistics
 
 
@@ -440,9 +444,13 @@ class LiveServer(OscQueryServer):
         self.answering = 0          # HTTP queries being answered
         self._dirty = {}            # address -> values set since the last tick
         self._last_step = None
+        self._interfaces = None     # the IPv4 addresses per interface, when last announced
+        self._next_look = 0.0
+        self.interfaces_of = announce_mod.interfaces
         self.intervals = collections.deque(maxlen=SAMPLES)     # seconds between two ticks
         self.tree_times = collections.deque(maxlen=SAMPLES)    # (leaves added, seconds) per batch
-        self.stats = dict.fromkeys(("forwarded", "calls", "stale", "corrections", "reads", "read_timeouts"), 0)
+        self.stats = dict.fromkeys(("forwarded", "calls", "stale", "corrections", "reads", "read_timeouts",
+                                    "announced_again"), 0)
 
     @property
     def leaves(self):
@@ -487,6 +495,7 @@ class LiveServer(OscQueryServer):
             self.intervals.append(now - self._last_step)
         self._last_step = now
         self._announce_events()
+        self._watch_interfaces(now)
         self._do(self.core.tick(now))
         written, pulses = dict(self.core._in), list(self.core._pulses_in)
         self._do(self.core.flush_in(now))
@@ -496,6 +505,26 @@ class LiveServer(OscQueryServer):
             dirty, self._dirty = self._dirty, {}
             self.core.frame_values(dirty)
         self._do(self.core.flush_out())
+
+    def _watch_interfaces(self, now):
+        """The core announces the device once, on the addresses of that
+        moment. When they change (another network, a cable, Wi-Fi back), the
+        device is announced again, on the new ones; the announcer withdraws
+        the old announcement first."""
+        if self._announcer is None or now < self._next_look:
+            return
+        self._next_look = now + INTERFACES_EVERY
+        try:
+            current = self.interfaces_of()
+        except Exception:
+            return
+        if self._interfaces is None:
+            self._interfaces = current
+        elif current != self._interfaces:
+            self._interfaces = current
+            self.stats["announced_again"] += 1
+            log.info("network interfaces changed (%s): announcing again", ", ".join(sorted(current)) or "none")
+            self._announcer.announce(self.name, self.http_port, self.interface)
 
     def _do(self, actions):
         for a in actions:
