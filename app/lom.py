@@ -9,7 +9,10 @@ indices from the song: /tracks/0/mixer_device/volume. Its leaves are:
   except a device parameter's value (its min and max) and the song's tempo
   (20 to 999, as Live refuses the rest);
 - its functions whose required arguments are none, or up to four of one type
-  among int, float, str and bool: ACCESS 2, called when written.
+  among int, float, str and bool: ACCESS 2, called when written, with Live's
+  defaults for their optional arguments. Those that only return a value are
+  not published, and those with required arguments carry the DESCRIPTION of
+  app/descriptions.py. Live's docstrings are not published.
 
 Its children are the Live objects its properties hold, single (child:) or in
 lists (list:), when the object's canonical_parent is the owner. An object
@@ -25,6 +28,13 @@ Each such batch has a generation number. The server stamps what it asks of
 Live with the generation it has applied, and an address from an older
 generation is translated through the batches since.
 
+The model keeps one object per Live object, a Node, and none per property
+or function: what a class publishes is described once and shared by its
+nodes, and a property is found from its address when it is needed. A tree of
+hundreds of thousands of leaves then gives Python's garbage collector tens
+of thousands of objects to walk, not a million: a full collection, which
+holds the GIL and Live with it, stays short.
+
 Everything here runs on Live's thread.
 """
 
@@ -33,7 +43,9 @@ from __future__ import annotations
 import collections
 import re
 import time
+import traceback
 
+from .descriptions import describe, return_only
 from .introspect import class_name, is_lom, load, same
 
 SCALAR_KINDS = {bool: "Toggle", int: "Int", float: "Float", str: "Str"}
@@ -54,61 +66,141 @@ STEPS[5] = STEPS[4] | {"scenes"}
 STEPS[6] = None
 
 
-def _segment(name):
-    return re.sub(r"[^A-Za-z0-9_.-]", "_", name)
+def function_shape(info):
+    """(kind, number of required arguments, cast) of a function of the table
+    that can be published, or why it cannot."""
+    params = info.get("parameters")
+    if params is None:
+        return "function without a signature"
+    required = params["required"]
+    if not required:
+        return "Pulse", 0, None
+    types = {t for t, _, _ in required}
+    if len(types) != 1 or len(required) > 4 or next(iter(types)) not in ARG_KINDS:
+        return "function with arguments of several or unsupported types"
+    kind, cast = ARG_KINDS[next(iter(types))]
+    if kind in ("Str", "Toggle") and len(required) > 1:
+        return "function with several string or bool arguments"
+    return kind, len(required), cast
 
 
 class Prop:
-    __slots__ = ("address", "node", "name", "kind", "settable", "observable", "lo", "hi", "description",
-                 "applied", "where")
+    """A property of a node, made when it is needed and not kept."""
 
-    def __init__(self, node, name, kind, settable, observable, lo, hi, description):
-        self.node, self.name, self.kind = node, name, kind
-        self.address = f"{node.path.rstrip('/')}/{name}"
-        self.settable, self.observable, self.lo, self.hi = settable, observable, lo, hi
-        self.description = description
-        self.applied = 0            # number of the last write applied
-        self.where = f"{node.cls.split('.')[-1]}.{name}"
+    __slots__ = ("node", "name", "kind", "settable", "observable")
+
+    def __init__(self, node, name, spec):
+        self.node, self.name = node, name
+        self.kind, self.settable, self.observable = spec
+
+    @property
+    def address(self):
+        return f"{self.node.base}/{self.name}"
+
+    @property
+    def where(self):
+        return f"{self.node.cls.split('.')[-1]}.{self.name}"
+
+    @property
+    def applied(self):
+        """The number of the last write applied."""
+        return self.node.applied.get(self.name, 0) if self.node.applied else 0
+
+    def read(self):
+        """The bare value."""
+        return read(self.node, self.name, self.kind)
 
     def get(self):
-        value = getattr(self.node.obj, self.name)
-        return (value,) if self.kind in ("Toggle", "Str") else ((int(value),) if self.kind == "Int" else (float(value),))
+        return (self.read(),)
 
     def set(self, values):
         setattr(self.node.obj, self.name, values[0])
 
-    def add_listener(self, callback):
-        getattr(self.node.obj, f"add_{self.name}_listener")(callback)
-
-    def remove_listener(self, callback):
-        getattr(self.node.obj, f"remove_{self.name}_listener")(callback)
-
 
 class Func:
-    __slots__ = ("address", "node", "name", "kind", "size", "cast", "description", "where")
+    __slots__ = ("node", "name", "kind", "size", "cast", "description")
 
-    def __init__(self, node, name, kind, size, cast, description):
-        self.node, self.name, self.kind, self.size, self.cast = node, name, kind, size, cast
-        self.address = f"{node.path.rstrip('/')}/{name}"
-        self.description = description
-        self.where = f"{node.cls.split('.')[-1]}.{name}()"
+    def __init__(self, node, name, spec):
+        self.node, self.name = node, name
+        self.kind, self.size, self.cast, self.description = spec
+
+    @property
+    def address(self):
+        return f"{self.node.base}/{self.name}"
+
+    @property
+    def where(self):
+        return f"{self.node.cls.split('.')[-1]}.{self.name}()"
 
     def call(self, values):
         args = [self.cast(v) for v in values] if self.kind != "Pulse" else []
         return getattr(self.node.obj, self.name)(*args)
 
 
+def read(node, name, kind):
+    value = getattr(node.obj, name)
+    return value if kind == "Toggle" or kind == "Str" else (int(value) if kind == "Int" else float(value))
+
+
 class Node:
-    __slots__ = ("path", "obj", "ptr", "cls", "props", "funcs", "children", "lists", "watchers", "description")
+    """A Live object in the tree. `props` is shared by the nodes that publish
+    the same properties: name -> (kind, settable, observable). What only some
+    nodes have stays None until it is needed."""
+
+    __slots__ = ("path", "base", "obj", "ptr", "cls", "props", "children", "lists", "watchers", "description",
+                 "listening", "polled", "applied")
 
     def __init__(self, path, obj, cls):
         self.path, self.obj, self.cls = path, obj, cls
+        self.base = "" if path == "/" else path     # an address below it is base + "/" + name
         self.ptr = obj._live_ptr
-        self.props, self.funcs = {}, {}
-        self.children = {}          # relation -> Node or None
-        self.lists = {}             # relation -> [Node]
-        self.watchers = []          # (property name, callback) added on obj for the structure
+        self.props = None
+        self.children = None        # relation -> Node or None
+        self.lists = None           # relation -> [Node]
+        self.watchers = None        # [(property name, callback)] added on obj for the structure
         self.description = ""
+        self.listening = None       # name -> callback added to Live, while a client listens
+        self.polled = None          # name -> last value read, for what Live cannot observe
+        self.applied = None         # name -> number of the last write applied
+
+
+class Views:
+    """The properties or the functions of the model by address, for the
+    benches and tools/live.py exec: props[address], address in props,
+    props.items(). The objects are made on the way."""
+
+    def __init__(self, model, functions):
+        self.model, self.functions = model, functions
+
+    def get(self, address, default=None):
+        found = self.model.find_func(address) if self.functions else self.model.find(address)
+        if found is None:
+            return default
+        return Func(*found) if self.functions else Prop(*found)
+
+    def __getitem__(self, address):
+        found = self.get(address)
+        if found is None:
+            raise KeyError(address)
+        return found
+
+    def __contains__(self, address):
+        return self.get(address) is not None
+
+    def __len__(self):
+        return self.model.function_count if self.functions else self.model.property_count
+
+    def items(self):
+        for node in list(self.model.nodes.values()):
+            specs = self.model.functions_of(node.cls) if self.functions else node.props
+            for name, spec in specs.items():
+                yield f"{node.base}/{name}", (Func if self.functions else Prop)(node, name, spec)
+
+    def __iter__(self):
+        return (address for address, _ in self.items())
+
+    def values(self):
+        return (value for _, value in self.items())
 
 
 class Model:
@@ -119,15 +211,70 @@ class Model:
         self.step = step
         self.table = (table or load())["classes"]
         self.nodes = {}             # path -> Node
-        self.props = {}             # address -> Prop
-        self.funcs = {}             # address -> Func
         self.ptrs = {}              # _live_ptr -> path
+        self.layouts = {}           # (class, ((name, kind), ...)) -> {name: (kind, settable, observable)}
+        self.class_functions = {}   # class -> ({name: (kind, size, cast, description)}, why others are left out)
+        self.property_count = self.function_count = 0
         self.dirty = []             # (Node, relation) whose objects Live says changed
         self.generation = 0
         self.history = collections.deque(maxlen=HISTORY)    # (generation, removed, renames)
-        self.on_remove = None       # callback(Prop) for a property that leaves the model
+        self.on_remove = None       # callback(Node) for a node that leaves the model
         self.build_seconds = 0.0
         self.unpublished = collections.Counter()   # why properties and functions were left out
+        self.failures = 0           # relations whose update raised
+        self._made = []             # (node, the values of its properties, (name, min, max) or None)
+                                    # of the nodes made since the last batch
+        self.props = Views(self, False)
+        self.funcs = Views(self, True)
+
+    # -- finding -----------------------------------------------------------------
+
+    def find(self, address):
+        """(node, name, (kind, settable, observable)) of the property at `address`, or None."""
+        cut = address.rfind("/")
+        node = self.nodes.get(address[:cut] or "/")
+        if node is None:
+            return None
+        name = address[cut + 1:]
+        spec = node.props.get(name)
+        return None if spec is None else (node, name, spec)
+
+    def find_func(self, address):
+        """(node, name, (kind, size, cast, description)) of the function at `address`, or None."""
+        cut = address.rfind("/")
+        node = self.nodes.get(address[:cut] or "/")
+        if node is None:
+            return None
+        name = address[cut + 1:]
+        spec = self.functions_of(node.cls).get(name)
+        return None if spec is None else (node, name, spec)
+
+    def functions_of(self, cls):
+        return self._functions(cls)[0]
+
+    def _functions(self, cls):
+        found = self.class_functions.get(cls)
+        if found is None:
+            specs, left_out = {}, collections.Counter()
+            entry = self.table.get(cls) or {"functions": {}}
+            for func, info in entry["functions"].items():
+                if return_only(cls, func):
+                    left_out["function that only returns a value"] += 1
+                    continue
+                shape = function_shape(info)
+                if isinstance(shape, str):
+                    left_out[shape] += 1
+                    continue
+                kind, size, cast = shape
+                description = ""
+                if size:
+                    description = describe(cls, func)
+                    if description is None:
+                        left_out["function with arguments and no description written here"] += 1
+                        continue
+                specs[func] = (kind, size, cast, description)
+            found = self.class_functions[cls] = (specs, left_out)
+        return found
 
     # -- building ----------------------------------------------------------------
 
@@ -136,8 +283,9 @@ class Model:
         start = time.perf_counter()
         added = []
         self.root = self._node("/", self.song(), added)
+        batch = self._batch([], [], added)
         self.build_seconds = time.perf_counter() - start
-        return self._batch([], [], added)
+        return batch
 
     def _node(self, path, obj, added):
         cls = class_name(type(obj))
@@ -148,8 +296,8 @@ class Model:
         self.nodes[path] = node
         self.ptrs[node.ptr] = path
         added.append(path)
-        base = path.rstrip("/")
-        singles, lists = [], []
+        base = node.base
+        published, values, ranged, singles, lists = [], [], None, [], []
         for prop, info in entry["properties"].items():
             if prop in NOT_PROPERTIES:
                 continue
@@ -160,19 +308,29 @@ class Model:
                 continue
             kind = SCALAR_KINDS.get(type(value))
             if kind is not None:
-                lo = hi = None
                 if (cls, prop) in RANGES:
-                    lo, hi = RANGES[(cls, prop)]
+                    ranged = (prop,) + RANGES[(cls, prop)]
                 elif prop == "value" and cls == "DeviceParameter.DeviceParameter":
-                    lo, hi = float(obj.min), float(obj.max)
-                p = Prop(node, prop, kind, info["set"], info["observe"], lo, hi, info["doc"] or prop)
-                node.props[prop] = p
-                self.props[p.address] = p
+                    ranged = (prop, float(obj.min), float(obj.max))
+                published.append((prop, kind))
+                values.append(value)
             elif self.relations is None or prop in self.relations:
                 if is_lom(value) or value is None:
                     singles.append((prop, value, info))
                 elif hasattr(value, "__len__") and hasattr(value, "__getitem__") and not isinstance(value, str):
                     lists.append((prop, value, info))
+        key = (cls, tuple(published))
+        layout = self.layouts.get(key)
+        if layout is None:
+            properties = entry["properties"]
+            layout = self.layouts[key] = {prop: (kind, properties[prop]["set"], properties[prop]["observe"])
+                                          for prop, kind in published}
+        node.props = layout
+        self.property_count += len(layout)
+        functions, left_out = self._functions(cls)
+        self.unpublished.update(left_out)
+        self.function_count += len(functions)
+        self._made.append((node, values, ranged))
         # lists first: an object in a list and also held alone (a rack's chain_selector, one of its
         # parameters) keeps its address in the list
         for prop, value, info in lists:
@@ -184,6 +342,8 @@ class Model:
                 continue
             if any(i._live_ptr in self.ptrs for i in items):
                 continue            # a view of objects published elsewhere (visible_tracks)
+            if node.lists is None:
+                node.lists = {}
             node.lists[prop] = [self._node(f"{base}/{prop}/{i}", item, added) for i, item in enumerate(items)]
             if info["observe"]:
                 self._watch(node, prop, prop)
@@ -195,17 +355,11 @@ class Model:
                 continue            # owned elsewhere, or published already
             if value is None and not observable:
                 continue
+            if node.children is None:
+                node.children = {}
             node.children[prop] = None if value is None else self._node(f"{base}/{prop}", value, added)
             if observable:
                 self._watch(node, prop, "has_" + prop if not info["observe"] else prop)
-        for func, info in entry["functions"].items():
-            spec = self._function(info)
-            if spec is None:
-                continue
-            kind, size, cast = spec
-            f = Func(node, func, kind, size, cast, info["signature"])
-            node.funcs[func] = f
-            self.funcs[f.address] = f
         return node
 
     @staticmethod
@@ -215,24 +369,6 @@ class Model:
         parent = getattr(items[0], "canonical_parent", None)
         return parent is None or not is_lom(parent)
 
-    def _function(self, info):
-        params = info.get("parameters")
-        if params is None:
-            self.unpublished["function without a signature"] += 1
-            return None
-        required = params["required"]
-        if not required:
-            return "Pulse", 0, None
-        types = {t for t, _, _ in required}
-        if len(types) != 1 or len(required) > 4 or next(iter(types)) not in ARG_KINDS:
-            self.unpublished["function with arguments of several or unsupported types"] += 1
-            return None
-        kind, cast = ARG_KINDS[next(iter(types))]
-        if kind in ("Str", "Toggle") and len(required) > 1:
-            self.unpublished["function with several string or bool arguments"] += 1
-            return None
-        return kind, len(required), cast
-
     def _watch(self, node, relation, prop):
         def changed():
             self.dirty.append((node, relation))
@@ -241,7 +377,17 @@ class Model:
         except Exception:               # "Main track has no send amounts!"
             self.unpublished["structure listener refused by Live"] += 1
             return
+        if node.watchers is None:
+            node.watchers = []
         node.watchers.append((prop, changed))
+
+    def _unwatch(self, node, relation):
+        for prop, callback in [w for w in node.watchers or () if w[0] in (relation, "has_" + relation)]:
+            try:
+                getattr(node.obj, f"remove_{prop}_listener")(callback)
+            except Exception:
+                pass
+            node.watchers.remove((prop, callback))
 
     # -- following Live ----------------------------------------------------------
 
@@ -256,10 +402,15 @@ class Model:
             if (id(node), relation) in seen or self.nodes.get(node.path) is not node:
                 continue            # already done, or the node itself is gone
             seen.add((id(node), relation))
-            if relation in node.lists:
-                self._update_list(node, relation, removed, renames, added)
-            else:
-                self._update_child(node, relation, removed, added)
+            try:
+                if node.lists and relation in node.lists:
+                    self._update_list(node, relation, removed, renames, added)
+                elif node.children and relation in node.children:
+                    self._update_child(node, relation, removed, added)
+            except Exception:           # one relation that fails must not lose the others
+                self.failures += 1
+                if self.failures <= 5:
+                    self.log(f"structure of {node.path} {relation} not followed\n{traceback.format_exc()}")
         if not (removed or renames or added):
             return None
         return self._batch(removed, renames, added)
@@ -279,7 +430,7 @@ class Model:
             self._drop(old)
         node.children[relation] = None
         if value is not None:
-            node.children[relation] = self._node(f"{node.path.rstrip('/')}/{relation}", value, added)
+            node.children[relation] = self._node(f"{node.base}/{relation}", value, added)
 
     def _update_list(self, node, relation, removed, renames, added):
         try:
@@ -287,13 +438,22 @@ class Model:
         except Exception:
             items = []
         old = node.lists[relation]
+        if items and not is_lom(items[0]):
+            # empty when the node was built, it now holds values that are not Live objects
+            # (a track's available routing channels): not a list of containers
+            self._unwatch(node, relation)
+            del node.lists[relation]
+            for n in old:
+                removed.append(n.path)
+                self._drop(n)
+            return
         by_ptr = {n.ptr: n for n in old}
         keep = {item._live_ptr for item in items if item._live_ptr in by_ptr}
         for n in old:
             if n.ptr not in keep:
                 removed.append(n.path)
                 self._drop(n)
-        base = f"{node.path.rstrip('/')}/{relation}"
+        base = f"{node.base}/{relation}"
         moved = []
         for i, item in enumerate(items):
             n = by_ptr.get(item._live_ptr)
@@ -312,75 +472,70 @@ class Model:
             new_list.append(n)
         node.lists[relation] = new_list
 
+    @staticmethod
+    def _below(node):
+        """The nodes right below `node`."""
+        if node.children:
+            yield from (c for c in node.children.values() if c is not None)
+        if node.lists:
+            for items in node.lists.values():
+                yield from items
+
     def _forget(self, node):
-        """Take a subtree out of the indexes before it moves."""
+        """Take a subtree out of the index before it moves."""
         stack = [node]
         while stack:
             n = stack.pop()
             if self.nodes.get(n.path) is n:
                 del self.nodes[n.path]
-            for p in n.props.values():
-                self.props.pop(p.address, None)
-            for f in n.funcs.values():
-                self.funcs.pop(f.address, None)
-            stack.extend(c for c in n.children.values() if c is not None)
-            for items in n.lists.values():
-                stack.extend(items)
+            stack.extend(self._below(n))
 
     def _move(self, node, new):
+        """Give a subtree its new paths. What is listened or polled stays on
+        its nodes: nothing else to carry."""
         old = node.path
         stack = [node]
         while stack:
             n = stack.pop()
-            n.path = new + n.path[len(old):]
+            n.path = n.base = new + n.path[len(old):]
             self.nodes[n.path] = n
             self.ptrs[n.ptr] = n.path
-            for p in n.props.values():
-                p.address = f"{n.path.rstrip('/')}/{p.name}"
-                self.props[p.address] = p
-            for f in n.funcs.values():
-                f.address = f"{n.path.rstrip('/')}/{f.name}"
-                self.funcs[f.address] = f
-            stack.extend(c for c in n.children.values() if c is not None)
-            for items in n.lists.values():
-                stack.extend(items)
+            stack.extend(self._below(n))
 
     def _drop(self, node):
-        """Remove a subtree: its structure listeners, and its properties
-        through on_remove (their value listeners)."""
+        """Remove a subtree: its structure listeners, and through on_remove
+        what was listened or polled on its nodes."""
         stack = [node]
         while stack:
             n = stack.pop()
-            for prop, callback in n.watchers:
+            for prop, callback in n.watchers or ():
                 try:
                     getattr(n.obj, f"remove_{prop}_listener")(callback)
                 except Exception:
                     pass            # the object is gone, with its listeners
-            n.watchers = []
-            for p in n.props.values():
-                if self.on_remove is not None:
-                    self.on_remove(p)
-                if self.props.get(p.address) is p:
-                    del self.props[p.address]
-            for f in n.funcs.values():
-                if self.funcs.get(f.address) is f:
-                    del self.funcs[f.address]
+            n.watchers = None
+            if self.on_remove is not None:
+                self.on_remove(n)
+            self.property_count -= len(n.props)
+            self.function_count -= len(self.functions_of(n.cls))
             if self.nodes.get(n.path) is n:
                 del self.nodes[n.path]
             if self.ptrs.get(n.ptr) == n.path:
                 del self.ptrs[n.ptr]
-            stack.extend(c for c in n.children.values() if c is not None)
-            for items in n.lists.values():
-                stack.extend(items)
+            stack.extend(self._below(n))
+            n.children = n.lists = None
 
     def disconnect(self):
+        """Remove the structure listeners and let go of the tree."""
         for node in list(self.nodes.values()):
-            for prop, callback in node.watchers:
+            for prop, callback in node.watchers or ():
                 try:
                     getattr(node.obj, f"remove_{prop}_listener")(callback)
                 except Exception:
                     pass
-            node.watchers = []
+            node.watchers = node.children = node.lists = None
+        self.nodes, self.ptrs, self.dirty = {}, {}, []
+        self.property_count = self.function_count = 0
 
     # -- batches -----------------------------------------------------------------
 
@@ -390,21 +545,20 @@ class Model:
         common path for PATH_CHANGED."""
         self.generation += 1
         self.history.append((self.generation, tuple(removed), tuple(renames)))
+        made, self._made = self._made, []
         leaves, descriptions = [], {}
-        for path in added:
-            node = self.nodes.get(path)
-            if node is None:
-                continue
-            descriptions[path] = node.description
-            for p in node.props.values():
-                try:
-                    value = p.get()
-                except Exception:
-                    value = None
-                leaves.append((p.address, p.kind, not p.settable, False, 1, p.lo, p.hi, p.description, value))
-            for f in node.funcs.values():
-                leaves.append((f.address, f.kind, False, True, f.size or 1, None, None, f.description, None))
-        roots = _roots(added)
+        for node, values, ranged in made:
+            if self.nodes.get(node.path) is not node:
+                continue            # made in this batch, and dropped by a later relation of it
+            base = node.base
+            descriptions[node.path] = node.description
+            for (name, (kind, settable, _)), value in zip(node.props.items(), values):
+                lo, hi = ranged[1:] if ranged is not None and ranged[0] == name else (None, None)
+                # address, kind, read-only, function, size, min, max, description, value
+                leaves.append((f"{base}/{name}", kind, not settable, False, 1, lo, hi, "", value))
+            for name, (kind, size, _, description) in self.functions_of(node.cls).items():
+                leaves.append((f"{base}/{name}", kind, False, True, size or 1, None, None, description, None))
+        roots = _roots([p for p in added if p in self.nodes])
         changed = [p for p in removed] + [p for pair in renames for p in pair] + roots
         return {"generation": self.generation, "removed": _roots(removed), "renamed": renames,
                 "added": roots, "leaves": leaves, "descriptions": descriptions,
@@ -428,9 +582,9 @@ class Model:
 
     def counts(self):
         kinds = collections.Counter(n.cls for n in self.nodes.values())
-        return {"containers": len(self.nodes), "properties": len(self.props), "functions": len(self.funcs),
+        return {"containers": len(self.nodes), "properties": self.property_count, "functions": self.function_count,
                 "classes": dict(kinds.most_common()), "unpublished": dict(self.unpublished),
-                "build_ms": self.build_seconds * 1000, "generation": self.generation}
+                "layouts": len(self.layouts), "build_ms": self.build_seconds * 1000, "generation": self.generation}
 
 
 def _roots(paths):

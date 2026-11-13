@@ -8,8 +8,9 @@ A Python MIDI Remote Script that exposes Ableton Live's object model as an OSCQu
 ## Status
 
 - Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's Python client, 2026-11-12, with the server inside Live: [docs/phase1.md](docs/phase1.md). The TouchDesigner check is written, not run: [docs/checks/touchdesigner.md](docs/checks/touchdesigner.md).
-- Phase 2, full object model: the six steps tested and committed on the branch `void/arbre-lom`; the load set of 64 tracks of 8 devices built, read and listened to: [docs/phase2.md](docs/phase2.md). Open: prism-oscquery's client cannot follow a device of more than 65,536 leaves; reading the full tree of the load set stalls Live up to 0.67 s.
-- Backlog: choose the license and publish.
+- Phase 2, full object model: the six steps tested; the load set of 64 tracks of 8 devices built, read and listened to: [docs/phase2.md](docs/phase2.md). Open: prism-oscquery's client cannot follow a device of more than 65,536 leaves.
+- Phase 3, hardening: proven in Live 12.4.6, 2026-11-13, but for what [docs/phase3.md](docs/phase3.md) lists as not proven: echo without the writer's own values; functions that only return a value not published, descriptions written here for those with arguments, no Live docstring; the load set's full tree from 86.9 MB to 47.4 MB, Live's tick at most 127 ms while it is read; memory flat over reloads, listening, reading and building, Live's own growth identified; no listener left; polling of 1,000 properties at 238 ms p95; a network change proven by simulation inside Live, a real one still to check ([docs/checks/network.md](docs/checks/network.md)); the phase 1 and phase 2 benches pass again.
+- Backlog: run the TouchDesigner check; publish 0.1.0 (macOS, MIT) with its `LICENSE`.
 
 ## Layout
 
@@ -17,7 +18,9 @@ A Python MIDI Remote Script that exposes Ableton Live's object model as an OSCQu
 - `app/`: the server (`server.py`, a subclass of the core's), Live's side (`live.py`), the app (`main.py`).
 - `tools/live.py`: reload the app in Live, run code on Live's thread, read its measurements and log lines.
 - `tools/fake_live.py`: the app outside Live, against a fake song.
-- `bench/phase1.py`, `bench/phase2.py`: the acceptance benches, from the core's Python client.
+- `bench/phase1.py`, `bench/phase2.py`, `bench/phase3.py`: the acceptance benches, from the core's Python client.
+- `app/descriptions.py`: the functions not published and the descriptions of those with arguments.
+- `tests/`: unit tests without Live, `.venv/bin/python -m unittest discover tests`.
 - `app/introspect.py`, `app/lom_table.json`: the object model table, built inside Live; `app/lom.py`: the adapter that reads it.
 
 ## Development
@@ -35,12 +38,32 @@ The bench and the tools use the vendored packages; the venv needs nothing instal
 
 Against the OSCQuery proposal at `e3d8e3b` (line numbers of its `README.md`):
 
+- l. 149, echo: a client does not receive the value Live reports for its own write. It receives the value Live holds only when that value differs from what it wrote (a bound, a refusal), whether it listens or not. Every other listening client receives every change. The proposal sends a written value to every listening client, the writer included.
 - l. 64 and l. 71: an attribute the server does not know is answered 204, as l. 64 says, where l. 71 says 400 (the core).
 - l. 158 to 167: followed. A structure change gives one `PATH_REMOVED`, `PATH_RENAMED` or `PATH_ADDED` per container, not per method, then one `PATH_CHANGED` with the highest common path of the batch (l. 160). The core's `ATTRIBUTES_CHANGED` after `PATH_ADDED` is not sent for these containers.
-- l. 96 to 101: Live functions are methods with `ACCESS` 2 and no `VALUE`; `?VALUE` on them is 204. A function without required argument has `TYPE` `I`; one with arguments has the `TYPE` of their values. Writing calls it.
+- l. 96 to 101: Live functions are methods with `ACCESS` 2 and no `VALUE`; `?VALUE` on them is 204. A function without required argument has `TYPE` `I`; one with required arguments has the `TYPE` of their values. Writing calls it.
 - l. 103: numbers have a `RANGE` only where Live gives one (a device parameter's value, the tempo).
-- l. 107: a container's `DESCRIPTION` is the Live object's name when it has one, read when the container is published; a method's is Live's docstring.
-- Not published: properties whose values have no OSC type here (references to other objects, vectors of strings, routing objects), and functions with object arguments or arguments of several types (counted in `tools/live.py stats`, `tree.unpublished`).
+- l. 107, `DESCRIPTION`: a container carries the Live object's name when it has one, read when the container is published. A function with required arguments carries a description written in this project, which names its arguments and their units (`app/descriptions.py`). Properties and functions without required argument carry none. Live's docstrings are not published; they stay in `app/lom_table.json`.
+
+Not published:
+
+- Functions that only return a value, since OSCQuery has no return value; their addresses answer 404. Clip: `get_all_notes_extended`, `get_selected_notes`, `get_selected_notes_extended`, `beat_to_sample_time`, `sample_to_beat_time`, `seconds_to_sample_time`, `note_number_to_name`. Sample: `beat_to_sample_time`, `sample_to_beat_time`, `gain_display_string`. DeviceParameter: `str_for_value`. SimplerDevice: `guess_playback_length`. Song: `get_beats_loop_length`, `get_beats_loop_start`, `get_current_beats_song_time`, `get_current_smpte_song_time`, `is_cue_point_selected`. WavetableDevice: `get_modulation_target_parameter_name`, `get_modulation_value`. MaxDevice: `get_bank_count`, `get_bank_name`, `get_bank_parameters`. PluginDevice: `get_parameter_names`.
+- Optional arguments: a function is called with Live's defaults for them.
+
+  | Function | With Live's default |
+  | :- | :- |
+  | Song `create_audio_track`, `create_midi_track` | the track is added after the selected track |
+  | Song `capture_midi` | into Session or Arrangement, whichever is shown |
+  | Song `capture_and_insert_scene` | every playing clip |
+  | Song and Track `stop_all_clips` | quantized |
+  | Song `trigger_session_record` | no fixed record length |
+  | Track, Chain and DrumChain `insert_device` | the device is added at the end |
+  | RackDevice `insert_chain` | the chain is added at the end |
+  | Clip `duplicate_region` | notes of every pitch, not transposed |
+  | Scene `fire` | no forced legato; the scene may be selected on launch |
+  | Scene `fire_as_selected` | no forced legato |
+
+- Properties whose values have no OSC type here (references to other objects, vectors of strings, routing objects), and functions with object arguments or arguments of several types (counted in `tools/live.py stats`, `tree.unpublished`).
 
 Extensions served, from the core, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CONNECTIONS` and `PRISM_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`. See the core's README, Extensions.
 
@@ -58,4 +81,8 @@ The versions are those prism-oscquery 0.4.0 was tested with. The sdists' SHA-256
 
 ## License
 
-Not chosen yet. Required before the repository goes public.
+MIT, decided on 2026-11-13; the `LICENSE` file comes with the publication. The vendored packages keep their own licenses (above).
+
+## Platforms
+
+Version 0.1.0 targets macOS. Windows is not tested: the path through `ctypes` and ifaddr, which the mDNS announcement needs, is proven only inside Live on macOS.

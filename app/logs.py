@@ -14,13 +14,32 @@ LEVELS = {"prism_oscquery": logging.INFO, "LiveOSCQuery": logging.INFO,
           "zeroconf": logging.WARNING, "websockets": logging.WARNING, "asyncio": logging.WARNING}
 
 
+ONE_LINE = ("zeroconf", "websockets", "asyncio")    # loggers whose exceptions are written without traceback
+
+
+class OneLine(logging.Formatter):
+    """A record of zeroconf, websockets or asyncio that carries an exception
+    is one line: the message, then the exception's type and text. A network
+    error (an address that went away) is an event of the network, and its
+    traceback says nothing more."""
+
+    def format(self, record):
+        if record.exc_info and record.name.split(".")[0] in ONE_LINE:
+            exc = record.exc_info[1]
+            text = f"{record.name} {record.levelname}: {record.getMessage()}"
+            if exc is not None and str(exc) not in text:
+                text += f" ({type(exc).__name__}: {exc})"
+            return text.replace("\n", " ")
+        return super().format(record)
+
+
 class Bridge(logging.Handler):
     def __init__(self, write):
         super().__init__(logging.DEBUG)
         self.write = write
         self.live_thread = threading.get_ident()
         self.pending = queue.SimpleQueue()
-        self.setFormatter(logging.Formatter("%(name)s %(levelname)s: %(message)s"))
+        self.setFormatter(OneLine("%(name)s %(levelname)s: %(message)s"))
         self._saved = {}
 
     def emit(self, record):

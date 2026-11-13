@@ -37,6 +37,8 @@ Fallback, only if phase 1 proves (freeze, crash or measurement) that the server 
 
 - Live objects are containers (l. 22, l. 80). Their properties are methods with `TYPE`, and `ACCESS` from the object model's get and set flags (l. 96).
 - Live functions are write-only methods, `ACCESS` 2, and `?VALUE` answers 204 (l. 98, l. 101). Writing calls the function. Results show in the address space: a created track arrives as `PATH_ADDED`.
+- A function with no required argument is a trigger, `TYPE` `I`. A function with required arguments has their types, and a `DESCRIPTION` written in this project that names them and their units. Optional arguments are not published: Live's defaults apply. Functions that only return a value are not published, since OSCQuery has no return value (the list is in `docs/decisions.md`).
+- Methods carry no Live docstring; containers carry the Live object's name.
 - Paths use indices (`/tracks/0/...`). Live names go in `DESCRIPTION` (l. 107): they may contain characters an OSC address does not allow, and they are not unique.
 - Structure changes:
   - `PATH_CHANGED` on every structural change, coalesced to the highest common path (l. 158 to 160). The core does not send it: this project does.
@@ -50,7 +52,7 @@ Fallback, only if phase 1 proves (freeze, crash or measurement) that the server 
 - `LISTEN` is strict (l. 149 to 153): only clients that listen to an address receive its values; a client that sent no `LISTEN` receives none.
 - One reference count per address, across all clients: the first `LISTEN` adds the Live listener; the last `IGNORE`, or the disconnection of the last listening client, removes it.
 - Properties without a Live listener are polled on the tick, only while someone listens to them.
-- Echo: the proposal (l. 149) sends a written value to every listening client, the writer included. Default: follow it. The resulting behavior through Live is measured in phase 1 and recorded; any difference is a deviation.
+- Echo: a client does not receive the value Live reports for its own write. If the value Live holds once that client's last write is applied differs from what it wrote (a bound, a refusal), that value is sent to it. Every other listening client receives every change. A listed deviation from l. 149, which sends a written value to every listening client, the writer included.
 
 ## Install
 
@@ -69,6 +71,22 @@ Done when, from the core's Python client: Live is discovered by its mDNS name wi
 Starts only once every phase 1 criterion is proven. Steps, each tested and committed: song and transport; tracks, returns, master, mixer; devices, parameters, racks and chains; clip slots and clips; scenes; the rest of the table. Then a load bench: a set of 64 tracks with 8 devices each, built through the address space itself.
 
 Done when, from the core's Python client: a track created through the address space appears with all its content (`PATH_ADDED`) and disappears when deleted (`PATH_REMOVED`); every written property changes Live; every listened property reports back; every deviation from the proposal is listed; on the 64-track set, the time to read the full tree and the cost of the listeners are measured and reported.
+
+### Phase 3, hardening
+
+Starts from `main` at `b408769`. Done when, in Live 12.4.6, from the core's Python client, or from a raw WebSocket client where the core's client cannot follow the set:
+
+- Echo: a client that drags `/tempo` at 60 Hz while listening to it receives no value older than its last write; a second listening client receives every change, in order; a write of 1200 brings 999 back to the writer.
+- Functions: the functions that only return a value answer 404; every published function with required arguments has a `DESCRIPTION` written in this project, and a test fails if one is missing; no method carries a Live docstring.
+- Tree size: the full tree of the load set (64 tracks of 8 devices) is measured before and after the change of `DESCRIPTION`, in bytes and in seconds.
+- Stall: during a full read of the load set, Live's tick stays at or under 150 ms.
+- Memory: four operations, three cycles each, with Live's resident memory recorded after each cycle: reloading the app; `LISTEN` on every leaf then `IGNORE`; a full read; building then deleting the load set. Growth caused by the script is fixed, flat over the cycles; growth caused by Live is identified, with its proof, and documented.
+- Polling: the delay between a change in Live and its report is measured for a polled property, with 1,000 polled properties listened and with all of them; with 1,000, at most 300 ms at p95.
+- Network change: after the machine's network changes (an interface cut then restored, an IP address that changes), the server stays reachable, is announced again on the new address in less than 10 s, and Log.txt keeps one line per event, not a traceback per packet.
+- The phase 1 and phase 2 benches pass again on the final code.
+- The README lists the deviations (echo, functions not published, optional arguments with Live's defaults) and the status.
+
+A threshold that cannot be met is reported with its measurement and a proposal, never lowered.
 
 ## Prior art
 

@@ -36,20 +36,23 @@ shows `write /tempo <value> from <client>: song.tempo = <value>`.
 
 ## 3. Echo while dragging
 
-The proposal sends a written value back to every listening client, the writer
-included (l. 149). Live applies writes at its tick, every 100 ms, and sends
-back the value it holds; a value Live reports while a newer write is on its
-way is dropped by the server.
+The server does not send a client the value Live reports for that client's
+own write. It sends it the value Live holds only when that value differs from
+what the client wrote: a bound, a refusal. Every other listening client
+receives every change. This departs from the proposal, which sends a written
+value to every listening client, the writer included (l. 149).
 
 1. Drag the tempo parameter in TouchDesigner slowly, for about 5 seconds,
    then fast, back and forth.
 2. Release it.
+3. Type 1200 in the tempo parameter.
 
 Expected:
 
 - During the drag, the parameter in TouchDesigner never jumps back to an
   older value, and Live's tempo follows the drag.
 - At release, Live's tempo is the value TouchDesigner shows.
+- After 1200, TouchDesigner and Live both show 999.
 - `python3 tools/live.py stats` shows the latencies (`write_latency`) and how
   many values from Live were dropped as stale (`server.stale`); `tools/live.py
   log` shows no `failed`, `Traceback` or `WARNING` line.

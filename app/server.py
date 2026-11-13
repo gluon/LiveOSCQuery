@@ -10,9 +10,11 @@ This subclass adds what the core does not do, without changing it:
   time it arrived and a number per address. A value Live reports for an
   address while a newer write of it is still on its way to Live is stale and
   dropped: a client that drags a value does not see it jump back.
-- After a write, the value Live holds is sent to the writer if it listens to
-  that address. The proposal sends a written value to every listening client,
-  the writer included (l. 149); the core leaves the writer out.
+- A client does not receive the value Live reports for its own write. If the
+  value Live holds once that write is applied differs from what was written (a
+  bound, a refusal), that value is sent to the writer, and to every listening
+  client. A deviation from l. 149, which sends a written value to every
+  listening client, the writer included; the core leaves the writer out too.
 - An HTTP query that needs a value (the tree, a node, ?VALUE) waits for the
   value Live reads at its next tick, for the addresses that no Live listener
   keeps up to date.
@@ -24,6 +26,15 @@ This subclass adds what the core does not do, without changing it:
 - Live functions are leaves with ACCESS 2, without VALUE; ?VALUE on them is
   answered 204 (l. 96 to 101). Containers carry the Live name in DESCRIPTION.
 - Only the values that changed are compared at each tick, not all of them.
+- The device is announced again when the machine's network addresses change:
+  the core announces it once, on the addresses of that moment.
+- A container's JSON is written from each leaf's ready members, a slice of
+  leaves at a time, never as one json.dumps of the whole tree: one long call
+  would hold the GIL, and Live's thread with it.
+- A leaf is the number of its shape in a table (Leaves), not an object: the
+  garbage collector, whose full collections hold the GIL and Live with it, has
+  one table to walk instead of a million objects on a large set. The core's
+  Leaf is made when the core looks an address up.
 
 It relies on internals of prism-oscquery 0.4.0: Server._in, _pulses_in, _out,
 _absorb, _fast, _sent, _texts and _reply(), and the order of
@@ -35,25 +46,149 @@ from __future__ import annotations
 
 import asyncio
 import collections
-import dataclasses
 import json
 import time
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote
 
 from prism_oscquery.net import OscQueryServer
+from prism_oscquery.net import announce as announce_mod
 from prism_oscquery.net.host import flat, log
 from prism_oscquery.params import ParSpec
-from prism_oscquery.publish import Leaf
+from prism_oscquery.publish import Leaf, json_value
 from prism_oscquery.server import ATTRIBUTES, Reply, Server, SetValues, _command
+from websockets.datastructures import Headers
+from websockets.http11 import Response
 from prism_oscquery.tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
 
-READ_TIMEOUT = 1.0          # seconds an HTTP query waits for Live's values
+READ_TIMEOUT = 1.0          # seconds an HTTP query waits for Live's values, per 20,000 of them
+READ_LIMIT = 5.0            # at most: websockets closes a connection whose answer takes over 10 s
+SLICE = 4000                # leaves handled between two pauses that let the server's tick run
+INTERFACES_EVERY = 2.0      # seconds between two readings of the network interfaces
 SAMPLES = 4096              # tick intervals kept for the statistics
 
 
+class Shape:
+    """What the leaves of one kind share: the leaf of a property or of a
+    function, without its address and value. One object for all of them; a
+    leaf is the number of its shape."""
+
+    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "tail")
+
+    def __init__(self, kind, readonly, function, size, lo, hi, description):
+        self.kind, self.readonly, self.function, self.size = kind, readonly, function, size
+        self.lo, self.hi, self.description = lo, hi, description
+        members = self.leaf("/x").attributes(None)
+        del members["FULL_PATH"]
+        if kind == "Toggle":
+            del members["TYPE"]
+        self.tail = json.dumps(members, separators=(",", ":"))[1:-1]    # JSON members but FULL_PATH, VALUE
+
+    def leaf(self, address):
+        """The core's leaf at `address`."""
+        kind, size = self.kind, self.size
+        if kind == "Pulse":
+            typetags, size = "I", 1
+        elif kind == "Toggle":
+            typetags = "T"
+        elif kind == "Str":
+            typetags = "s"
+        else:
+            typetags = ("i" if kind == "Int" else "f") * size
+        numeric = kind in ("Int", "Float")
+        bounded = numeric and self.lo is not None and self.hi is not None
+        if bounded:
+            cast = int if kind == "Int" else float
+            mins, maxs, clips = (cast(self.lo),) * size, (cast(self.hi),) * size, ("both",) * size
+        else:
+            mins, maxs, clips = (), (), ("none",) * size if numeric else ()
+        spec = ParSpec(address, kind, size if numeric else 1, typetags, mins, maxs, None, self.readonly, bounded, "",
+                       clips, ACCESS_SET if self.function else (ACCESS_GET if self.readonly else ACCESS_BI))
+        cls = FunctionLeaf if self.function else LiveLeaf
+        return cls(address, "", address.rsplit("/", 1)[-1], kind, spec, self.description)
+
+    def coerce(self, value):
+        """A value read in Live, as the leaf holds it: typed, and bounded when the leaf has a range."""
+        kind = self.kind
+        if kind == "Toggle":
+            return (bool(value),)
+        if kind == "Str":
+            return (str(value),)
+        value = float(value)
+        if kind == "Int":
+            value = int(round(value))
+        if self.lo is not None and self.hi is not None:
+            value = min(max(value, self.lo), self.hi)
+            value = int(value) if kind == "Int" else float(value)
+        return (value,)
+
+
+class Leaves(dict):
+    """The leaves of the device: address -> number of its shape. The core
+    reads it as its table of leaves: looking an address up gives the core's
+    Leaf, made on the way and kept for the addresses in use. A tree of
+    hundreds of thousands of leaves is then one table of numbers, which the
+    garbage collector walks in milliseconds, not an object or more per leaf."""
+
+    KEPT = 4096
+
+    def __init__(self):
+        super().__init__()
+        self.shapes = []            # number -> Shape
+        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description) -> number
+        self.made = {}              # address -> Leaf, for the addresses looked up lately
+
+    def number(self, kind, readonly, function, size, lo, hi, description):
+        key = (kind, readonly, function, size, lo, hi, description)
+        number = self.numbers.get(key)
+        if number is None:
+            number = self.numbers[key] = len(self.shapes)
+            self.shapes.append(Shape(*key))
+        return number
+
+    def shape(self, address):
+        number = dict.get(self, address)
+        return None if number is None else self.shapes[number]
+
+    def is_function(self, address):
+        number = dict.get(self, address)
+        return number is not None and self.shapes[number].function
+
+    def get(self, address, default=None):
+        leaf = self.made.get(address)
+        if leaf is None:
+            number = dict.get(self, address)
+            if number is None:
+                return default
+            if len(self.made) >= self.KEPT:
+                self.made.clear()
+            leaf = self.made[address] = self.shapes[number].leaf(address)
+        return leaf
+
+    def __getitem__(self, address):
+        leaf = self.get(address)
+        if leaf is None:
+            raise KeyError(address)
+        return leaf
+
+    def changed(self):
+        """Addresses left or moved: the leaves kept may be stale."""
+        self.made.clear()
+
+
 @dataclass(frozen=True)
-class FunctionLeaf(Leaf):
+class LiveLeaf(Leaf):
+    """A leaf with no DESCRIPTION when it has none."""
+
+    def attributes(self, values=None) -> dict:
+        node = super().attributes(values)
+        if not self.description:
+            del node["DESCRIPTION"]
+        return node
+
+
+@dataclass(frozen=True)
+class FunctionLeaf(LiveLeaf):
     """A Live function: written, never read (ACCESS 2, no VALUE)."""
 
     def attributes(self, values=None) -> dict:
@@ -62,26 +197,24 @@ class FunctionLeaf(Leaf):
         return node
 
 
-def make_leaf(address, kind, readonly, function, size, lo, hi, description):
-    if kind == "Pulse":
-        typetags, size = "I", 1
-    elif kind == "Toggle":
-        typetags = "T"
-    elif kind == "Str":
-        typetags = "s"
-    else:
-        typetags = ("i" if kind == "Int" else "f") * size
-    numeric = kind in ("Int", "Float")
-    bounded = numeric and lo is not None and hi is not None
-    if bounded:
-        cast = int if kind == "Int" else float
-        mins, maxs, clips = (cast(lo),) * size, (cast(hi),) * size, ("both",) * size
-    else:
-        mins, maxs, clips = (), (), ("none",) * size if numeric else ()
-    spec = ParSpec(address, kind, size if numeric else 1, typetags, mins, maxs, None, readonly, bounded, "",
-                   clips, ACCESS_SET if function else (ACCESS_GET if readonly else ACCESS_BI))
-    cls = FunctionLeaf if function else Leaf
-    return cls(address, "", address.rsplit("/", 1)[-1], kind, spec, description)
+def value_json(shape, values):
+    """The JSON members that follow a leaf's tail: VALUE, and TYPE for a toggle."""
+    kind = shape.kind
+    if kind == "Toggle":
+        if values is None:
+            return ',"TYPE":"F"'
+        return ',"TYPE":"T","VALUE":[true]' if values[0] else ',"TYPE":"F","VALUE":[false]'
+    if values is None or shape.function:
+        return ""
+    if len(values) == 1:
+        if kind == "Float":
+            text = repr(float(values[0]))
+            if text[-1] in "fn":            # inf, nan: as json.dumps writes them
+                text = json.dumps(float(values[0]))
+            return ',"VALUE":[' + text + ']'
+        if kind == "Int":
+            return ',"VALUE":[' + str(int(values[0])) + ']'
+    return ',"VALUE":' + json.dumps(json_value(shape.leaf("/x"), values), separators=(",", ":"))
 
 
 def _listen_path(text):
@@ -100,6 +233,14 @@ def _listen_path(text):
 
 def _under(address, root):
     return address == root or address.startswith(root.rstrip("/") + "/")
+
+
+class Ticket:
+    """A reading asked of Live: `answer(values)` gives it back; `abandoned`
+    is set when nobody waits for it any more."""
+
+    abandoned = False
+    answer = None
 
 
 class Mover:
@@ -126,6 +267,7 @@ class CountingServer(Server):
     """The core's server, counting the clients that listen to each address,
     noting when each written value arrived, and taking its tree in batches."""
 
+    leaves: dict = field(default_factory=Leaves)    # address -> number of its shape; see Leaves
     listening: object = None        # callback(address, on, count, why) at each 0 <-> 1 transition
     refs: dict = field(default_factory=dict)        # address -> clients that listen to it
     arrivals: dict = field(default_factory=dict)    # address -> perf_counter() of its last write
@@ -203,16 +345,29 @@ class CountingServer(Server):
         if keys and keys[0] == "VALUE":
             path = unquote((uri or "/").partition("#")[0])
             path = "/" + path.strip("/") if path.strip("/") else "/"
-            if isinstance(self.leaves.get(path), FunctionLeaf):
+            if self.leaves.is_function(path):
                 return Reply(204, "No Content", content_type="")
         return super().http(uri, query, now)
 
     # -- the tree ----------------------------------------------------------------
 
-    def restructure(self, removed, renames, leaves, added, changed, descriptions):
+    def frame_values(self, values):
+        """As the core's, without making a Leaf per value: a value that
+        differs from the one known is kept, and sent if a client listens."""
+        leaves, known, refs, out = self.leaves, self.values, self.refs, self._out
+        for address, v in values.items():
+            if not dict.__contains__(leaves, address) or leaves.is_function(address):
+                continue
+            if v == known.get(address):
+                continue
+            known[address] = v
+            if address in refs:
+                out[address] = (v, None)
+
+    def restructure(self, removed, renames, leaves, values, added, changed, descriptions):
         """Apply a batch of app/lom.py to the core's state and queue its
-        commands for every client. `leaves` maps each new address to (Leaf,
-        values or None)."""
+        commands for every client. `leaves` maps each new address to the
+        number of its shape, `values` each new address that has one to it."""
         texts = []
         if removed:
             gone = [a for a in self.leaves if any(_under(a, r) for r in removed)]
@@ -229,13 +384,9 @@ class CountingServer(Server):
             texts += [_command("PATH_REMOVED", r) for r in removed]
         if renames:
             move = Mover(renames)
-            moved = {}
-            for a, leaf in self.leaves.items():
-                new = move(a)
-                if new != a:
-                    leaf = dataclasses.replace(leaf, address=new, spec=dataclasses.replace(leaf.spec, address=new))
-                moved[new] = leaf
-            self.leaves = moved
+            moved = [(move(a), number) for a, number in dict.items(self.leaves)]
+            dict.clear(self.leaves)
+            dict.update(self.leaves, moved)
             for name in ("values", "refs", "descriptions", "arrivals"):
                 setattr(self, name, {move(a): v for a, v in getattr(self, name).items()})
             for client in self.clients:
@@ -246,10 +397,9 @@ class CountingServer(Server):
             up = sorted([r for r in renames if _index(r[1]) > _index(r[0])], key=lambda r: _index(r[0]), reverse=True)
             down = sorted([r for r in renames if _index(r[1]) <= _index(r[0])], key=lambda r: _index(r[0]))
             texts += [json.dumps({"COMMAND": "PATH_RENAMED", "DATA": {"OLD": old, "NEW": new}}) for old, new in up + down]
-        for address, (leaf, values) in leaves.items():
-            self.leaves[address] = leaf
-            if values is not None:
-                self.values[address] = values
+        dict.update(self.leaves, leaves)
+        self.values.update(values)
+        self.leaves.changed()
         self.descriptions.update(descriptions)
         self._fast = {}
         texts += [_command("PATH_ADDED", a) for a in added]
@@ -257,10 +407,11 @@ class CountingServer(Server):
             texts.append(_command("PATH_CHANGED", changed))
         if self.clients:
             self._texts += texts
-        waiting = [(a, self.refs[a]) for a in leaves if a in self.refs]
-        for address, count in waiting:      # listened to before it existed
-            if self.listening is not None:
-                self.listening(address, True, count, "LISTEN before the address existed")
+        if self.refs:
+            waiting = [(a, self.refs[a]) for a in leaves if a in self.refs]
+            for address, count in waiting:      # listened to before it existed
+                if self.listening is not None:
+                    self.listening(address, True, count, "LISTEN before the address existed")
 
 
 def _index(path):
@@ -276,7 +427,7 @@ class LiveServer(OscQueryServer):
 
         ("listen", address, on, count, why, generation)
         ("write", address, values, number, writer, arrived, forwarded, generation)
-        ("read", addresses, answer, generation)    answer({address: (values, number)}) on Live's thread
+        ("read", addresses, ticket, generation)    ticket.answer(values, numbers) on Live's thread
     """
 
     def __init__(self, name, to_live, **options):
@@ -288,12 +439,18 @@ class LiveServer(OscQueryServer):
         self._number = 0
         self._forwarded = {}        # address -> number of the last write sent to Live
         self._fresh = set()         # addresses Live keeps up to date: a listener or polling
-        self._reads = set()         # futures of the HTTP queries waiting for Live
+        self._reads = {}            # target of an HTTP query -> the reading of its values under way
+        self._waiting = set()       # futures of the readings waiting for Live
+        self.answering = 0          # HTTP queries being answered
         self._dirty = {}            # address -> values set since the last tick
         self._last_step = None
+        self._interfaces = None     # the IPv4 addresses per interface, when last announced
+        self._next_look = 0.0
+        self.interfaces_of = announce_mod.interfaces
         self.intervals = collections.deque(maxlen=SAMPLES)     # seconds between two ticks
         self.tree_times = collections.deque(maxlen=SAMPLES)    # (leaves added, seconds) per batch
-        self.stats = dict.fromkeys(("forwarded", "calls", "stale", "echoes", "reads", "read_timeouts"), 0)
+        self.stats = dict.fromkeys(("forwarded", "calls", "stale", "corrections", "reads", "read_timeouts",
+                                    "announced_again"), 0)
 
     @property
     def leaves(self):
@@ -338,6 +495,7 @@ class LiveServer(OscQueryServer):
             self.intervals.append(now - self._last_step)
         self._last_step = now
         self._announce_events()
+        self._watch_interfaces(now)
         self._do(self.core.tick(now))
         written, pulses = dict(self.core._in), list(self.core._pulses_in)
         self._do(self.core.flush_in(now))
@@ -347,6 +505,26 @@ class LiveServer(OscQueryServer):
             dirty, self._dirty = self._dirty, {}
             self.core.frame_values(dirty)
         self._do(self.core.flush_out())
+
+    def _watch_interfaces(self, now):
+        """The core announces the device once, on the addresses of that
+        moment. When they change (another network, a cable, Wi-Fi back), the
+        device is announced again, on the new ones; the announcer withdraws
+        the old announcement first."""
+        if self._announcer is None or now < self._next_look:
+            return
+        self._next_look = now + INTERFACES_EVERY
+        try:
+            current = self.interfaces_of()
+        except Exception:
+            return
+        if self._interfaces is None:
+            self._interfaces = current
+        elif current != self._interfaces:
+            self._interfaces = current
+            self.stats["announced_again"] += 1
+            log.info("network interfaces changed (%s): announcing again", ", ".join(sorted(current)) or "none")
+            self._announcer.announce(self.name, self.http_port, self.interface)
 
     def _do(self, actions):
         for a in actions:
@@ -373,7 +551,7 @@ class LiveServer(OscQueryServer):
             self.to_live.put(("write", address, tuple(self.core.values[address]), self._number, entry[1],
                               self.core.arrivals.pop(address, None), forwarded, self.generation))
         for address, origin in pulses:
-            if isinstance(self.core.leaves.get(address), FunctionLeaf):
+            if self.core.leaves.is_function(address):
                 self.stats["calls"] += 1
                 self.to_live.put(("write", address, (), 0, origin, self.core.arrivals.pop(address, None),
                                   forwarded, self.generation))
@@ -382,30 +560,33 @@ class LiveServer(OscQueryServer):
         if number < self._forwarded.get(address, 0):
             self.stats["stale"] += 1
             return
-        leaf = self.core.leaves.get(address)
-        if leaf is None or isinstance(leaf, FunctionLeaf):
+        shape = self.core.leaves.shape(address)
+        if shape is None or shape.function:
             return
         try:
-            values = self._coerce(leaf, flat(values))
-        except ValueError:
+            values = shape.coerce(flat(values)[0])
+        except (ValueError, TypeError, IndexError):
             return
-        self._values[address] = self._dirty[address] = values
-        if writer is not None and address in self.core.clients.get(writer, ()):
+        if writer is not None and values != self.core.values.get(address) and writer in self.core.clients:
+            # Live holds another value than the one written (a bound, a refusal): the writer is
+            # told, whether it listens or not, as the core tells it of a write it bounds
             self.core._reply(writer, address)
-            self.stats["echoes"] += 1
+            self.stats["corrections"] += 1
+        if values == self.core.values.get(address):
+            values = self.core.values[address]      # one tuple for both tables, not two equal ones
+        self._values[address] = self._dirty[address] = values
 
     def _apply_tree(self, batch):
         start = time.perf_counter()
-        leaves = {}
+        table = self.core.leaves
+        leaves, values = {}, {}
         for address, kind, readonly, function, size, lo, hi, description, value in batch["leaves"]:
-            leaf = make_leaf(address, kind, readonly, function, size, lo, hi, description)
-            values = None
+            number = leaves[address] = table.number(kind, readonly, function, size, lo, hi, description)
             if value is not None and not function:
                 try:
-                    values = self._coerce(leaf, flat(value))
+                    values[address] = table.shapes[number].coerce(value)
                 except (ValueError, TypeError):
-                    values = None
-            leaves[address] = (leaf, values)
+                    pass
         removed, renames = batch["removed"], batch["renamed"]
         if removed:
             for d in (self._values, self._forwarded):
@@ -419,22 +600,101 @@ class LiveServer(OscQueryServer):
             self._forwarded = {move(a): v for a, v in self._forwarded.items()}
             self._fresh = {move(a) for a in self._fresh}
             self._dirty = {move(a): v for a, v in self._dirty.items()}
-        for address, (leaf, values) in leaves.items():
-            if values is not None:
-                self._values[address] = values
-        self.core.restructure(removed, renames, leaves, batch["added"], batch["changed"] if self.generation else None,
-                              batch["descriptions"])
+        self._values.update(values)
+        self.core.restructure(removed, renames, leaves, values, batch["added"],
+                              batch["changed"] if self.generation else None, batch["descriptions"])
         self.generation = batch["generation"]
         self.tree_times.append((len(leaves), time.perf_counter() - start))
 
     # -- HTTP ------------------------------------------------------------------
 
     async def _http(self, connection, request):
-        if request.headers.get("Upgrade", "").lower() != "websocket":
-            addresses = self._not_fresh(request.path)
-            if addresses:
-                await self._read(addresses)
+        if request.headers.get("Upgrade", "").lower() == "websocket":
+            return None
+        self.answering += 1
+        try:
+            return await self._answer(connection, request)
+        finally:
+            self.answering -= 1
+
+    async def _answer(self, connection, request):
+        addresses = self._not_fresh(request.path)
+        if addresses:
+            await self._read(request.path.partition("#")[0], addresses)
+        uri, _, query = request.path.partition("#")[0].partition("?")
+        path = unquote(uri or "/")
+        path = "/" + path.strip("/") if path.strip("/") else "/"
+        if not query and path not in self.core.leaves:
+            try:
+                body = await self._container(path)
+            except Exception:
+                log.exception("HTTP %s", request.path)
+                body = None
+            if body is not None:
+                headers = Headers([("Content-Length", str(len(body))), ("Connection", "close"),
+                                   ("Access-Control-Allow-Origin", "*"), ("Content-Type", "application/json")])
+                return Response(200, "OK", headers, body)
         return super()._http(connection, request)
+
+    async def _container(self, path):
+        """The JSON of the container at `path` with everything below it, as
+        the core's node() gives it, or None if there is nothing there."""
+        core = self.core
+        values, descriptions = core.values, core.descriptions
+        prefix = "/" if path == "/" else path + "/"
+        whole = path == "/"
+        leaves, shapes, number_of = core.leaves, core.leaves.shapes, dict.get
+        addresses = list(leaves)                # a snapshot: the tree may change between two slices
+        groups = {}                             # container -> the JSON of its leaves, as one string
+        for start in range(0, len(addresses), SLICE):
+            for address in addresses[start:start + SLICE]:
+                number = number_of(leaves, address)
+                if number is None or (not whole and not address.startswith(prefix)):
+                    continue
+                shape = shapes[number]
+                cut = address.rfind("/")
+                text = ('"' + address[cut + 1:] + '":{"FULL_PATH":"' + address + '",' + shape.tail
+                        + value_json(shape, values.get(address)) + "}")
+                parent = address[:cut] or "/"
+                group = groups.get(parent)
+                # strings, not lists of strings: nothing here for the garbage collector to track
+                groups[parent] = text if group is None else group + "," + text
+            await asyncio.sleep(0)
+        if not groups and not whole:
+            return None
+        below = {}                              # container -> the containers right below it
+        known = {path}
+        for parent in groups:
+            while parent not in known:
+                known.add(parent)
+                up = parent[:parent.rfind("/")] or "/"
+                below.setdefault(up, []).append(parent)
+                parent = up
+        out = []
+
+        def write(container):
+            out.append('{"FULL_PATH":"' + container + '","ACCESS":0,')
+            description = descriptions.get(container)
+            if description:
+                out.append('"DESCRIPTION":' + json.dumps(description) + ",")
+            out.append('"CONTENTS":{')
+            group = groups.get(container)
+            if group:
+                out.append(group)
+            for i, child in enumerate(below.get(container, ())):
+                if group or i:
+                    out.append(",")
+                out.append('"' + child[child.rfind("/") + 1:] + '":')
+                write(child)
+            out.append("}}")
+        write(path)
+        await asyncio.sleep(0)
+        # encoded piece by piece, then joined once: one copy of the whole made with the GIL held, not two
+        pieces = []
+        for start in range(0, len(out), SLICE):
+            pieces.append("".join(out[start:start + SLICE]).encode())
+            await asyncio.sleep(0)
+        return b"".join(pieces)
 
     def _not_fresh(self, target):
         """The addresses whose value this query returns and Live does not keep
@@ -454,49 +714,83 @@ class LiveServer(OscQueryServer):
         else:
             prefix = "/" if path == "/" else path + "/"
             candidates = [a for a in leaves if a.startswith(prefix)]
-        return [a for a in candidates if a not in self._fresh and leaves[a].kind != "Pulse"
-                and not isinstance(leaves[a], FunctionLeaf)]
+        readable = [not shape.function and shape.kind != "Pulse" for shape in leaves.shapes]
+        fresh, number_of = self._fresh, dict.get
+        return [a for a in candidates if a not in fresh and readable[number_of(leaves, a)]]
 
-    async def _read(self, addresses):
+    async def _read(self, target, addresses):
+        """Have Live read `addresses` and take their values. Queries for the
+        same target that arrive meanwhile wait for the same reading; a
+        reading nobody waits for any more is dropped on Live's side."""
         if self._closing:
             return                  # Live's thread waits in close(): it cannot answer
+        reading = self._reads.get(target)
+        if reading is None:
+            reading = self._reads[target] = asyncio.ensure_future(self._reading(target, addresses))
+            reading.add_done_callback(lambda _: self._reads.pop(target, None))
+        try:
+            await asyncio.shield(reading)
+        except Exception:
+            log.exception("reading %s", target)
+
+    async def _reading(self, target, addresses):
         loop = asyncio.get_running_loop()
         future = loop.create_future()
+        ticket = Ticket()
 
-        def answer(values):         # on Live's thread
+        def answer(values, numbers):        # on Live's thread
             def settle():
                 if not future.done():
-                    future.set_result(values)
+                    future.set_result((values, numbers))
             try:
                 loop.call_soon_threadsafe(settle)
             except RuntimeError:    # the loop is closed: the server stopped
                 pass
 
-        self._reads.add(future)
+        ticket.answer = answer
+        self._waiting.add(future)
         self.stats["reads"] += 1
-        self.to_live.put(("read", tuple(addresses), answer, self.generation))
+        addresses = tuple(addresses)
+        self.to_live.put(("read", addresses, ticket, self.generation))
         try:
-            values = await asyncio.wait_for(future, READ_TIMEOUT * max(1, len(addresses) // 20000 + 1))
+            values = await asyncio.wait_for(future, min(READ_LIMIT, READ_TIMEOUT * (len(addresses) // 20000 + 1)))
         except TimeoutError:
+            ticket.abandoned = True
             self.stats["read_timeouts"] += 1
             log.warning("no value from Live in time for %d address(es): answered with the last known",
                         len(addresses))
             return
         finally:
-            self._reads.discard(future)
-        fresh = {}
-        for address, (got, number) in values.items():
-            leaf = self.core.leaves.get(address)
-            if leaf is None or number < self._forwarded.get(address, 0):
-                continue
-            try:
-                fresh[address] = self._values[address] = self._coerce(leaf, flat(got))
-            except ValueError:
-                continue
-        self.core.frame_values(fresh)
+            self._waiting.discard(future)
+        # values in the order of the addresses, None where Live gave none; bare values, compared
+        # with what is held before any tuple is made: a reading that changes nothing allocates nothing
+        values, numbers = values
+        held, leaves, forwarded = self._values, self.core.leaves, self._forwarded
+        shapes, number_of = leaves.shapes, dict.get
+        for start in range(0, len(values), SLICE):
+            fresh = {}
+            for i in range(start, min(start + SLICE, len(values))):
+                value = values[i]
+                if value is None:
+                    continue
+                address = addresses[i]
+                current = held.get(address)
+                if current is not None and len(current) == 1 and current[0] == value \
+                        and type(current[0]) is type(value):
+                    continue
+                number = number_of(leaves, address)
+                if number is None or numbers.get(i, 0) < forwarded.get(address, 0):
+                    continue
+                try:
+                    fresh[address] = held[address] = shapes[number].coerce(value)
+                except (ValueError, TypeError):
+                    continue
+            if fresh:
+                self.core.frame_values(fresh)
+            await asyncio.sleep(0)
 
     async def _shutdown(self):
-        for future in list(self._reads):        # Live's thread is closing this server: it will not answer
+        for future in list(self._waiting):      # Live's thread is closing this server: it will not answer
             if not future.done():
                 future.set_result({})
         await super()._shutdown()

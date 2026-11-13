@@ -147,9 +147,10 @@ def properties(a):
         ex("for a, v in %r.items():\n    p = app.model.props.get(a)\n    try:\n        p.set(v)\n    except Exception:\n        pass" %
            {k: before[k] for k in targets})
         time.sleep(a.wait)
-        back = {}
+        back, heard_all = {}, {}
         for _, address, values in A.changes[mark:]:
             back[address] = values
+            heard_all.setdefault(address, []).append(values[0])
         restored = ex(f"result = {{a: list(app.model.props[a].get()) for a in {list(targets)!r} if a in app.model.props}}")
         for address, target in targets.items():
             b, f = before[address][0], after.get(address, [None])[0]
@@ -165,7 +166,8 @@ def properties(a):
             if same(restored.get(address, [None])[0], b) and not same(f, b):
                 heard = address in back and same(back[address][0], b)
             results[address] = {"before": b, "written": target, "after": f, "write": outcome,
-                                "observable": address in observable, "reported_back": heard}
+                                "observable": address in observable, "reported_back": heard,
+                                "received_after_restore": heard_all.get(address, [])[-6:]}
         say(f"{min(i + a.batch, len(items))}/{len(items)} written")
     retry(A, results, scope, a)
     failures = [line for line in tail.ours() if "failed" in line]
@@ -237,16 +239,22 @@ def structure(a):
     if not A.start():
         raise SystemExit("A did not connect")
     time.sleep(1.0)
-    n = ex("result = len(song.tracks)")
+    # Live adds the track after the selected track: the last one is selected, so that the new track
+    # comes at the end and its deletion leaves no other track renamed into its path
+    ex("song.view.selected_track = song.tracks[-1]")
+    before = ex("result = [t._live_ptr for t in song.tracks]")
     mark = len(A.texts)
     A.client.pulse("/create_midi_track")
+    wait_for(lambda: ex("result = len(song.tracks)") > len(before), 20)
+    # Live adds the track after the selected track: found by identity
+    n = ex(f"result = [i for i, t in enumerate(song.tracks) if t._live_ptr not in {before!r}][0]")
     path = f"/tracks/{n}"
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and not any(path + "/" in a_ for a_ in A.client.parameters):
         time.sleep(0.1)
     time.sleep(1.0)
     created = [t for _, t in A.texts[mark:]]
-    in_live = ex(f"result = [len(song.tracks), song.tracks[-1].name]")
+    in_live = ex(f"result = [len(song.tracks), song.tracks[{n}].name]")
     _, body, _ = http(port, path)
     server_leaves = leaves_of(json.loads(body))
     client_leaves = [p for p in A.client.parameters if p.startswith(path + "/")]
@@ -294,10 +302,10 @@ def renames(port):
             task = asyncio.create_task(reader())
             await ws.send(listen("/tracks/1/mute"))
             await asyncio.sleep(0.5)
-            moved = ex("result = song.tracks[1].name")
+            moved = ex("result = song.tracks[1]._live_ptr")    # by identity: Live renumbers default names
             ex("song.duplicate_track(0)")
             await asyncio.sleep(1.5)
-            at = ex(f"result = [t.name for t in song.tracks].index({moved!r}, 2)")
+            at = ex(f"result = [t._live_ptr for t in song.tracks].index({moved!r})")
             before = ex(f"result = song.tracks[{at}].mute")
             ex(f"song.tracks[{at}].mute = {not before}")
             await asyncio.sleep(0.8)
@@ -558,7 +566,7 @@ def main():
     parser.add_argument("--skip", nargs="*", default=[])
     parser.add_argument("--match", help="a regular expression the addresses must contain")
     parser.add_argument("--batch", type=int, default=40)
-    parser.add_argument("--wait", type=float, default=0.5)
+    parser.add_argument("--wait", type=float, default=2.0)
     parser.add_argument("--tracks", type=int, default=64)
     parser.add_argument("--devices", type=int, default=8)
     parser.add_argument("--pace", type=float, default=0.3)

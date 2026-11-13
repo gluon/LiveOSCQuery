@@ -69,7 +69,7 @@ class App:
         self.model = Model(self.song, self.log, step=self._step_of(folder))
         self.live = LiveSide(self.model, self.server, self.log, self.inbox)
         try:
-            self.server.apply_tree(self.model.build())
+            batch = self.model.build()
         except Exception:
             self.model.disconnect()         # the structure listeners already added
             self.logs.uninstall()
@@ -89,6 +89,7 @@ class App:
         self._pump_failed = False
         self.diagnose()
         self._start()
+        self.server.apply_tree(batch)       # after start(): on the server's thread, Live's not waiting
         self._timer = self._start_pump()
 
     # -- the host's calls ------------------------------------------------------
@@ -116,6 +117,7 @@ class App:
         self.log(f"server closed in {(time.perf_counter() - start) * 1000:.0f} ms")
         self.logs.drain()
         self.logs.uninstall()
+        self.server = self.live = self.model = self.commands = None
 
     @staticmethod
     def _step_of(folder):
@@ -222,9 +224,10 @@ class App:
             "server_leaves": len(self.server.leaves),
             "server": dict(self.server.stats),
             "live": dict(self.live.counts),
-            "listened_addresses": len(self.server.listen_counts()),
-            "live_listeners": len(self.live.listeners),
-            "polled": len(self.live.polled),
+            "listened_addresses": len(self.server.core.refs),
+            "http_answering": self.server.answering,
+            "live_listeners": self.live.listening,
+            "polled": self.live.polling,
             "threads": sorted(t.name for t in threading.enumerate()),
         }
 
