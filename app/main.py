@@ -1,0 +1,234 @@
+"""The app: the OSCQuery server and Live's side, run by the entry point.
+
+The host is the control surface of ../__init__.py, or tools/fake_live.py
+outside Live. It gives log(message) and song, and calls tick() on Live's
+thread about every 100 ms.
+
+Inside Live, Python's other threads run only while Live's thread runs Python:
+Live keeps the GIL between its calls into Python. Measured in Live 12.4.6, the
+server's thread, which ticks every 16.7 ms on its own, ticked every 100 ms
+(p50), up to 500 ms. The pump, a Live.Base.Timer on Live's thread, releases the
+GIL for PUMP_NAP seconds about 100 times a second, and drains what the server
+asks of Live, so that writes reach Live without waiting for the 100 ms tick.
+
+The address space is Live's object model from the song (app/lom.py). A file
+.step at the root, holding a number of lom.STEPS, limits it to a step of
+phase 2, for development.
+"""
+
+from __future__ import annotations
+
+import collections
+import os
+import platform
+import queue
+import sys
+import threading
+import time
+import traceback
+
+from . import logs
+from .commands import Commands
+from .live import LiveSide
+from .lom import Model
+from .paths import ROOT
+from .server import LiveServer
+
+NAME = "LiveOSCQuery"
+HTTP_PORT, OSC_PORT = 7120, 7121
+RETRY = 2.0                 # seconds between two attempts to open the ports
+SAMPLES = 4096
+PUMP_MS = 5                 # interval of the pump's Live.Base.Timer; it fires at most about 100 times a second
+PUMP_NAP = 0.0002           # seconds the pump lets the other threads have the GIL
+
+
+def _summary(samples):
+    """min, mean, percentiles and max of a list of seconds, in ms."""
+    if not samples:
+        return None
+    s = sorted(samples)
+    pick = lambda q: s[min(len(s) - 1, int(q * len(s)))] * 1000  # noqa: E731
+    return {"n": len(s), "min": s[0] * 1000, "mean": sum(s) / len(s) * 1000, "p50": pick(0.5),
+            "p95": pick(0.95), "p99": pick(0.99), "max": s[-1] * 1000}
+
+
+def song_of(host):
+    """The song, read at each call. Live 12.4.6's ControlSurface has `song` as a
+    property, as introspection in Live shows; tools/fake_live.py as a method."""
+    return lambda: host.song() if callable(host.song) else host.song
+
+
+class App:
+    def __init__(self, host, name=NAME, http_port=HTTP_PORT, osc_port=OSC_PORT, listen="", folder=ROOT):
+        self.host = host
+        self.log = host.log
+        self.song = song_of(host)
+        self.logs = logs.Bridge(host.log).install()
+        self.inbox = queue.SimpleQueue()
+        self.server = LiveServer(name, self.inbox, http_port=http_port, osc_port=osc_port, listen=listen)
+        self.model = Model(self.song, self.log, step=self._step_of(folder))
+        self.live = LiveSide(self.model, self.server, self.log, self.inbox)
+        try:
+            self.server.apply_tree(self.model.build())
+        except Exception:
+            self.model.disconnect()         # the structure listeners already added
+            self.logs.uninstall()
+            raise
+        counts = self.model.counts()
+        self.log(f"tree: {counts['containers']} containers, {counts['properties']} properties, "
+                 f"{counts['functions']} functions, built in {counts['build_ms']:.0f} ms (step {self.model.step})")
+        self.commands = Commands(self, folder)
+        self.started = time.perf_counter()
+        self._retry_at = 0.0
+        self._start_failures = 0
+        self._last_tick = None
+        self.tick_periods = collections.deque(maxlen=SAMPLES)
+        self.tick_durations = collections.deque(maxlen=SAMPLES)
+        self.pump_durations = collections.deque(maxlen=SAMPLES)
+        self.pump_drains = True
+        self._pump_failed = False
+        self.diagnose()
+        self._start()
+        self._timer = self._start_pump()
+
+    # -- the host's calls ------------------------------------------------------
+
+    def tick(self):
+        start = time.perf_counter()
+        if self._last_tick is not None:
+            self.tick_periods.append(start - self._last_tick)
+        self._last_tick = start
+        self.logs.drain()
+        if self.server.owner is None and start >= self._retry_at:
+            self._start()
+        self.live.tick()
+        self.commands.poll()
+        self.logs.drain()
+        self.tick_durations.append(time.perf_counter() - start)
+
+    def disconnect(self):
+        if self._timer is not None:
+            self._timer.stop()
+            self._timer = None
+        self.live.disconnect()
+        start = time.perf_counter()
+        self.server.close()
+        self.log(f"server closed in {(time.perf_counter() - start) * 1000:.0f} ms")
+        self.logs.drain()
+        self.logs.uninstall()
+
+    @staticmethod
+    def _step_of(folder):
+        try:
+            with open(os.path.join(folder, ".step"), encoding="utf-8") as f:
+                return int(f.read().strip())
+        except (OSError, ValueError):
+            return 6
+
+    # -- the pump --------------------------------------------------------------
+
+    def _start_pump(self):
+        try:
+            import Live
+        except ImportError:
+            return None             # outside Live the threads run by themselves
+        timer = Live.Base.Timer(callback=self._pump, interval=PUMP_MS, repeat=True)
+        timer.start()
+        self.log(f"pump: Live.Base.Timer every {PUMP_MS} ms, GIL released {PUMP_NAP * 1000:g} ms each time")
+        return timer
+
+    def _pump(self):
+        start = time.perf_counter()
+        try:
+            time.sleep(PUMP_NAP)
+            if self.pump_drains:
+                self.live.tick(poll=False)
+        except Exception:
+            if not self._pump_failed:       # an exception would stop Live's timer: logged once, swallowed
+                self._pump_failed = True
+                self.log("pump failed\n" + traceback.format_exc())
+        self.pump_durations.append(time.perf_counter() - start)
+
+    # -- serving ---------------------------------------------------------------
+
+    def _start(self):
+        start = time.perf_counter()
+        try:
+            self.server.start()
+        except Exception as e:
+            self._retry_at = time.perf_counter() + RETRY
+            self._start_failures += 1
+            if self._start_failures in (1, 10, 100, 1000):
+                detail = repr(e) if isinstance(e, OSError) else traceback.format_exc()
+                self.log(f"server not started (attempt {self._start_failures}), retrying every {RETRY:g} s: {detail}")
+            return
+        self._start_failures = 0
+        self.log(f"serving {self.server.name}: HTTP and WebSocket on port {self.server.http_port}, "
+                 f"OSC over UDP on port {self.server.osc_port}, started in "
+                 f"{(time.perf_counter() - start) * 1000:.0f} ms")
+
+    # -- measurements ----------------------------------------------------------
+
+    def diagnose(self):
+        """Log where the packages come from and what this Python has."""
+        lines = [f"Python {sys.version.split()[0]} on {platform.platform()}",
+                 f"switch interval {sys.getswitchinterval() * 1000:g} ms, "
+                 f"thread {threading.current_thread().name}, main {threading.current_thread() is threading.main_thread()}"]
+        for module in ("prism_oscquery", "websockets", "ctypes", "ifaddr", "zeroconf"):
+            lines.append(f"{module}: {self._origin(module)}")
+        self.log("diagnosis: " + "; ".join(lines))
+
+    @staticmethod
+    def _origin(name):
+        if name in ("ifaddr", "zeroconf"):
+            # imported by the server's announcer thread, as the core does: only located here
+            import importlib.util
+            spec = importlib.util.find_spec(name)
+            return "not found" if spec is None else os.path.dirname(spec.origin)
+        try:
+            module = __import__(name)
+        except Exception as e:
+            return f"not importable ({e!r})"
+        version = getattr(module, "__version__", "")
+        return f"{version} {os.path.dirname(getattr(module, '__file__', '') or '')}".strip()
+
+    def stats(self):
+        """What the server and Live's side measured, for tools/live.py stats."""
+        lat = list(self.live.latencies)
+        arrived = [a for a, f, d, p in lat if a is not None]
+        stages = {
+            "reception_to_applied": _summary([p - a for a, f, d, p in lat if a is not None]),
+            "reception_to_forwarded": _summary([f - a for a, f, d, p in lat if a is not None]),
+            "forwarded_to_dequeued": _summary([d - f for a, f, d, p in lat]),
+            "dequeued_to_applied": _summary([p - d for a, f, d, p in lat]),
+        }
+        return {
+            "uptime_s": time.perf_counter() - self.started,
+            "serving": self.server.owner is not None,
+            "announced": self.server.announced,
+            "ports": [self.server.http_port, self.server.osc_port],
+            "live_tick_period": _summary(list(self.tick_periods)),
+            "live_tick_duration": _summary(list(self.tick_durations)),
+            "server_tick_interval": _summary(list(self.server.intervals)),
+            "pump_duration": _summary(list(self.pump_durations)),
+            "pump_drains": self.pump_drains,
+            "write_latency": stages,
+            "writes_measured": len(arrived),
+            "reads": [{"addresses": n, "ms": s * 1000, "ticks": t} for n, s, t in list(self.live.read_times)[-20:]],
+            "listener_add": _summary(list(self.live.listen_times)),
+            "poll_cycle": _summary(list(self.live.poll_cycles)),
+            "tree": self.model.counts(),
+            "server_tree_batches": [{"leaves": n, "ms": s * 1000} for n, s in list(self.server.tree_times)[-10:]],
+            "server_leaves": len(self.server.leaves),
+            "server": dict(self.server.stats),
+            "live": dict(self.live.counts),
+            "listened_addresses": len(self.server.listen_counts()),
+            "live_listeners": len(self.live.listeners),
+            "polled": len(self.live.polled),
+            "threads": sorted(t.name for t in threading.enumerate()),
+        }
+
+    def reset_stats(self):
+        for d in (self.tick_periods, self.tick_durations, self.server.intervals, self.live.latencies,
+                  self.live.read_times, self.pump_durations, self.live.listen_times, self.live.poll_cycles):
+            d.clear()

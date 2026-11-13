@@ -1,0 +1,76 @@
+# LiveOSCQuery design
+
+## Goal
+
+A Python MIDI Remote Script for Ableton Live that exposes Live's whole object model (song, transport, tracks, mixer, devices, parameters, clip slots, clips, scenes) as an OSCQuery server, discoverable by name over mDNS, readable and writable in both directions.
+
+Two principles:
+
+1. A client can see everything. The address space follows Live's object model at all times: a track or a clip that is created becomes reachable with everything it contains, and disappears when it is deleted. Clients can set properties and call Live functions.
+2. A client only receives what it asked for with `LISTEN`.
+
+## Reference
+
+The OSCQuery proposal, [Vidvox/OSCQueryProposal](https://github.com/Vidvox/OSCQueryProposal) at commit `e3d8e3b` (2018-08-31). Line numbers below refer to its `README.md`. Any divergence is a deviation, recorded with the line it departs from.
+
+## Building blocks
+
+- `vendor/prism-oscquery`: the OSCQuery core, prism-oscquery 0.4.0, pure Python, copied unmodified from its tag. It is never modified here: what it lacks is written in this project. Its README holds a line-by-line conformance table against `e3d8e3b`, the first thing to read.
+- `vendor/zeroconf` and `vendor/ifaddr`: pure-Python copies (zeroconf built with `SKIP_CYTHON=1`, same version as the one the core is tested with), licenses alongside. Live ships no package manager, so the script can only import what its own folder holds.
+- Target: Live 12.4.6, embedded Python 3.11.
+
+What the core does today, from its conformance table: values go only to listening clients, once per tick with the last value; `LISTEN` on a container delivers only that address; a broken connection forgets the client; `IGNORE` stops the values; mDNS announcement with its `mdns` extra, withdrawn at close; `PATH_ADDED` and `PATH_REMOVED` sent, batched per tick; `PATH_CHANGED` and `PATH_RENAMED` not sent; a UDP write from a sender port the client announced is not echoed to it.
+
+## Runtime model
+
+- The Live API is touched from Live's main thread only.
+- Network I/O (HTTP, WebSocket, mDNS) runs on its own threads and hands work over through a queue that the script drains on Live's tick.
+- No write into Live from inside a listener callback: every write goes through the queue.
+- An HTTP query that needs a value goes through the queue and is answered with the value read on the tick.
+- `disconnect()` stops the server, its threads and the mDNS announcement. The script can be reloaded twice in a row without restarting Live; the port opens again and the name is announced again.
+- Hot reload by command, so the script can be iterated on without restarting Live.
+- Ports avoid 11000 and 11001 (AbletonOSC defaults).
+
+Fallback, only if phase 1 proves (freeze, crash or measurement) that the server cannot live inside Live: a driver process, started and stopped with the script, carries the full OSCQuery server on the same core and exposes itself as a conforming OSCQuery server. The Remote Script then keeps only Live API access and talks to the driver over loopback, forwarding `LISTEN` and `IGNORE` so that reference counts still drive Live listeners. The proof that triggered the fallback goes into `docs/decisions.md`. A driver needs its own Python 3.11 or later; Live's embedded Python cannot run outside Live.
+
+## Address space
+
+- Live objects are containers (l. 22, l. 80). Their properties are methods with `TYPE`, and `ACCESS` from the object model's get and set flags (l. 96).
+- Live functions are write-only methods, `ACCESS` 2, and `?VALUE` answers 204 (l. 98, l. 101). Writing calls the function. Results show in the address space: a created track arrives as `PATH_ADDED`.
+- Paths use indices (`/tracks/0/...`). Live names go in `DESCRIPTION` (l. 107): they may contain characters an OSC address does not allow, and they are not unique.
+- Structure changes:
+  - `PATH_CHANGED` on every structural change, coalesced to the highest common path (l. 158 to 160). The core does not send it: this project does.
+  - One `PATH_ADDED` or `PATH_REMOVED` per container (l. 166, l. 167), not one per leaf.
+  - Reordering as `PATH_RENAMED`, so that `LISTEN` follows the moved object (l. 161 to 165). The core does not send it: this project does.
+- The object model table (classes; properties with get, set and observe; functions; child lists) is built by introspection inside Live, a property being observable when `add_<property>_listener` exists. It is committed, and one generic adapter reads it.
+- Core extensions that are not in the proposal (`ATTRIBUTES_CHANGED`, `PEERS`, `CLIENT_NAME`, `PRISM_CONNECTIONS`): switched off if the core allows it without modification, otherwise declared and listed as extensions.
+
+## Values
+
+- `LISTEN` is strict (l. 149 to 153): only clients that listen to an address receive its values; a client that sent no `LISTEN` receives none.
+- One reference count per address, across all clients: the first `LISTEN` adds the Live listener; the last `IGNORE`, or the disconnection of the last listening client, removes it.
+- Properties without a Live listener are polled on the tick, only while someone listens to them.
+- Echo: the proposal (l. 149) sends a written value to every listening client, the writer included. Default: follow it. The resulting behavior through Live is measured in phase 1 and recorded; any difference is a deviation.
+
+## Install
+
+Copy or link the script folder as `~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery`, check that Live loads it, restart Live (a new script only appears after a restart), select LiveOSCQuery in Preferences, Link / Tempo / MIDI, Control Surface, and allow incoming connections in the macOS firewall.
+
+## Milestones and acceptance
+
+Tests run from the core's Python client, in a local virtual environment.
+
+### Phase 1, feasibility (tempo only)
+
+Done when, from the core's Python client: Live is discovered by its mDNS name with no IP typed; the address space is readable; `LISTEN /tempo` then a write changes the tempo in Live; a second client that listens to `/tempo` receives every change; a client without `LISTEN` receives nothing; Live's `Log.txt` shows the tempo listener added on the first `LISTEN` and removed on the last `IGNORE` or disconnection; no freeze and no exception. The latency from reception to tempo change is measured. A written TouchDesigner check covers discovery by name, tempo, and echo while dragging the tempo.
+
+### Phase 2, full object model
+
+Starts only once every phase 1 criterion is proven. Steps, each tested and committed: song and transport; tracks, returns, master, mixer; devices, parameters, racks and chains; clip slots and clips; scenes; the rest of the table. Then a load bench: a set of 64 tracks with 8 devices each, built through the address space itself.
+
+Done when, from the core's Python client: a track created through the address space appears with all its content (`PATH_ADDED`) and disappears when deleted (`PATH_REMOVED`); every written property changes Live; every listened property reports back; every deviation from the proposal is listed; on the 64-track set, the time to read the full tree and the cost of the listeners are measured and reported.
+
+## Prior art
+
+- [ideoforms/AbletonOSC](https://github.com/ideoforms/AbletonOSC): no threads, a non-blocking socket polled on a 100 ms tick, hot reload.
+- [ahujasid/ableton-mcp](https://github.com/ahujasid/ableton-mcp): a TCP server with threads inside a Remote Script.
