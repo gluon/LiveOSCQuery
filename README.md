@@ -313,6 +313,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
   race is still there: [docs/cold-start.md](docs/cold-start.md).
 - Properties Live refuses, 2026-11-17: measured, decided and tested:
   [docs/properties-refused.md](docs/properties-refused.md).
+- Phase 4, publication of 0.1.0 (macOS, MIT): in progress; criteria in
+  [docs/DESIGN.md](docs/DESIGN.md). Checks by hand still to run: TouchDesigner,
+  a real network change, the install from the release archive.
 - Backlog, before 0.1.0 is published: run the phase 1, 2 and 3 benches on the
   0.5.1 core in Live and put their figures here; rebuild `app/lom_table.json`
   in the Live that is tested; check a Max client and a TouchDesigner client on
