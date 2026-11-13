@@ -11,13 +11,20 @@ listener only reads, or marks the structure to read again.
 
 Addresses come stamped with the generation of the tree the server had; the
 model translates them to the current tree.
+
+What is listened or polled is kept on the model's nodes, by property name:
+a node that moves in the tree carries it along, and nothing is kept per
+address.
 """
 
 from __future__ import annotations
 
 import collections
+import functools
 import queue
 import time
+
+from .lom import Func, read
 
 SAMPLES = 4096
 READ_BUDGET = 0.004         # seconds of reading per tick
@@ -30,12 +37,16 @@ def _fmt(values):
     return " ".join(f"{v:g}" if isinstance(v, float) else str(v) for v in values)
 
 
+_UNREAD = object()
+
+
 class LiveSide:
     def __init__(self, model, server, log, inbox):
         self.model, self.server, self.log, self.inbox = model, server, log, inbox
         model.on_remove = self._removed
-        self.listeners = {}         # Prop -> callback added to Live
-        self.polled = {}            # Prop -> last value read, for what Live cannot observe
+        self.listening = 0          # properties with a listener added to Live
+        self.polling = 0            # properties polled, for what Live cannot observe
+        self.polled_nodes = set()   # the nodes that have some
         self.trace = False          # log every write applied
         self.latencies = collections.deque(maxlen=SAMPLES)   # (arrived, forwarded, dequeued, applied)
         self.read_times = collections.deque(maxlen=SAMPLES)  # (addresses, seconds, ticks)
@@ -43,7 +54,7 @@ class LiveSide:
         self.tree_times = collections.deque(maxlen=SAMPLES)  # (containers added, seconds) per batch
         self.counts = dict.fromkeys(("writes", "calls", "coalesced", "failed", "reads", "reports",
                                      "listeners_added", "listeners_removed", "stale_addresses", "reads_abandoned"), 0)
-        self._reading = collections.deque()     # [addresses, position, values, answer, started, ticks]
+        self._reading = collections.deque()     # readings under way, see tick()
         self._listens = collections.deque()     # (address, on, count, why), waiting for their turn
         self._logged = 0
         self._quiet = 0                         # listener changes not logged since the queue was last empty
@@ -52,6 +63,16 @@ class LiveSide:
         self._poll_iter = None
         self._poll_started = 0.0
         self.poll_cycles = collections.deque(maxlen=SAMPLES)    # seconds to poll everything once
+
+    @property
+    def listeners(self):
+        """The addresses with a Live listener."""
+        return [f"{n.base}/{name}" for n in self.model.nodes.values() if n.listening for name in n.listening]
+
+    @property
+    def polled(self):
+        """The addresses polled."""
+        return [f"{n.base}/{name}" for n in self.polled_nodes for name in n.polled or ()]
 
     def tick(self, poll=True):
         """poll: Live's own tick (update_display), not the pump: properties
@@ -75,7 +96,7 @@ class LiveSide:
                 continue
             if kind == "listen":
                 listens.append((address,) + item[2:-1])
-            elif kind == "write" and address in self.model.funcs:
+            elif kind == "write" and self.model.find_func(address) is not None:
                 calls.append((address,) + item[2:-1])      # every call counts: never coalesced
             elif kind == "write":
                 if writes.pop(address, None) is not None:
@@ -84,7 +105,7 @@ class LiveSide:
         if listens and not self._listens:
             self._listens_started = time.perf_counter()
             # a big burst is summed up, not listed; functions and containers do not count
-            self._burst_quiet = sum(1 for e in listens if e[0] in self.model.props) > LOG_LINES
+            self._burst_quiet = sum(1 for e in listens if self.model.find(e[0]) is not None) > LOG_LINES
         self._listens.extend(listens)
         if self._listens:
             self._listen_some()
@@ -117,8 +138,9 @@ class LiveSide:
                 break
 
     def disconnect(self):
-        for prop in list(self.listeners) + list(self.polled):
-            self._stop(prop, "the script disconnects", quiet=len(self.listeners) > LOG_LINES)
+        quiet = self.listening + self.polling > LOG_LINES
+        for node in [n for n in self.model.nodes.values() if n.listening or n.polled]:
+            self._removed(node, "the script disconnects", quiet)
         self.model.disconnect()
 
     # -- listening -------------------------------------------------------------
@@ -131,93 +153,126 @@ class LiveSide:
             self._quiet += 1
 
     def _listen(self, address, on, count, why):
-        prop = self.model.props.get(address)
-        if prop is None:
+        found = self.model.find(address)
+        if found is None:
             return                  # a container, a function, or an address Live has no property for
-        if on and prop not in self.listeners and prop not in self.polled:
-            if prop.observable:
-                start = time.perf_counter()
-                callback = self.listeners[prop] = lambda prop=prop: self._report(prop)
-                try:
-                    prop.add_listener(callback)
-                except Exception as e:
-                    del self.listeners[prop]
-                    self._say(f"listener on {prop.address} not added: {e!r}")
-                    return
-                self.listen_times.append(time.perf_counter() - start)
-                self.counts["listeners_added"] += 1
-                what = "listener added"
-            else:
-                self.polled[prop] = None
-                what = "polling started"
-            self._say(f"{what} {prop.address} ({prop.where}): {why}, {count} client(s) listening")
-            self._report(prop)
-            self.server.set_fresh(prop.address, True)
-        elif not on:
-            self._stop(prop, f"{why}, no client listening")
-
-    def _stop(self, prop, why, quiet=False):
-        if prop in self.listeners:
-            callback = self.listeners.pop(prop)
+        node, name, (kind, _, observable) = found
+        if not on:
+            self._stop(node, name, f"{why}, no client listening")
+            return
+        if (node.listening and name in node.listening) or (node.polled and name in node.polled):
+            return
+        if observable:
+            start = time.perf_counter()
+            callback = functools.partial(self._report, node, name, kind)
             try:
-                prop.remove_listener(callback)
+                getattr(node.obj, f"add_{name}_listener")(callback)
+            except Exception as e:
+                self._say(f"listener on {address} not added: {e!r}")
+                return
+            if node.listening is None:
+                node.listening = {}
+            node.listening[name] = callback
+            self.listening += 1
+            self.listen_times.append(time.perf_counter() - start)
+            self.counts["listeners_added"] += 1
+            what = "listener added"
+        else:
+            if node.polled is None:
+                node.polled = {}
+            node.polled[name] = _UNREAD
+            self.polled_nodes.add(node)
+            self.polling += 1
+            what = "polling started"
+        self._say(f"{what} {address} ({node.cls.split('.')[-1]}.{name}): {why}, {count} client(s) listening")
+        value = self._report(node, name, kind)
+        if not observable and node.polled:
+            node.polled[name] = value
+        self.server.set_fresh(address, True)
+
+    def _stop(self, node, name, why, quiet=False):
+        if node.listening and name in node.listening:
+            callback = node.listening.pop(name)
+            if not node.listening:
+                node.listening = None
+            try:
+                getattr(node.obj, f"remove_{name}_listener")(callback)
             except Exception:
                 pass                # the object is gone, with its listeners
+            self.listening -= 1
             self.counts["listeners_removed"] += 1
             what = "listener removed"
-        elif prop in self.polled:
-            del self.polled[prop]
+        elif node.polled and name in node.polled:
+            del node.polled[name]
+            if not node.polled:
+                node.polled = None
+                self.polled_nodes.discard(node)
+            self.polling -= 1
             what = "polling stopped"
         else:
             return
+        address = f"{node.base}/{name}"
         if not quiet:
-            self._say(f"{what} {prop.address} ({prop.where}): {why}")
-        self.server.set_fresh(prop.address, False)
+            self._say(f"{what} {address} ({node.cls.split('.')[-1]}.{name}): {why}")
+        self.server.set_fresh(address, False)
 
-    def _removed(self, prop):
-        """A property that leaves the model with its object."""
-        self._stop(prop, "removed from Live", quiet=True)
+    def _removed(self, node, why="removed from Live", quiet=True):
+        """What is listened or polled on a node that leaves the model."""
+        for name in list(node.listening or ()) + list(node.polled or ()):
+            self._stop(node, name, why, quiet)
 
-    def _report(self, prop, writer=None):
+    def _report(self, node, name, kind, writer=None):
+        """Read a property and give its value to the server; the value."""
         self.counts["reports"] += 1
         try:
-            values = prop.get()
+            value = read(node, name, kind)
         except Exception:
-            return
-        self.server.from_live(prop.address, values, prop.applied, writer)
+            return _UNREAD
+        self.server.from_live(f"{node.base}/{name}", (value,), node.applied.get(name, 0) if node.applied else 0,
+                              writer)
+        return value
 
     def _poll(self):
-        if not self.polled:
+        if not self.polled_nodes:
             self._poll_iter = None
             return
         now = time.perf_counter()
         if self._poll_iter is None:
-            self._poll_iter, self._poll_started = iter(list(self.polled)), now
+            self._poll_iter, self._poll_started = self._polled_now(), now
         deadline = now + POLL_BUDGET
         n = 0
-        for prop in self._poll_iter:
-            last = self.polled.get(prop, self)
-            if last is self:
+        for node, name in self._poll_iter:
+            polled = node.polled
+            if not polled or name not in polled:
                 continue            # no longer polled
+            last = polled[name]
             try:
-                value = prop.read()
+                value = read(node, name, node.props[name][0])
             except Exception:
                 continue
             if value != last or type(value) is not type(last):
-                self.polled[prop] = value
-                self._report(prop)
+                polled[name] = value
+                self.counts["reports"] += 1
+                self.server.from_live(f"{node.base}/{name}", (value,),
+                                      node.applied.get(name, 0) if node.applied else 0)
             n += 1
             if n % 64 == 0 and time.perf_counter() >= deadline:
                 return
         self._poll_iter = None
         self.poll_cycles.append(time.perf_counter() - self._poll_started)
 
+    def _polled_now(self):
+        for node in list(self.polled_nodes):
+            for name in list(node.polled or ()):
+                yield node, name
+
     # -- writing and reading ---------------------------------------------------
 
     def _write(self, address, values, number, writer, arrived, forwarded):
         dequeued = time.perf_counter()
-        func = self.model.funcs.get(address)
-        if func is not None:
+        found = self.model.find_func(address)
+        if found is not None:
+            func = Func(*found)
             try:
                 func.call(values)
                 self.counts["calls"] += 1
@@ -227,12 +282,15 @@ class LiveSide:
                 self.counts["failed"] += 1
                 self.log(f"call {address} {_fmt(values)} failed: {e!r}")
             return
-        prop = self.model.props.get(address)
-        if prop is None:
+        found = self.model.find(address)
+        if found is None:
             return
-        prop.applied = number           # before set(): a listener reports this write
+        node, name, (kind, _, _) = found
+        if node.applied is None:
+            node.applied = {}
+        node.applied[name] = number     # before the setter: a listener reports this write
         try:
-            prop.set(values)
+            setattr(node.obj, name, values[0])
         except Exception as e:
             self.counts["failed"] += 1
             self.log(f"write {address} {_fmt(values)} failed: {e!r}")
@@ -241,14 +299,15 @@ class LiveSide:
         self.latencies.append((arrived, forwarded, dequeued, applied))
         if self.trace:
             try:
-                now = _fmt(prop.get())
+                now = _fmt((read(node, name, kind),))
             except Exception as e:
                 now = repr(e)
-            self.log(f"write {address} {_fmt(values)} from {writer}: {prop.where} = {now}")
-        self._report(prop, writer)
+            self.log(f"write {address} {_fmt(values)} from {writer}: {node.cls.split('.')[-1]}.{name} = {now}")
+        self._report(node, name, kind, writer)
 
     def _read(self):
         deadline = time.perf_counter() + READ_BUDGET
+        nodes, translate = self.model.nodes, self.model.translate
         while self._reading and time.perf_counter() < deadline:
             job = self._reading[0]
             addresses, position, values, ticket, started, ticks, generation, numbers = job
@@ -258,16 +317,21 @@ class LiveSide:
                 continue
             job[5] += 1
             while position < len(addresses):
-                address = self.model.translate(addresses[position], generation)
-                prop = self.model.props.get(address) if address is not None else None
+                address = translate(addresses[position], generation)
                 value = None
-                if prop is not None:
-                    try:
-                        value = prop.read()
-                        if prop.applied:
-                            numbers[position] = prop.applied
-                    except Exception:
-                        pass
+                if address is not None:
+                    cut = address.rfind("/")
+                    node = nodes.get(address[:cut] or "/")
+                    if node is not None:
+                        name = address[cut + 1:]
+                        spec = node.props.get(name)
+                        if spec is not None:
+                            try:
+                                value = read(node, name, spec[0])
+                                if node.applied and name in node.applied:
+                                    numbers[position] = node.applied[name]
+                            except Exception:
+                                value = None
                 values.append(value)
                 position += 1
                 if position % 256 == 0 and time.perf_counter() >= deadline:

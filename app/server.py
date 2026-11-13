@@ -29,10 +29,10 @@ This subclass adds what the core does not do, without changing it:
 - A container's JSON is written from each leaf's ready members, a slice of
   leaves at a time, never as one json.dumps of the whole tree: one long call
   would hold the GIL, and Live's thread with it.
-- After each batch that adds leaves, gc.freeze() takes everything alive out of
-  the garbage collector's sight: a full collection over a large tree holds the
-  GIL for hundreds of milliseconds. The app undoes it when it disconnects
-  (gc.unfreeze(), then one collection).
+- A leaf is the number of its shape in a table (Leaves), not an object: the
+  garbage collector, whose full collections hold the GIL and Live with it, has
+  one table to walk instead of a million objects on a large set. The core's
+  Leaf is made when the core looks an address up.
 
 It relies on internals of prism-oscquery 0.4.0: Server._in, _pulses_in, _out,
 _absorb, _fast, _sent, _texts and _reply(), and the order of
@@ -44,8 +44,6 @@ from __future__ import annotations
 
 import asyncio
 import collections
-import dataclasses
-import gc
 import json
 import time
 from dataclasses import dataclass, field
@@ -66,16 +64,117 @@ SLICE = 4000                # leaves handled between two pauses that let the ser
 SAMPLES = 4096              # tick intervals kept for the statistics
 
 
-_TAILS = {}                 # shape of a leaf -> its JSON members, shared by the leaves of that shape
+class Shape:
+    """What the leaves of one kind share: the leaf of a property or of a
+    function, without its address and value. One object for all of them; a
+    leaf is the number of its shape."""
+
+    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "tail")
+
+    def __init__(self, kind, readonly, function, size, lo, hi, description):
+        self.kind, self.readonly, self.function, self.size = kind, readonly, function, size
+        self.lo, self.hi, self.description = lo, hi, description
+        members = self.leaf("/x").attributes(None)
+        del members["FULL_PATH"]
+        if kind == "Toggle":
+            del members["TYPE"]
+        self.tail = json.dumps(members, separators=(",", ":"))[1:-1]    # JSON members but FULL_PATH, VALUE
+
+    def leaf(self, address):
+        """The core's leaf at `address`."""
+        kind, size = self.kind, self.size
+        if kind == "Pulse":
+            typetags, size = "I", 1
+        elif kind == "Toggle":
+            typetags = "T"
+        elif kind == "Str":
+            typetags = "s"
+        else:
+            typetags = ("i" if kind == "Int" else "f") * size
+        numeric = kind in ("Int", "Float")
+        bounded = numeric and self.lo is not None and self.hi is not None
+        if bounded:
+            cast = int if kind == "Int" else float
+            mins, maxs, clips = (cast(self.lo),) * size, (cast(self.hi),) * size, ("both",) * size
+        else:
+            mins, maxs, clips = (), (), ("none",) * size if numeric else ()
+        spec = ParSpec(address, kind, size if numeric else 1, typetags, mins, maxs, None, self.readonly, bounded, "",
+                       clips, ACCESS_SET if self.function else (ACCESS_GET if self.readonly else ACCESS_BI))
+        cls = FunctionLeaf if self.function else LiveLeaf
+        return cls(address, "", address.rsplit("/", 1)[-1], kind, spec, self.description)
+
+    def coerce(self, value):
+        """A value read in Live, as the leaf holds it: typed, and bounded when the leaf has a range."""
+        kind = self.kind
+        if kind == "Toggle":
+            return (bool(value),)
+        if kind == "Str":
+            return (str(value),)
+        value = float(value)
+        if kind == "Int":
+            value = int(round(value))
+        if self.lo is not None and self.hi is not None:
+            value = min(max(value, self.lo), self.hi)
+            value = int(value) if kind == "Int" else float(value)
+        return (value,)
+
+
+class Leaves(dict):
+    """The leaves of the device: address -> number of its shape. The core
+    reads it as its table of leaves: looking an address up gives the core's
+    Leaf, made on the way and kept for the addresses in use. A tree of
+    hundreds of thousands of leaves is then one table of numbers, which the
+    garbage collector walks in milliseconds, not an object or more per leaf."""
+
+    KEPT = 4096
+
+    def __init__(self):
+        super().__init__()
+        self.shapes = []            # number -> Shape
+        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description) -> number
+        self.made = {}              # address -> Leaf, for the addresses looked up lately
+
+    def number(self, kind, readonly, function, size, lo, hi, description):
+        key = (kind, readonly, function, size, lo, hi, description)
+        number = self.numbers.get(key)
+        if number is None:
+            number = self.numbers[key] = len(self.shapes)
+            self.shapes.append(Shape(*key))
+        return number
+
+    def shape(self, address):
+        number = dict.get(self, address)
+        return None if number is None else self.shapes[number]
+
+    def is_function(self, address):
+        number = dict.get(self, address)
+        return number is not None and self.shapes[number].function
+
+    def get(self, address, default=None):
+        leaf = self.made.get(address)
+        if leaf is None:
+            number = dict.get(self, address)
+            if number is None:
+                return default
+            if len(self.made) >= self.KEPT:
+                self.made.clear()
+            leaf = self.made[address] = self.shapes[number].leaf(address)
+        return leaf
+
+    def __getitem__(self, address):
+        leaf = self.get(address)
+        if leaf is None:
+            raise KeyError(address)
+        return leaf
+
+    def changed(self):
+        """Addresses left or moved: the leaves kept may be stale."""
+        self.made.clear()
 
 
 @dataclass(frozen=True)
 class LiveLeaf(Leaf):
-    """A leaf with no DESCRIPTION when it has none, and its JSON ready: `tail`
-    holds its members but FULL_PATH, VALUE and, for a toggle, TYPE, which
-    follows the value."""
-
-    tail: str = ""
+    """A leaf with no DESCRIPTION when it has none."""
 
     def attributes(self, values=None) -> dict:
         node = super().attributes(values)
@@ -94,44 +193,14 @@ class FunctionLeaf(LiveLeaf):
         return node
 
 
-def make_leaf(address, kind, readonly, function, size, lo, hi, description):
-    if kind == "Pulse":
-        typetags, size = "I", 1
-    elif kind == "Toggle":
-        typetags = "T"
-    elif kind == "Str":
-        typetags = "s"
-    else:
-        typetags = ("i" if kind == "Int" else "f") * size
-    numeric = kind in ("Int", "Float")
-    bounded = numeric and lo is not None and hi is not None
-    if bounded:
-        cast = int if kind == "Int" else float
-        mins, maxs, clips = (cast(lo),) * size, (cast(hi),) * size, ("both",) * size
-    else:
-        mins, maxs, clips = (), (), ("none",) * size if numeric else ()
-    spec = ParSpec(address, kind, size if numeric else 1, typetags, mins, maxs, None, readonly, bounded, "",
-                   clips, ACCESS_SET if function else (ACCESS_GET if readonly else ACCESS_BI))
-    cls = FunctionLeaf if function else LiveLeaf
-    shape = (kind, readonly, function, size, lo, hi, description)
-    tail = _TAILS.get(shape)
-    if tail is None:
-        members = cls(address, "", "", kind, spec, description).attributes(None)
-        del members["FULL_PATH"]
-        if kind == "Toggle":
-            del members["TYPE"]
-        tail = _TAILS[shape] = json.dumps(members, separators=(",", ":"))[1:-1]
-    return cls(address, "", address.rsplit("/", 1)[-1], kind, spec, description, tail)
-
-
-def value_json(leaf, values):
+def value_json(shape, values):
     """The JSON members that follow a leaf's tail: VALUE, and TYPE for a toggle."""
-    kind = leaf.kind
+    kind = shape.kind
     if kind == "Toggle":
         if values is None:
             return ',"TYPE":"F"'
         return ',"TYPE":"T","VALUE":[true]' if values[0] else ',"TYPE":"F","VALUE":[false]'
-    if values is None:
+    if values is None or shape.function:
         return ""
     if len(values) == 1:
         if kind == "Float":
@@ -141,7 +210,7 @@ def value_json(leaf, values):
             return ',"VALUE":[' + text + ']'
         if kind == "Int":
             return ',"VALUE":[' + str(int(values[0])) + ']'
-    return ',"VALUE":' + json.dumps(json_value(leaf, values), separators=(",", ":"))
+    return ',"VALUE":' + json.dumps(json_value(shape.leaf("/x"), values), separators=(",", ":"))
 
 
 def _listen_path(text):
@@ -194,6 +263,7 @@ class CountingServer(Server):
     """The core's server, counting the clients that listen to each address,
     noting when each written value arrived, and taking its tree in batches."""
 
+    leaves: dict = field(default_factory=Leaves)    # address -> number of its shape; see Leaves
     listening: object = None        # callback(address, on, count, why) at each 0 <-> 1 transition
     refs: dict = field(default_factory=dict)        # address -> clients that listen to it
     arrivals: dict = field(default_factory=dict)    # address -> perf_counter() of its last write
@@ -271,16 +341,29 @@ class CountingServer(Server):
         if keys and keys[0] == "VALUE":
             path = unquote((uri or "/").partition("#")[0])
             path = "/" + path.strip("/") if path.strip("/") else "/"
-            if isinstance(self.leaves.get(path), FunctionLeaf):
+            if self.leaves.is_function(path):
                 return Reply(204, "No Content", content_type="")
         return super().http(uri, query, now)
 
     # -- the tree ----------------------------------------------------------------
 
-    def restructure(self, removed, renames, leaves, added, changed, descriptions):
+    def frame_values(self, values):
+        """As the core's, without making a Leaf per value: a value that
+        differs from the one known is kept, and sent if a client listens."""
+        leaves, known, refs, out = self.leaves, self.values, self.refs, self._out
+        for address, v in values.items():
+            if not dict.__contains__(leaves, address) or leaves.is_function(address):
+                continue
+            if v == known.get(address):
+                continue
+            known[address] = v
+            if address in refs:
+                out[address] = (v, None)
+
+    def restructure(self, removed, renames, leaves, values, added, changed, descriptions):
         """Apply a batch of app/lom.py to the core's state and queue its
-        commands for every client. `leaves` maps each new address to (Leaf,
-        values or None)."""
+        commands for every client. `leaves` maps each new address to the
+        number of its shape, `values` each new address that has one to it."""
         texts = []
         if removed:
             gone = [a for a in self.leaves if any(_under(a, r) for r in removed)]
@@ -297,13 +380,9 @@ class CountingServer(Server):
             texts += [_command("PATH_REMOVED", r) for r in removed]
         if renames:
             move = Mover(renames)
-            moved = {}
-            for a, leaf in self.leaves.items():
-                new = move(a)
-                if new != a:
-                    leaf = dataclasses.replace(leaf, address=new, spec=dataclasses.replace(leaf.spec, address=new))
-                moved[new] = leaf
-            self.leaves = moved
+            moved = [(move(a), number) for a, number in dict.items(self.leaves)]
+            dict.clear(self.leaves)
+            dict.update(self.leaves, moved)
             for name in ("values", "refs", "descriptions", "arrivals"):
                 setattr(self, name, {move(a): v for a, v in getattr(self, name).items()})
             for client in self.clients:
@@ -314,10 +393,9 @@ class CountingServer(Server):
             up = sorted([r for r in renames if _index(r[1]) > _index(r[0])], key=lambda r: _index(r[0]), reverse=True)
             down = sorted([r for r in renames if _index(r[1]) <= _index(r[0])], key=lambda r: _index(r[0]))
             texts += [json.dumps({"COMMAND": "PATH_RENAMED", "DATA": {"OLD": old, "NEW": new}}) for old, new in up + down]
-        for address, (leaf, values) in leaves.items():
-            self.leaves[address] = leaf
-            if values is not None:
-                self.values[address] = values
+        dict.update(self.leaves, leaves)
+        self.values.update(values)
+        self.leaves.changed()
         self.descriptions.update(descriptions)
         self._fast = {}
         texts += [_command("PATH_ADDED", a) for a in added]
@@ -325,10 +403,11 @@ class CountingServer(Server):
             texts.append(_command("PATH_CHANGED", changed))
         if self.clients:
             self._texts += texts
-        waiting = [(a, self.refs[a]) for a in leaves if a in self.refs]
-        for address, count in waiting:      # listened to before it existed
-            if self.listening is not None:
-                self.listening(address, True, count, "LISTEN before the address existed")
+        if self.refs:
+            waiting = [(a, self.refs[a]) for a in leaves if a in self.refs]
+            for address, count in waiting:      # listened to before it existed
+                if self.listening is not None:
+                    self.listening(address, True, count, "LISTEN before the address existed")
 
 
 def _index(path):
@@ -443,7 +522,7 @@ class LiveServer(OscQueryServer):
             self.to_live.put(("write", address, tuple(self.core.values[address]), self._number, entry[1],
                               self.core.arrivals.pop(address, None), forwarded, self.generation))
         for address, origin in pulses:
-            if isinstance(self.core.leaves.get(address), FunctionLeaf):
+            if self.core.leaves.is_function(address):
                 self.stats["calls"] += 1
                 self.to_live.put(("write", address, (), 0, origin, self.core.arrivals.pop(address, None),
                                   forwarded, self.generation))
@@ -452,12 +531,12 @@ class LiveServer(OscQueryServer):
         if number < self._forwarded.get(address, 0):
             self.stats["stale"] += 1
             return
-        leaf = self.core.leaves.get(address)
-        if leaf is None or isinstance(leaf, FunctionLeaf):
+        shape = self.core.leaves.shape(address)
+        if shape is None or shape.function:
             return
         try:
-            values = self._coerce(leaf, flat(values))
-        except ValueError:
+            values = shape.coerce(flat(values)[0])
+        except (ValueError, TypeError, IndexError):
             return
         if writer is not None and values != self.core.values.get(address) and writer in self.core.clients:
             # Live holds another value than the one written (a bound, a refusal): the writer is
@@ -469,31 +548,16 @@ class LiveServer(OscQueryServer):
         self._values[address] = self._dirty[address] = values
 
     def _apply_tree(self, batch):
-        collecting = gc.isenabled()
-        gc.disable()                # no collection over a tree half made: it would hold the GIL
-        try:
-            self._apply(batch)
-        finally:
-            if batch["leaves"]:
-                # The tree lives as long as the objects it describes: the garbage collector need
-                # not walk it. A full collection over the load set's tree held the GIL, and Live,
-                # 455 ms.
-                gc.freeze()
-            if collecting:
-                gc.enable()
-
-    def _apply(self, batch):
         start = time.perf_counter()
-        leaves = {}
+        table = self.core.leaves
+        leaves, values = {}, {}
         for address, kind, readonly, function, size, lo, hi, description, value in batch["leaves"]:
-            leaf = make_leaf(address, kind, readonly, function, size, lo, hi, description)
-            values = None
+            number = leaves[address] = table.number(kind, readonly, function, size, lo, hi, description)
             if value is not None and not function:
                 try:
-                    values = self._coerce(leaf, flat(value))
+                    values[address] = table.shapes[number].coerce(value)
                 except (ValueError, TypeError):
-                    values = None
-            leaves[address] = (leaf, values)
+                    pass
         removed, renames = batch["removed"], batch["renamed"]
         if removed:
             for d in (self._values, self._forwarded):
@@ -507,11 +571,9 @@ class LiveServer(OscQueryServer):
             self._forwarded = {move(a): v for a, v in self._forwarded.items()}
             self._fresh = {move(a) for a in self._fresh}
             self._dirty = {move(a): v for a, v in self._dirty.items()}
-        for address, (leaf, values) in leaves.items():
-            if values is not None:
-                self._values[address] = values
-        self.core.restructure(removed, renames, leaves, batch["added"], batch["changed"] if self.generation else None,
-                              batch["descriptions"])
+        self._values.update(values)
+        self.core.restructure(removed, renames, leaves, values, batch["added"],
+                              batch["changed"] if self.generation else None, batch["descriptions"])
         self.generation = batch["generation"]
         self.tree_times.append((len(leaves), time.perf_counter() - start))
 
@@ -552,23 +614,22 @@ class LiveServer(OscQueryServer):
         values, descriptions = core.values, core.descriptions
         prefix = "/" if path == "/" else path + "/"
         whole = path == "/"
-        leaves = core.leaves
+        leaves, shapes, number_of = core.leaves, core.leaves.shapes, dict.get
         addresses = list(leaves)                # a snapshot: the tree may change between two slices
-        groups = {}                             # container -> the JSON of its leaves
+        groups = {}                             # container -> the JSON of its leaves, as one string
         for start in range(0, len(addresses), SLICE):
             for address in addresses[start:start + SLICE]:
-                leaf = leaves.get(address)
-                if leaf is None or (not whole and not address.startswith(prefix)):
+                number = number_of(leaves, address)
+                if number is None or (not whole and not address.startswith(prefix)):
                     continue
+                shape = shapes[number]
                 cut = address.rfind("/")
-                text = ('"' + address[cut + 1:] + '":{"FULL_PATH":"' + address + '",' + leaf.tail
-                        + value_json(leaf, values.get(address)) + "}")
+                text = ('"' + address[cut + 1:] + '":{"FULL_PATH":"' + address + '",' + shape.tail
+                        + value_json(shape, values.get(address)) + "}")
                 parent = address[:cut] or "/"
                 group = groups.get(parent)
-                if group is None:
-                    groups[parent] = [text]
-                else:
-                    group.append(text)
+                # strings, not lists of strings: nothing here for the garbage collector to track
+                groups[parent] = text if group is None else group + "," + text
             await asyncio.sleep(0)
         if not groups and not whole:
             return None
@@ -590,7 +651,7 @@ class LiveServer(OscQueryServer):
             out.append('"CONTENTS":{')
             group = groups.get(container)
             if group:
-                out.append(",".join(group))
+                out.append(group)
             for i, child in enumerate(below.get(container, ())):
                 if group or i:
                     out.append(",")
@@ -619,8 +680,9 @@ class LiveServer(OscQueryServer):
         else:
             prefix = "/" if path == "/" else path + "/"
             candidates = [a for a in leaves if a.startswith(prefix)]
-        return [a for a in candidates if a not in self._fresh and leaves[a].kind != "Pulse"
-                and not isinstance(leaves[a], FunctionLeaf)]
+        readable = [not shape.function and shape.kind != "Pulse" for shape in leaves.shapes]
+        fresh, number_of = self._fresh, dict.get
+        return [a for a in candidates if a not in fresh and readable[number_of(leaves, a)]]
 
     async def _read(self, target, addresses):
         """Have Live read `addresses` and take their values. Queries for the
@@ -670,6 +732,7 @@ class LiveServer(OscQueryServer):
         # with what is held before any tuple is made: a reading that changes nothing allocates nothing
         values, numbers = values
         held, leaves, forwarded = self._values, self.core.leaves, self._forwarded
+        shapes, number_of = leaves.shapes, dict.get
         for start in range(0, len(values), SLICE):
             fresh = {}
             for i in range(start, min(start + SLICE, len(values))):
@@ -681,12 +744,12 @@ class LiveServer(OscQueryServer):
                 if current is not None and len(current) == 1 and current[0] == value \
                         and type(current[0]) is type(value):
                     continue
-                leaf = leaves.get(address)
-                if leaf is None or numbers.get(i, 0) < forwarded.get(address, 0):
+                number = number_of(leaves, address)
+                if number is None or numbers.get(i, 0) < forwarded.get(address, 0):
                     continue
                 try:
-                    fresh[address] = held[address] = self._coerce(leaf, (value,))
-                except ValueError:
+                    fresh[address] = held[address] = shapes[number].coerce(value)
+                except (ValueError, TypeError):
                     continue
             if fresh:
                 self.core.frame_values(fresh)

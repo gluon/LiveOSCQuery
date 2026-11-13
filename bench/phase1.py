@@ -265,7 +265,7 @@ class Bench:
         step("B: LISTEN /tempo (second)", lambda: send_text(B, listen(TEMPO)), None)
         step("B disconnects (A still listens)", B.close, None)
         step("A disconnects (last listener)", A.close, "listener removed /tempo")
-        state = self.live("result = sorted(p.address for p in app.live.listeners)")
+        state = self.live("result = sorted(app.live.listeners)")
         first = [line for line in tail.ours() if "listener added /tempo" in line][:1]
         self.verdict("Log.txt: tempo listener added on the first LISTEN, removed on the last IGNORE or disconnection",
                      all(ok for _, ok, _ in steps) and bool(first) and state == [] and not [c for c in others if TEMPO in c.get("LISTEN", [])],

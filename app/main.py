@@ -19,7 +19,6 @@ phase 2, for development.
 from __future__ import annotations
 
 import collections
-import gc
 import os
 import platform
 import queue
@@ -118,13 +117,7 @@ class App:
         self.log(f"server closed in {(time.perf_counter() - start) * 1000:.0f} ms")
         self.logs.drain()
         self.logs.uninstall()
-        # what the server froze (gc.freeze) is given back to the collector, and this app's
-        # objects, which refer to each other, are collected now rather than frozen by the next app
-        start = time.perf_counter()
-        gc.unfreeze()
         self.server = self.live = self.model = self.commands = None
-        collected = gc.collect()
-        self.log(f"collected {collected} objects in {(time.perf_counter() - start) * 1000:.0f} ms")
 
     @staticmethod
     def _step_of(folder):
@@ -233,8 +226,8 @@ class App:
             "live": dict(self.live.counts),
             "listened_addresses": len(self.server.core.refs),
             "http_answering": self.server.answering,
-            "live_listeners": len(self.live.listeners),
-            "polled": len(self.live.polled),
+            "live_listeners": self.live.listening,
+            "polled": self.live.polling,
             "threads": sorted(t.name for t in threading.enumerate()),
         }
 

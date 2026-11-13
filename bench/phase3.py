@@ -334,26 +334,31 @@ def tree(a):
 # -- memory --------------------------------------------------------------------
 
 def memory_now(settle=3.0):
-    """Live's resident memory, and what Python holds inside Live: allocated
-    blocks, objects tracked by the collector, instances of this project's
-    classes."""
+    """Live's resident memory, and what Python holds inside Live after a
+    collection: allocated blocks, objects tracked by the collector, how many
+    are frozen (gc.get_freeze_count(), 0 unless something froze them), the
+    instances of this project's classes, and how long a full collection
+    takes."""
     time.sleep(settle)
     # another client may be reading the tree: measured when no HTTP answer is under way
     wait_for(lambda: ex("result = app.server.answering == 0 and not app.live._reading"), 60)
     inside = ex("""
-import gc, sys, collections
+import gc, sys, collections, time
 if app.server.answering or app.live._reading:
     raise RuntimeError('an HTTP answer is under way')
 gc.collect()
+start = time.perf_counter()
+gc.collect()
+full = time.perf_counter() - start
 objects = gc.get_objects()
 ours = collections.Counter(type(o).__name__ for o in objects
                            if (getattr(type(o), '__module__', '') or '').startswith(('LiveOSCQuery', 'prism_oscquery')))
-result = [sys.getallocatedblocks(), len(objects) + gc.get_freeze_count(), dict(ours.most_common(12))]
+result = [sys.getallocatedblocks(), len(objects), dict(ours.most_common(12)), gc.get_freeze_count(), full * 1000]
 del objects
 """, timeout=120)
     time.sleep(1.0)
     return {"rss_mb": p2.live_process()["rss_mb"], "python_blocks": inside[0], "gc_objects": inside[1],
-            "ours": inside[2]}
+            "ours": inside[2], "frozen": inside[3], "full_collection_ms": inside[4]}
 
 
 def _mb(number, unit):
@@ -390,26 +395,6 @@ def memory_quiet(settle=3.0):
     raise SystemExit("the server never stopped answering")
 
 
-def memory_deep():
-    """As memory_now(), after giving the frozen objects back to the collector
-    and collecting: what stays is held, not waiting for a collection. It
-    stalls Live for the time of a full collection."""
-    inside = ex("""
-import gc, sys, collections
-gc.unfreeze()
-collected = gc.collect()
-objects = gc.get_objects()
-ours = collections.Counter(type(o).__name__ for o in objects
-                           if (getattr(type(o), '__module__', '') or '').startswith(('LiveOSCQuery', 'prism_oscquery')))
-result = [sys.getallocatedblocks(), len(objects), dict(ours.most_common(12)), collected]
-del objects
-gc.freeze()
-""", timeout=120)
-    time.sleep(1.0)
-    return {"rss_mb": p2.live_process()["rss_mb"], "python_blocks": inside[0], "gc_objects": inside[1],
-            "ours": inside[2], "collected": inside[3]}
-
-
 async def listen_all(addresses, chunk=2000):
     """LISTEN on every leaf, wait until Live listens or polls them all, then
     IGNORE every leaf and wait until nothing is listened."""
@@ -428,7 +413,7 @@ async def listen_all(addresses, chunk=2000):
                 await asyncio.sleep(0.01)
             target = want if command is listen else 0
             while time.perf_counter() - start < 900:
-                n = await loop.run_in_executor(None, ex, "result = len(app.live.listeners) + len(app.live.polled)")
+                n = await loop.run_in_executor(None, ex, "result = app.live.listening + app.live.polling")
                 if (n >= 0.99 * target) if target else n == 0:
                     break
                 await asyncio.sleep(0.5)
@@ -442,8 +427,6 @@ async def listen_all(addresses, chunk=2000):
 def memory(a):
     out = {}
     for op in a.ops.split(","):
-        if a.deep:
-            say(f"{op} before, collected: {show(memory_deep())}")
         cycles = [dict(memory_quiet(), cycle=0)]
         say(f"{op} start: {show(cycles[0])}")
         for i in range(a.cycles):
@@ -474,10 +457,6 @@ def memory(a):
             cycles.append(m)
             say(f"{op} cycle {i + 1}: {show(m)} ({m['seconds']:.0f} s) {detail if op != 'build' else ''}")
         out[op] = cycles
-        if a.deep:
-            deep = memory_deep()
-            out[op + "_after_collection"] = deep
-            say(f"{op} after, collected: {show(deep)} ({deep['collected']} objects collected)")
     return out
 
 
@@ -552,7 +531,7 @@ if not any(s.has_clip for t in song.tracks for s in t.clip_slots) and slot is no
                 await asyncio.sleep(0.01)
             start = time.perf_counter()
             while time.perf_counter() - start < 600:
-                n = await loop.run_in_executor(None, ex, "result = len(app.live.polled)")
+                n = await loop.run_in_executor(None, ex, "result = app.live.polling")
                 if n >= len(others):
                     break
                 await asyncio.sleep(0.5)
@@ -601,7 +580,8 @@ def show(m):
         more = (f"footprint {m['footprint_mb']:.0f} MB, Python arenas {m.get('python_arenas_mb', 0):.0f} MB, "
                 f"malloc {m.get('malloc_dirty_mb', 0):.0f} MB, ")
     return (f"RSS {m['rss_mb']:.0f} MB, {more}{m['python_blocks']:,} Python blocks, "
-            f"{m['gc_objects']:,} tracked objects, ours {m['ours']}")
+            f"{m['gc_objects']:,} tracked objects, {m['frozen']} frozen, full collection "
+            f"{m['full_collection_ms']:.0f} ms, ours {m['ours']}")
 
 
 def main():
@@ -615,8 +595,6 @@ def main():
     parser.add_argument("--cycles", type=int, default=3)
     parser.add_argument("--reloads", type=int, default=1, help="reloads per cycle")
     parser.add_argument("--changes", type=int, default=100, help="changes made for the polling delay")
-    parser.add_argument("--deep", action="store_true",
-                        help="memory: also measure after a full collection, before and after the cycles")
     a = parser.parse_args()
     if a.check == "build":
         result = build(a.tracks, a.devices)
