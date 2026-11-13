@@ -64,7 +64,7 @@ from prism_oscquery.tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
 READ_TIMEOUT = 1.0          # seconds an HTTP query waits for Live's values, per 20,000 of them
 READ_LIMIT = 5.0            # at most: websockets closes a connection whose answer takes over 10 s
 SLICE = 4000                # leaves handled between two pauses that let the server's tick run
-INTERFACES_EVERY = 5.0      # seconds between two readings of the network interfaces
+INTERFACES_EVERY = 2.0      # seconds between two readings of the network interfaces
 SAMPLES = 4096              # tick intervals kept for the statistics
 
 

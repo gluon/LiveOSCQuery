@@ -10,6 +10,7 @@
     .venv/bin/python bench/phase3.py polling              delay of a polled property
     .venv/bin/python bench/phase3.py listeners            no listener left after IGNORE, disconnection, reload
     .venv/bin/python bench/phase3.py connections          how long the server keeps a connection gone silent
+    .venv/bin/python bench/phase3.py network [--simulate] the device after a change of network
 
 Live's state is read on Live's thread through tools/live.py exec. Results go
 to bench/out/phase3-<check>-<time>.json. The clients connect to this machine
@@ -23,6 +24,7 @@ import asyncio
 import datetime
 import json
 import os
+import re
 import struct
 import sys
 import time
@@ -622,6 +624,164 @@ def connections(a):
     return out
 
 
+# -- network change ----------------------------------------------------------------
+
+class Watch:
+    """Every half second: this machine's IPv4 addresses, the addresses the
+    device is found at over mDNS (a browser of its own, with zeroconf), and
+    whether its HTTP server answers on loopback and on each address."""
+
+    def __init__(self):
+        from zeroconf import ServiceBrowser, Zeroconf
+        self.events, self.found = [], {}
+        self.zc = Zeroconf()
+
+        class Listener:
+            def add_service(this, zc, kind, name):
+                self._resolve(name)
+
+            def update_service(this, zc, kind, name):
+                self._resolve(name)
+
+            def remove_service(this, zc, kind, name):
+                if name.startswith(p2.DEVICE + "."):
+                    self.found = {}
+                    self.note("withdrawn")
+        self.browser = ServiceBrowser(self.zc, "_oscjson._tcp.local.", Listener())
+
+    def _resolve(self, name):
+        if not name.startswith(p2.DEVICE + "."):
+            return
+        info = self.zc.get_service_info("_oscjson._tcp.local.", name, 3000)
+        if info is not None:
+            self.found = {a: info.port for a in info.parsed_addresses()}
+            self.note("announced", sorted(self.found))
+
+    def note(self, what, detail=None):
+        self.events.append((time.time(), what, detail))
+
+    @staticmethod
+    def addresses():
+        from prism_oscquery.net.announce import interfaces
+        return sorted(a for ips in interfaces().values() for a in ips)
+
+    @staticmethod
+    def answers(host):
+        try:
+            return http(PORT, "/?HOST_INFO", timeout=2)[0] == 200 if host == "127.0.0.1" else \
+                urllib_answers(host)
+        except Exception:
+            return False
+
+    def close(self):
+        self.zc.close()
+
+
+def urllib_answers(host):
+    import urllib.request
+    with urllib.request.urlopen(f"http://{host}:{PORT}/?HOST_INFO", timeout=2) as r:
+        return r.status == 200
+
+
+def network(a):
+    """With --simulate, the server is made to read other addresses once, in
+    Live, and the bench measures the time until the device is announced
+    again; the machine's network is not touched. Without it, the bench
+    watches for --seconds while the network changes for real (Wi-Fi off and
+    on, another network) and reports, for each change of this machine's
+    addresses, when the device was found on the new ones, whether the server
+    answered meanwhile, and what Log.txt received. Addresses are not written
+    out: they are numbered in order of appearance."""
+    import collections
+    tail = p2.livectl.LogTail(p2.livectl.live_log())
+    watch = Watch()
+    names = {}
+
+    def name(address):
+        return names.setdefault(address, f"address {len(names) + 1}")
+
+    out = {"changes": [], "loopback_failures": 0, "samples": 0}
+    try:
+        time.sleep(3)
+        if a.simulate:
+            runs = []
+            for i in range(a.repeat):
+                before = ex("result = app.server.stats['announced_again']")
+                mark = len(tail.ours())
+                start = time.time()
+                ex("""
+real = app.server.interfaces_of
+calls = [0]
+def once():
+    calls[0] += 1
+    found = real()
+    if calls[0] == 1:
+        found = dict(found, simulated=['198.51.100.1'])
+    if calls[0] >= 2:
+        app.server.interfaces_of = real
+    return found
+app.server._interfaces = real()
+app.server.interfaces_of = once
+""")
+                announced = None
+                while time.time() - start < 20:
+                    lines = [line for line in tail.ours()[mark:] if "announcement: announced" in line]
+                    if lines:
+                        announced = time.time() - start
+                        break
+                    time.sleep(0.05)
+                time.sleep(4)               # the second reading, which goes back to the real addresses
+                again = ex("result = app.server.stats['announced_again']") - before
+                logged = [line[line.find("LiveOSCQuery: ") + 14:] for line in tail.ours()[mark:]
+                          if "command " not in line]
+                runs.append({"announced_after_s": announced, "announcements": again, "log_lines": len(logged),
+                             "log": [re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<address>", x) for x in logged]})
+                say(f"simulated change {i + 1}: announced again after "
+                    f"{'more than 20 s' if announced is None else '%.2f s' % announced}; {again} announcements "
+                    f"(one for the change, one for the way back); {len(logged)} lines in Log.txt")
+            out["simulated"] = runs
+            out["found_by_mdns"] = bool(watch.found)
+            return out
+        last = watch.addresses()
+        say(f"watching for {a.seconds:.0f} s: {len(last)} address(es) now; change the network")
+        start = time.time()
+        pending = []
+        while time.time() - start < a.seconds:
+            now_addresses = watch.addresses()
+            out["samples"] += 1
+            if not Watch.answers("127.0.0.1"):
+                out["loopback_failures"] += 1
+            if now_addresses != last:
+                change = {"at_s": time.time() - start,
+                          "from": [name(x) for x in last], "to": [name(x) for x in now_addresses],
+                          "found_on_new_after_s": None, "answered_on_new": None}
+                out["changes"].append(change)
+                pending.append((time.time(), change, set(now_addresses) - set(last)))
+                say(f"addresses changed: {change['from']} -> {change['to']}")
+                last = now_addresses
+            for t0, change, new in list(pending):
+                if not new:
+                    pending.remove((t0, change, new))
+                    continue
+                if set(watch.found) & new and change["found_on_new_after_s"] is None:
+                    change["found_on_new_after_s"] = time.time() - t0
+                    host = sorted(set(watch.found) & new)[0]
+                    change["answered_on_new"] = Watch.answers(host)
+                    say(f"found on {name(host)} after {change['found_on_new_after_s']:.2f} s; "
+                        f"HTTP there: {change['answered_on_new']}")
+                    pending.remove((t0, change, new))
+            time.sleep(0.5)
+        lines = [line[line.find("LiveOSCQuery: ") + 14:] for line in tail.ours() if "command " not in line]
+        out["log_lines"] = len(lines)
+        out["log_tracebacks"] = sum(line.count("Traceback") for line in lines)
+        out["log"] = [re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<address>", x) for x in lines][:200]
+        say(f"{len(out['changes'])} change(s); loopback failed {out['loopback_failures']} of {out['samples']} times; "
+            f"{len(lines)} lines in Log.txt, {out['log_tracebacks']} tracebacks")
+        return out
+    finally:
+        watch.close()
+
+
 # -- listeners left ------------------------------------------------------------
 
 CAPTURE = """
@@ -892,7 +1052,10 @@ def show(m):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("check", choices=("echo", "functions", "build", "delete", "tree", "memory", "polling",
-                                          "listeners", "connections"))
+                                          "listeners", "connections", "network"))
+    parser.add_argument("--simulate", action="store_true",
+                        help="network: make the server read other addresses once, without touching the network")
+    parser.add_argument("--seconds", type=float, default=300, help="network: how long to watch")
     parser.add_argument("--reader", action="store_true",
                         help="build: with a client that reads the changed path again at every PATH_CHANGED")
     parser.add_argument("--port", type=int, default=PORT, help="connections: the device's HTTP port")

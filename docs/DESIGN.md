@@ -82,6 +82,7 @@ Starts from `main` at `b408769`. Done when, in Live 12.4.6, from the core's Pyth
 - Stall: during a full read of the load set, Live's tick stays at or under 150 ms.
 - Memory: four operations, three cycles each, with Live's resident memory recorded after each cycle: reloading the app; `LISTEN` on every leaf then `IGNORE`; a full read; building then deleting the load set. Growth caused by the script is fixed, flat over the cycles; growth caused by Live is identified, with its proof, and documented.
 - Polling: the delay between a change in Live and its report is measured for a polled property, with 1,000 polled properties listened and with all of them; with 1,000, at most 300 ms at p95.
+- Network change: after the machine's network changes (an interface cut then restored, an IP address that changes), the server stays reachable, is announced again on the new address in less than 10 s, and Log.txt keeps one line per event, not a traceback per packet.
 - The phase 1 and phase 2 benches pass again on the final code.
 - The README lists the deviations (echo, functions not published, optional arguments with Live's defaults) and the status.
 
