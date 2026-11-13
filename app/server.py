@@ -660,7 +660,12 @@ class LiveServer(OscQueryServer):
             out.append("}}")
         write(path)
         await asyncio.sleep(0)
-        return "".join(out).encode()
+        # encoded piece by piece, then joined once: one copy of the whole made with the GIL held, not two
+        pieces = []
+        for start in range(0, len(out), SLICE):
+            pieces.append("".join(out[start:start + SLICE]).encode())
+            await asyncio.sleep(0)
+        return b"".join(pieces)
 
     def _not_fresh(self, target):
         """The addresses whose value this query returns and Live does not keep

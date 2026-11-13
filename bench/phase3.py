@@ -8,6 +8,7 @@
     .venv/bin/python bench/phase3.py tree [--label L]     full tree: bytes, seconds, Live's tick meanwhile
     .venv/bin/python bench/phase3.py memory --ops reload,listen,read,build   three cycles each
     .venv/bin/python bench/phase3.py polling              delay of a polled property
+    .venv/bin/python bench/phase3.py listeners            no listener left after IGNORE, disconnection, reload
 
 Live's state is read on Live's thread through tools/live.py exec. Results go
 to bench/out/phase3-<check>-<time>.json. The clients connect to this machine
@@ -353,12 +354,17 @@ full = time.perf_counter() - start
 objects = gc.get_objects()
 ours = collections.Counter(type(o).__name__ for o in objects
                            if (getattr(type(o), '__module__', '') or '').startswith(('LiveOSCQuery', 'prism_oscquery')))
-result = [sys.getallocatedblocks(), len(objects), dict(ours.most_common(12)), gc.get_freeze_count(), full * 1000]
+# the app's measurement buffers fill up to a fixed size: their samples are counted apart
+samples = sum(len(d) for d in (app.tick_periods, app.tick_durations, app.pump_durations, app.server.intervals))
+samples += 5 * len(app.live.latencies) + 4 * len(app.live.read_times) + len(app.live.listen_times) + len(app.live.poll_cycles)
+result = [sys.getallocatedblocks(), len(objects), dict(ours.most_common(12)), gc.get_freeze_count(), full * 1000,
+          samples, app.server.stats['reads']]
 del objects
 """, timeout=120)
     time.sleep(1.0)
     return {"rss_mb": p2.live_process()["rss_mb"], "python_blocks": inside[0], "gc_objects": inside[1],
-            "ours": inside[2], "frozen": inside[3], "full_collection_ms": inside[4]}
+            "ours": inside[2], "frozen": inside[3], "full_collection_ms": inside[4],
+            "python_blocks_without_samples": inside[0] - inside[5], "http_readings": inside[6]}
 
 
 def _mb(number, unit):
@@ -422,6 +428,112 @@ async def listen_all(addresses, chunk=2000):
                 await asyncio.sleep(2)
         task.cancel()
     return {"listened": listened, "left": n, "seconds": time.perf_counter() - start}
+
+
+# -- listeners left ------------------------------------------------------------
+
+CAPTURE = """
+values = [(n.obj, name, callback) for n in app.model.nodes.values() for name, callback in (n.listening or {}).items()]
+structure = [(n.obj, name, callback) for n in app.model.nodes.values() for name, callback in (n.watchers or ())]
+app.host._checked = (values, structure)
+result = [len(values), len(structure)]
+"""
+
+ATTACHED = """
+def attached(triples):
+    still = unknown = 0
+    for obj, name, callback in triples:
+        try:
+            still += bool(getattr(obj, name + '_has_listener')(callback))
+        except Exception:
+            unknown += 1
+    return [still, unknown]
+values, structure = app.host._checked
+result = {'value_listeners_attached': attached(values), 'structure_listeners_attached': attached(structure),
+          'value_listeners_of_this_app': app.live.listening, 'polled': app.live.polling,
+          'structure_listeners_of_this_app': sum(len(n.watchers or ()) for n in app.model.nodes.values())}
+"""
+
+
+def listeners(a):
+    """After LISTEN on every leaf then IGNORE of every leaf, after the last
+    client disconnects, and after a reload: <property>_has_listener, asked of
+    each Live object for each callback the script had added, must say no.
+    The triples (object, property, callback) are taken on Live's thread while
+    everything is listened, and kept on the control surface, which a reload
+    does not replace. Structure listeners stay while the app runs."""
+    out = {}
+    _, body, _ = http(PORT, "/", timeout=600)
+    addresses = sorted(leaves_of(json.loads(body)))
+    del body
+
+    async def listen_everything(ws, command=listen, chunk=2000):
+        for i in range(0, len(addresses), chunk):
+            for address in addresses[i:i + chunk]:
+                await ws.send(command(address))
+            await asyncio.sleep(0.01)
+
+    async def settle(target):
+        loop = asyncio.get_running_loop()
+        start = time.perf_counter()
+        while time.perf_counter() - start < 900:
+            n = await loop.run_in_executor(None, ex, "result = app.live.listening + app.live.polling")
+            if (n >= target) if target else n == 0:
+                return n
+            await asyncio.sleep(0.5)
+        return n
+
+    async def run(how):
+        loop = asyncio.get_running_loop()
+        want = await loop.run_in_executor(None, ex, "result = len(app.model.props)")
+        ws = await connect(f"ws://127.0.0.1:{PORT}/", compression=None, max_size=None, ping_interval=None)
+
+        async def drain():
+            try:
+                async for _ in ws:
+                    pass
+            except Exception:
+                pass
+        task = asyncio.create_task(drain())
+        await listen_everything(ws)
+        listened = await settle(0.99 * want)
+        await asyncio.sleep(2)
+        captured = await loop.run_in_executor(None, ex, CAPTURE)
+        during = await loop.run_in_executor(None, ex, ATTACHED)
+        if how == "ignore":
+            await listen_everything(ws, ignore)
+            await settle(0)
+        elif how == "disconnect":
+            await ws.close()
+            await settle(0)
+        elif how == "reload":
+            ok, lines = await loop.run_in_executor(None, p2.livectl.reload)
+            if not ok:
+                raise SystemExit("\n".join(lines))
+            await asyncio.sleep(3)
+        after = await loop.run_in_executor(None, ex, ATTACHED)
+        await loop.run_in_executor(None, ex, "app.host._checked = ([], [])")
+        task.cancel()
+        try:
+            await ws.close()
+        except Exception:
+            pass
+        return {"leaves": len(addresses), "listened_or_polled": listened, "value_listeners_added": captured[0],
+                "structure_listeners": captured[1], "while_listened": during, "after": after}
+
+    for how in ("ignore", "disconnect", "reload"):
+        r = asyncio.run(run(how))
+        out[how] = r
+        say(f"{how}: {r['value_listeners_added']} value listeners added for {r['leaves']} leaves "
+            f"({r['while_listened']['value_listeners_attached'][0]} attached while listened, "
+            f"{r['while_listened']['polled']} properties polled); after: "
+            f"{r['after']['value_listeners_attached'][0]} still attached "
+            f"({r['after']['value_listeners_attached'][1]} could not be asked); structure listeners of that app: "
+            f"{r['structure_listeners']} added, {r['after']['structure_listeners_attached'][0]} attached after; "
+            f"the running app has {r['after']['value_listeners_of_this_app']} value listeners and "
+            f"{r['after']['structure_listeners_of_this_app']} structure listeners")
+        time.sleep(3)
+    return out
 
 
 def memory(a):
@@ -579,14 +691,15 @@ def show(m):
     if "footprint_mb" in m:
         more = (f"footprint {m['footprint_mb']:.0f} MB, Python arenas {m.get('python_arenas_mb', 0):.0f} MB, "
                 f"malloc {m.get('malloc_dirty_mb', 0):.0f} MB, ")
-    return (f"RSS {m['rss_mb']:.0f} MB, {more}{m['python_blocks']:,} Python blocks, "
+    return (f"RSS {m['rss_mb']:.0f} MB, {more}{m['python_blocks_without_samples']:,} Python blocks, "
             f"{m['gc_objects']:,} tracked objects, {m['frozen']} frozen, full collection "
-            f"{m['full_collection_ms']:.0f} ms, ours {m['ours']}")
+            f"{m['full_collection_ms']:.0f} ms, {m['http_readings']} readings asked so far, ours {m['ours']}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("check", choices=("echo", "functions", "build", "delete", "tree", "memory", "polling"))
+    parser.add_argument("check", choices=("echo", "functions", "build", "delete", "tree", "memory", "polling",
+                                          "listeners"))
     parser.add_argument("--tracks", type=int, default=64)
     parser.add_argument("--devices", type=int, default=8)
     parser.add_argument("--repeat", type=int, default=3)
