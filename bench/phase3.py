@@ -9,6 +9,7 @@
     .venv/bin/python bench/phase3.py memory --ops reload,listen,read,build   three cycles each
     .venv/bin/python bench/phase3.py polling              delay of a polled property
     .venv/bin/python bench/phase3.py listeners            no listener left after IGNORE, disconnection, reload
+    .venv/bin/python bench/phase3.py connections          how long the server keeps a connection gone silent
 
 Live's state is read on Live's thread through tools/live.py exec. Results go
 to bench/out/phase3-<check>-<time>.json. The clients connect to this machine
@@ -256,6 +257,89 @@ result = first""")
     return out
 
 
+# -- a client that reads again at every PATH_CHANGED ----------------------------
+
+class Rereader:
+    """What Max's ossia client was seen doing: a WebSocket that listens to
+    nothing and, at every PATH_CHANGED, a new HTTP connection that reads the
+    changed path again. Counts the queries under way together, and the TCP
+    connections the server holds, from lsof."""
+
+    def __init__(self):
+        import threading
+        self.requests, self.in_flight, self.most_in_flight = [], 0, 0
+        self.most_connections, self.changed = 0, 0
+        self._stop = False
+        self._thread = threading.Thread(target=lambda: asyncio.run(self._main()), daemon=True)
+        self._watch = threading.Thread(target=self._count, daemon=True)
+
+    def __enter__(self):
+        self._thread.start()
+        self._watch.start()
+        time.sleep(1.0)
+        return self
+
+    def __exit__(self, *exc):
+        deadline = time.time() + 60
+        while self.in_flight and time.time() < deadline:
+            time.sleep(0.2)
+        self._stop = True
+        self._thread.join(10)
+
+    def _count(self):
+        import subprocess
+        server = p2.pid()
+        while not self._stop:
+            text = subprocess.run(["lsof", "-nP", "-a", "-p", server, f"-iTCP:{PORT}"],
+                                  capture_output=True, text=True).stdout
+            self.most_connections = max(self.most_connections, sum(1 for line in text.splitlines() if "->" in line))
+            time.sleep(0.3)
+
+    def _fetch(self, path):
+        start = time.perf_counter()
+        try:
+            status, body, _ = http(PORT, path, timeout=30)
+            result = (status, len(body))
+        except Exception as e:
+            result = (repr(e)[:80], 0)
+        return path, time.perf_counter() - start, result
+
+    async def _main(self):
+        import concurrent.futures
+        loop = asyncio.get_running_loop()
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=128)
+
+        async def read(path):
+            self.in_flight += 1
+            self.most_in_flight = max(self.most_in_flight, self.in_flight)
+            try:
+                self.requests.append(await loop.run_in_executor(pool, self._fetch, path))
+            finally:
+                self.in_flight -= 1
+
+        tasks = set()
+        async with connect(f"ws://127.0.0.1:{PORT}/", compression=None, max_size=None, ping_interval=None) as ws:
+            while not self._stop:
+                try:
+                    message = await asyncio.wait_for(ws.recv(), 0.3)
+                except (TimeoutError, asyncio.TimeoutError):
+                    continue
+                if isinstance(message, str) and '"PATH_CHANGED"' in message:
+                    self.changed += 1
+                    task = asyncio.create_task(read(json.loads(message)["DATA"]))
+                    tasks.add(task)
+                    task.add_done_callback(tasks.discard)
+
+    def report(self):
+        ok = [r for r in self.requests if r[2][0] == 200]
+        return {"path_changed_received": self.changed, "queries": len(self.requests), "answered_200": len(ok),
+                "other_answers": sorted({str(r[2][0]) for r in self.requests if r[2][0] != 200}),
+                "queries_under_way_at_most": self.most_in_flight,
+                "tcp_connections_held_by_the_server_at_most": self.most_connections,
+                "seconds_per_query": summary([r[1] for r in ok], 1.0),
+                "bytes_at_most": max((r[2][1] for r in ok), default=0)}
+
+
 # -- the load set --------------------------------------------------------------
 
 def build(tracks=64, devices=8):
@@ -379,7 +463,7 @@ def regions():
     the allocator keeps; the footprint does not."""
     import subprocess
     text = subprocess.run(["footprint", "-p", p2.pid()], capture_output=True, text=True).stdout
-    out = {"malloc_dirty_mb": 0.0}
+    out = {"malloc_dirty_mb": 0.0, "malloc_reclaimable_mb": 0.0}
     for line in text.splitlines():
         parts = line.split()
         if "Footprint:" in line:
@@ -387,6 +471,7 @@ def regions():
             out["footprint_mb"] = _mb(parts[i + 1], parts[i + 2])
         elif len(parts) >= 7 and parts[-1].startswith("MALLOC_"):
             out["malloc_dirty_mb"] += _mb(parts[0], parts[1])
+            out["malloc_reclaimable_mb"] += _mb(parts[4], parts[5])     # freed, still resident
         elif line.rstrip().endswith("untagged (VM_ALLOCATE)"):
             out["python_arenas_mb"] = _mb(parts[0], parts[1])
     return out
@@ -428,6 +513,113 @@ async def listen_all(addresses, chunk=2000):
                 await asyncio.sleep(2)
         task.cancel()
     return {"listened": listened, "left": n, "seconds": time.perf_counter() - start}
+
+
+# -- connections a client leaves ---------------------------------------------------
+
+def _open_connections(server_pid, port, local_port):
+    """Whether the server still holds the TCP connection that comes from `local_port`, from lsof."""
+    import subprocess
+    text = subprocess.run(["lsof", "-nP", "-a", "-p", str(server_pid), f"-iTCP:{port}"],
+                          capture_output=True, text=True).stdout
+    return any(f":{local_port} " in line or line.rstrip().endswith(f":{local_port}") or f":{local_port} (" in line
+               for line in text.splitlines())
+
+
+def _held(server_pid, port, sock, limit):
+    """Seconds until the server no longer holds the connection of `sock`, or None after `limit`."""
+    local_port = sock.getsockname()[1]
+    start = time.perf_counter()
+    while time.perf_counter() - start < limit:
+        if not _open_connections(server_pid, port, local_port):
+            return time.perf_counter() - start
+        time.sleep(0.2)
+    return None
+
+
+def connections(a):
+    """What the server does with a connection whose client has gone silent,
+    without closing: how long it keeps it. The client's sockets stay open
+    and unread; the server's side is watched with lsof."""
+    import base64
+    import socket
+    port, server_pid = a.port, a.pid or int(p2.pid())
+    out = {}
+
+    def connect():
+        sock = socket.create_connection(("127.0.0.1", port))
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+        return sock
+
+    def request(sock, target, extra=""):
+        sock.sendall(f"GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra}\r\n".encode())
+
+    def case(name, prepare, limit=60):
+        sock = connect()
+        start = time.perf_counter()
+        note = prepare(sock)
+        held = _held(server_pid, port, sock, limit)
+        total = None if held is None else time.perf_counter() - start
+        out[name] = {"closed_by_the_server_after_s": total, "note": note}
+        say(f"{name}: the server closed it after "
+            f"{'more than %d s' % limit if total is None else '%.1f s' % total}{' (' + note + ')' if note else ''}")
+        sock.close()
+
+    case("TCP connection opened, nothing sent", lambda sock: None)
+
+    def answered(sock):
+        request(sock, "/?HOST_INFO")
+        data = b""
+        while b"\r\n\r\n" not in data:
+            data += sock.recv(65536)
+        return f"answer of {len(data)} bytes read, socket left open"
+    case("HTTP query answered and read, never closed", answered)
+
+    def unread(sock):
+        request(sock, "/")
+        return "full tree asked, nothing read, socket left open"
+    case("HTTP query for the full tree, answer never read", unread)
+
+    def websocket(sock):
+        key = base64.b64encode(os.urandom(16)).decode()
+        request(sock, "/", f"Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n"
+                           "Sec-WebSocket-Version: 13\r\n")
+        data = b""
+        while b"\r\n\r\n" not in data:
+            data += sock.recv(65536)
+        return "WebSocket opened (" + data.split(b"\r\n")[0].decode() + "), then silent: no pong, nothing read"
+    case("WebSocket opened, client silent", websocket)
+
+    # a slow reader: the full tree read at about 1 MB/s
+    sock = connect()
+    start = time.perf_counter()
+    request(sock, "/")
+    got, length, header = 0, None, b""
+    try:
+        while True:
+            data = sock.recv(131072)
+            if not data:
+                break
+            if length is None:
+                header += data
+                if b"\r\n\r\n" in header:
+                    head, _, rest = header.partition(b"\r\n\r\n")
+                    length = int([line.split(b":")[1] for line in head.split(b"\r\n")
+                                  if line.lower().startswith(b"content-length")][0])
+                    got = len(rest)
+            else:
+                got += len(data)
+            if length is not None and got >= length:
+                break
+            time.sleep(0.125)
+    except OSError as e:
+        out["slow_reader_error"] = repr(e)
+    seconds = time.perf_counter() - start
+    out["full tree read at about 1 MB/s"] = {"bytes_expected": length, "bytes_received": got, "seconds": seconds,
+                                             "complete": length is not None and got >= length}
+    say(f"full tree read at about 1 MB/s: {got} of {length} bytes in {seconds:.1f} s")
+    sock.close()
+    return out
 
 
 # -- listeners left ------------------------------------------------------------
@@ -690,7 +882,8 @@ def show(m):
     more = ""
     if "footprint_mb" in m:
         more = (f"footprint {m['footprint_mb']:.0f} MB, Python arenas {m.get('python_arenas_mb', 0):.0f} MB, "
-                f"malloc {m.get('malloc_dirty_mb', 0):.0f} MB, ")
+                f"malloc {m.get('malloc_dirty_mb', 0):.0f} MB in use and {m.get('malloc_reclaimable_mb', 0):.0f} MB "
+                f"freed but resident, ")
     return (f"RSS {m['rss_mb']:.0f} MB, {more}{m['python_blocks_without_samples']:,} Python blocks, "
             f"{m['gc_objects']:,} tracked objects, {m['frozen']} frozen, full collection "
             f"{m['full_collection_ms']:.0f} ms, {m['http_readings']} readings asked so far, ours {m['ours']}")
@@ -699,7 +892,11 @@ def show(m):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("check", choices=("echo", "functions", "build", "delete", "tree", "memory", "polling",
-                                          "listeners"))
+                                          "listeners", "connections"))
+    parser.add_argument("--reader", action="store_true",
+                        help="build: with a client that reads the changed path again at every PATH_CHANGED")
+    parser.add_argument("--port", type=int, default=PORT, help="connections: the device's HTTP port")
+    parser.add_argument("--pid", type=int, default=0, help="connections: the server's process, Live's by default")
     parser.add_argument("--tracks", type=int, default=64)
     parser.add_argument("--devices", type=int, default=8)
     parser.add_argument("--repeat", type=int, default=3)
@@ -709,7 +906,12 @@ def main():
     parser.add_argument("--reloads", type=int, default=1, help="reloads per cycle")
     parser.add_argument("--changes", type=int, default=100, help="changes made for the polling delay")
     a = parser.parse_args()
-    if a.check == "build":
+    if a.check == "build" and a.reader:
+        with Rereader() as reader:
+            result = build(a.tracks, a.devices)
+        result["rereading_client"] = reader.report()
+        result["server"] = ex("result = [app.server.stats, app.live.counts['reads'], app.live.counts['reads_abandoned']]")
+    elif a.check == "build":
         result = build(a.tracks, a.devices)
     elif a.check == "delete":
         result = delete()
