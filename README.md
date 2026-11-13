@@ -9,7 +9,7 @@ A Python MIDI Remote Script that exposes Ableton Live's object model as an OSCQu
 
 - Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's Python client, 2026-11-12, with the server inside Live: [docs/phase1.md](docs/phase1.md). The TouchDesigner check is written, not run: [docs/checks/touchdesigner.md](docs/checks/touchdesigner.md).
 - Phase 2, full object model: the six steps tested; the load set of 64 tracks of 8 devices built, read and listened to: [docs/phase2.md](docs/phase2.md). Open: prism-oscquery's client cannot follow a device of more than 65,536 leaves.
-- Phase 3, hardening: in progress (echo, functions, tree size, stall, memory, polling); criteria in [docs/DESIGN.md](docs/DESIGN.md).
+- Phase 3, hardening: proven in Live 12.4.6, 2026-11-13, but for what [docs/phase3.md](docs/phase3.md) lists as not proven: echo without the writer's own values; functions that only return a value not published, descriptions written here for those with arguments, no Live docstring; the load set's full tree from 86.9 MB to 47.4 MB, Live's tick at most 127 ms while it is read; memory flat over reloads, listening, reading and building, Live's own growth identified; no listener left; polling of 1,000 properties at 238 ms p95; a network change proven by simulation inside Live, a real one still to check ([docs/checks/network.md](docs/checks/network.md)); the phase 1 and phase 2 benches pass again.
 - Backlog: run the TouchDesigner check; publish 0.1.0 (macOS, MIT) with its `LICENSE`.
 
 ## Layout

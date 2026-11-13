@@ -3,7 +3,7 @@
 Live 12.4.6, its Python 3.11.6, macOS 15.7.7, Apple M1 Max, 2026-11-13. The
 bench is `bench/phase3.py`; Live's state is read on Live's thread through
 `tools/live.py exec`. The unit tests of `tests/` run without Live
-(`.venv/bin/python -m unittest discover tests`, 24 tests).
+(`.venv/bin/python -m unittest discover tests`, 28 tests).
 
 Two sets: the base set, Live's default set with an instrument rack, a drum
 kit, five audio effects and a clip (about 27,000 leaves); the load set, the
@@ -33,7 +33,7 @@ branch.
 | Polling: delay with 1,000 polled properties listened, at most 300 ms at p95 | proven | 238 ms at p95 |
 | Polling: delay with all of them | measured | 6.2 s p50, 8.2 s p95, for 138,126 |
 | Network change: reachable, announced again in less than 10 s, one line per event in Log.txt | proven by simulation inside Live; not proven on a real change | 3.80 to 3.95 s; 3 lines per event, no traceback; Network change below |
-| The phase 1 and phase 2 benches pass again on the final code | phase 1 proven; phase 2 below | |
+| The phase 1 and phase 2 benches pass again on the final code | proven | phase 1: 8 of 8; phase 2 structure and load pass; properties 4,764 of 4,772 reported back at a 2.0 s wait, the 8 others the scenes' tempo, as in phase 2; below |
 | The README lists the deviations and the status | done | README, Deviations and extensions, Status |
 
 ## Echo
@@ -222,6 +222,51 @@ pile up. Whether ossia closes a connection it no longer waits for was not
 observed: Max has been quit. Proposals: a client should not read a large
 path again while its last reading of it is under way; on the server, queries
 for the same path are already shared, and their answer could be too.
+
+## Phase 1 and phase 2 benches, on the final code
+
+On the base set, no other client connected.
+
+- `bench/phase1.py`: the 8 criteria of phase 1 proven again (discovery by
+  name, address space readable, `LISTEN /tempo` then a write, a second
+  client receives every change, no value without `LISTEN`, the tempo
+  listener added and removed in Log.txt, latency measured, no freeze and no
+  exception).
+- `bench/phase2.py structure`: a track created, then deleted, then moved,
+  from prism-oscquery's client following the device by name:
+  `PATH_ADDED`/`PATH_CHANGED`, 246 leaves under the new track in the server,
+  the model and the client; `PATH_REMOVED`, no leaf left in the client,
+  `GET` 404; the moves as `PATH_RENAMED`, the moved track found by its
+  identity in Live.
+- `bench/phase2.py load`: 64 tracks of 8 devices built in 61.5 s; 340,414
+  leaves; the full tree read in 3.1 s, 47.4 MB (phase 2: 86.9 MB); Live's
+  tick at most 121 ms during the read; everything listened in 11.3 s, 125,611
+  Live listeners and 136,813 polled properties; every listener removed in
+  4.2 s; the load set deleted, the 4 tracks left are the base set's.
+- `bench/phase2.py properties --wait 2.0`, the whole tree: 5,216 writable
+  properties; 4,818 changed Live (2,627 as written, 2,191 adjusted by Live),
+  398 unchanged, for the reasons Live gives in Log.txt and phase 2 lists
+  (a disabled parameter, a variation index out of range, a rack without two
+  chains, a routing not among the available ones...); 4,764 of 4,772
+  listened properties reported back. The 8 not reported are the scenes'
+  `tempo`, set back to -1 on Live's thread, for which Live does not call the
+  listener, as in phase 2. No parameter is among them, where phase 2 left
+  22 quantized ones not reported.
+
+With a wait of 0.5 s, the bench's default until now, fewer are reported
+back: 3,743 of 4,185 on a first run. On the seven chains of the drum kit,
+1,531 of 1,536 at 0.7 s and 1,536 of 1,536 at 2.0 s. What the writing client
+receives after the original value is set back on Live's thread, in that
+2.0 s run: the restored value once (1,298), twice (52), or its own written
+value first, then the restored value twice (12). In the 0.7 s run, the 5
+missing ones had received the restored value, then their own written value,
+when the check came. So no report is lost: the writer's own older value can
+come late, around the restored one, and the restored value is the last at
+2.0 s. Where the late value comes from is not traced; it is consistent with
+prism-oscquery's client reading a value again with `?VALUE` when one it
+receives differs from what it wrote, the answer arriving after Live's report
+of the restore. The bench checks the last value received, so it now waits
+2.0 s by default (docs/decisions.md).
 
 ## Network change
 

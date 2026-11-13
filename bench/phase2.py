@@ -147,9 +147,10 @@ def properties(a):
         ex("for a, v in %r.items():\n    p = app.model.props.get(a)\n    try:\n        p.set(v)\n    except Exception:\n        pass" %
            {k: before[k] for k in targets})
         time.sleep(a.wait)
-        back = {}
+        back, heard_all = {}, {}
         for _, address, values in A.changes[mark:]:
             back[address] = values
+            heard_all.setdefault(address, []).append(values[0])
         restored = ex(f"result = {{a: list(app.model.props[a].get()) for a in {list(targets)!r} if a in app.model.props}}")
         for address, target in targets.items():
             b, f = before[address][0], after.get(address, [None])[0]
@@ -165,7 +166,8 @@ def properties(a):
             if same(restored.get(address, [None])[0], b) and not same(f, b):
                 heard = address in back and same(back[address][0], b)
             results[address] = {"before": b, "written": target, "after": f, "write": outcome,
-                                "observable": address in observable, "reported_back": heard}
+                                "observable": address in observable, "reported_back": heard,
+                                "received_after_restore": heard_all.get(address, [])[-6:]}
         say(f"{min(i + a.batch, len(items))}/{len(items)} written")
     retry(A, results, scope, a)
     failures = [line for line in tail.ours() if "failed" in line]
@@ -564,7 +566,7 @@ def main():
     parser.add_argument("--skip", nargs="*", default=[])
     parser.add_argument("--match", help="a regular expression the addresses must contain")
     parser.add_argument("--batch", type=int, default=40)
-    parser.add_argument("--wait", type=float, default=0.5)
+    parser.add_argument("--wait", type=float, default=2.0)
     parser.add_argument("--tracks", type=int, default=64)
     parser.add_argument("--devices", type=int, default=8)
     parser.add_argument("--pace", type=float, default=0.3)
