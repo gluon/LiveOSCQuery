@@ -32,6 +32,7 @@ branch.
 | No listener left after `LISTEN` then `IGNORE` of everything, after the last client's disconnection, after a reload | proven | 0 of 126,814 value listeners still attached in each case; below |
 | Polling: delay with 1,000 polled properties listened, at most 300 ms at p95 | proven | 238 ms at p95 |
 | Polling: delay with all of them | measured | 6.2 s p50, 8.2 s p95, for 138,126 |
+| Network change: reachable, announced again in less than 10 s, one line per event in Log.txt | proven by simulation inside Live; not proven on a real change | 3.80 to 3.95 s; 3 lines per event, no traceback; Network change below |
 | The phase 1 and phase 2 benches pass again on the final code | phase 1 proven; phase 2 below | |
 | The README lists the deviations and the status | done | README, Deviations and extensions, Status |
 
@@ -224,12 +225,47 @@ for the same path are already shared, and their answer could be too.
 
 ## Network change
 
-Found while benching: this machine changed networks (its address moved from
-one private network to another). The device stayed announced on the address
-it no longer had: a browse of `_oscjson._tcp` found no service, and
-prism-oscquery's client, following the device by name, never connected. The
-core announces once, on the addresses of that moment. The server now reads
-the network interfaces every 5 s and announces the device again when they
-change (`tests/test_announce.py`). After a reload on the new network, the
-client found the device by name and connected in 1.2 s. The change of
-interfaces itself, in Live, was not provoked again.
+The criterion: after the machine's network changes (an interface cut then
+restored, an IP address that changes), the server stays reachable, is
+announced again on the new address in less than 10 s, and Log.txt keeps one
+line per event, not a traceback per packet.
+
+What happened, before the criterion: this machine changed address twice
+(between the night and the morning, and again during the morning). Each
+time, zeroconf failed to send from the address that was gone, and Log.txt
+received one warning with its traceback: `[Errno 49] Can't assign requested
+address`, at 09:15:42 in the Live instance of the night and at 12:05:10 in
+the one of the morning, once each, not repeated. After the second change,
+the device stayed announced on the address that was gone: a browse of
+`_oscjson._tcp` found no service, and prism-oscquery's client, following the
+device by name, never connected. The server answered all the time on the
+loopback address and, once the new address existed, on it: it listens on
+every interface.
+
+What is done: the server reads the network interfaces every 2 s and, when
+the addresses change, announces the device again on the new ones; the
+core's announcer first withdraws the old announcement. A record of zeroconf,
+websockets or asyncio that carries an exception is one line in Log.txt,
+without its traceback (`tests/test_logs.py`).
+
+Proven by simulation inside Live (`bench/phase3.py network --simulate`): the
+server is made to read, once, the addresses with one more interface, then
+the real ones again. Five times:
+
+| Measure | Result |
+| :- | :- |
+| From the change to `announcement: announced LiveOSCQuery` in Log.txt | 3.80 to 3.95 s |
+| Announcements per run | 2: one for the change, one for the way back |
+| Lines added to Log.txt per run | 6: for each of the two changes, `network interfaces changed (...): announcing again`, `announcement: withdrawn LiveOSCQuery`, `announcement: announced LiveOSCQuery`; no traceback |
+| Found over mDNS by a zeroconf browser afterwards | yes |
+
+In the second run an outside client, from this machine's network address,
+listened to 17 properties of the song and then ignored them; its 17 lines
+were left out of the count above. It was not one of the benches.
+
+Not proven here: a real change of network. The machine's network was not
+cut, as other work depended on it. The check by hand is
+`docs/checks/network.md`, for the next real change of network or a Wi-Fi
+cut when nothing else runs. The simulation does not cover what zeroconf does
+with a socket whose address is gone, nor the delay of the system before the
+new address exists.
