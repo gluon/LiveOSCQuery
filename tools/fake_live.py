@@ -4,8 +4,8 @@
     python3 tools/fake_live.py --name LiveOSCQuery-fake --http-port 7130 --osc-port 7131 \
         --dir /tmp/fake --log /tmp/fake/Log.txt
 
-The fake song has a tempo, bounded to 20..999 as Live's, with listeners
-called at once when it changes. The host ticks every 100 ms as Live does,
+The fake song has a tempo, refused outside 20..999 as Live's does, with
+listeners called at once when it changes. The host ticks every 100 ms as Live does,
 writes the app's log to --log with Live's line format, and runs .command
 from --dir as Live does (tools/live.py exec --dir). Ctrl-C disconnects.
 """
@@ -23,6 +23,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class FakeSong:
+    """Named as Live's Song.Song, so that the object model table applies: of
+    its properties, only the tempo exists here."""
+
+    _live_ptr = 1
+    canonical_parent = None
+
     def __init__(self, tempo=120.0):
         self._tempo = float(tempo)
         self._listeners = []
@@ -33,7 +39,9 @@ class FakeSong:
 
     @tempo.setter
     def tempo(self, value):
-        value = min(999.0, max(20.0, float(value)))
+        value = float(value)
+        if not 20.0 <= value <= 999.0:
+            raise RuntimeError("Tempo out of range")
         if value != self._tempo:
             self._tempo = value
             for callback in list(self._listeners):
@@ -49,6 +57,9 @@ class FakeSong:
 
     def tempo_has_listener(self, callback):
         return callback in self._listeners
+
+
+FakeSong.__module__, FakeSong.__qualname__ = "Song", "Song"
 
 
 class Host:

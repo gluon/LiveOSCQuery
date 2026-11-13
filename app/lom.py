@@ -9,7 +9,10 @@ indices from the song: /tracks/0/mixer_device/volume. Its leaves are:
   except a device parameter's value (its min and max) and the song's tempo
   (20 to 999, as Live refuses the rest);
 - its functions whose required arguments are none, or up to four of one type
-  among int, float, str and bool: ACCESS 2, called when written.
+  among int, float, str and bool: ACCESS 2, called when written, with Live's
+  defaults for their optional arguments. Those that only return a value are
+  not published, and those with required arguments carry the DESCRIPTION of
+  app/descriptions.py. Live's docstrings are not published.
 
 Its children are the Live objects its properties hold, single (child:) or in
 lists (list:), when the object's canonical_parent is the owner. An object
@@ -31,9 +34,12 @@ Everything here runs on Live's thread.
 from __future__ import annotations
 
 import collections
+import gc
 import re
 import time
+import traceback
 
+from .descriptions import describe, return_only
 from .introspect import class_name, is_lom, load, same
 
 SCALAR_KINDS = {bool: "Toggle", int: "Int", float: "Float", str: "Str"}
@@ -52,6 +58,24 @@ STEPS[3] = STEPS[2] | {"devices", "parameters", "chains", "return_chains", "drum
 STEPS[4] = STEPS[3] | {"clip_slots", "clip"}
 STEPS[5] = STEPS[4] | {"scenes"}
 STEPS[6] = None
+
+
+def function_shape(info):
+    """(kind, number of required arguments, cast) of a function of the table
+    that can be published, or why it cannot."""
+    params = info.get("parameters")
+    if params is None:
+        return "function without a signature"
+    required = params["required"]
+    if not required:
+        return "Pulse", 0, None
+    types = {t for t, _, _ in required}
+    if len(types) != 1 or len(required) > 4 or next(iter(types)) not in ARG_KINDS:
+        return "function with arguments of several or unsupported types"
+    kind, cast = ARG_KINDS[next(iter(types))]
+    if kind in ("Str", "Toggle") and len(required) > 1:
+        return "function with several string or bool arguments"
+    return kind, len(required), cast
 
 
 def _segment(name):
@@ -73,6 +97,13 @@ class Prop:
     def get(self):
         value = getattr(self.node.obj, self.name)
         return (value,) if self.kind in ("Toggle", "Str") else ((int(value),) if self.kind == "Int" else (float(value),))
+
+    def read(self):
+        """The bare value: bulk readings and polling make no tuple, which the
+        garbage collector would have to look at."""
+        value = getattr(self.node.obj, self.name)
+        kind = self.kind
+        return value if kind == "Toggle" or kind == "Str" else (int(value) if kind == "Int" else float(value))
 
     def set(self, values):
         setattr(self.node.obj, self.name, values[0])
@@ -128,6 +159,7 @@ class Model:
         self.on_remove = None       # callback(Prop) for a property that leaves the model
         self.build_seconds = 0.0
         self.unpublished = collections.Counter()   # why properties and functions were left out
+        self.failures = 0           # relations whose update raised
 
     # -- building ----------------------------------------------------------------
 
@@ -135,9 +167,17 @@ class Model:
         """The whole tree, as one batch."""
         start = time.perf_counter()
         added = []
-        self.root = self._node("/", self.song(), added)
+        collecting = gc.isenabled()
+        gc.disable()                # no collection over a tree half made, on Live's thread
+        try:
+            self.root = self._node("/", self.song(), added)
+            batch = self._batch([], [], added)
+        finally:
+            gc.freeze()             # see app/server.py
+            if collecting:
+                gc.enable()
         self.build_seconds = time.perf_counter() - start
-        return self._batch([], [], added)
+        return batch
 
     def _node(self, path, obj, added):
         cls = class_name(type(obj))
@@ -165,7 +205,7 @@ class Model:
                     lo, hi = RANGES[(cls, prop)]
                 elif prop == "value" and cls == "DeviceParameter.DeviceParameter":
                     lo, hi = float(obj.min), float(obj.max)
-                p = Prop(node, prop, kind, info["set"], info["observe"], lo, hi, info["doc"] or prop)
+                p = Prop(node, prop, kind, info["set"], info["observe"], lo, hi, "")
                 node.props[prop] = p
                 self.props[p.address] = p
             elif self.relations is None or prop in self.relations:
@@ -199,11 +239,20 @@ class Model:
             if observable:
                 self._watch(node, prop, "has_" + prop if not info["observe"] else prop)
         for func, info in entry["functions"].items():
+            if return_only(cls, func):
+                self.unpublished["function that only returns a value"] += 1
+                continue
             spec = self._function(info)
             if spec is None:
                 continue
             kind, size, cast = spec
-            f = Func(node, func, kind, size, cast, info["signature"])
+            description = ""
+            if size:
+                description = describe(cls, func)
+                if description is None:
+                    self.unpublished["function with arguments and no description written here"] += 1
+                    continue
+            f = Func(node, func, kind, size, cast, description)
             node.funcs[func] = f
             self.funcs[f.address] = f
         return node
@@ -216,22 +265,11 @@ class Model:
         return parent is None or not is_lom(parent)
 
     def _function(self, info):
-        params = info.get("parameters")
-        if params is None:
-            self.unpublished["function without a signature"] += 1
+        shape = function_shape(info)
+        if isinstance(shape, str):
+            self.unpublished[shape] += 1
             return None
-        required = params["required"]
-        if not required:
-            return "Pulse", 0, None
-        types = {t for t, _, _ in required}
-        if len(types) != 1 or len(required) > 4 or next(iter(types)) not in ARG_KINDS:
-            self.unpublished["function with arguments of several or unsupported types"] += 1
-            return None
-        kind, cast = ARG_KINDS[next(iter(types))]
-        if kind in ("Str", "Toggle") and len(required) > 1:
-            self.unpublished["function with several string or bool arguments"] += 1
-            return None
-        return kind, len(required), cast
+        return shape
 
     def _watch(self, node, relation, prop):
         def changed():
@@ -242,6 +280,14 @@ class Model:
             self.unpublished["structure listener refused by Live"] += 1
             return
         node.watchers.append((prop, changed))
+
+    def _unwatch(self, node, relation):
+        for prop, callback in [w for w in node.watchers if w[0] in (relation, "has_" + relation)]:
+            try:
+                getattr(node.obj, f"remove_{prop}_listener")(callback)
+            except Exception:
+                pass
+            node.watchers.remove((prop, callback))
 
     # -- following Live ----------------------------------------------------------
 
@@ -256,10 +302,15 @@ class Model:
             if (id(node), relation) in seen or self.nodes.get(node.path) is not node:
                 continue            # already done, or the node itself is gone
             seen.add((id(node), relation))
-            if relation in node.lists:
-                self._update_list(node, relation, removed, renames, added)
-            else:
-                self._update_child(node, relation, removed, added)
+            try:
+                if relation in node.lists:
+                    self._update_list(node, relation, removed, renames, added)
+                elif relation in node.children:
+                    self._update_child(node, relation, removed, added)
+            except Exception:           # one relation that fails must not lose the others
+                self.failures += 1
+                if self.failures <= 5:
+                    self.log(f"structure of {node.path} {relation} not followed\n{traceback.format_exc()}")
         if not (removed or renames or added):
             return None
         return self._batch(removed, renames, added)
@@ -287,6 +338,15 @@ class Model:
         except Exception:
             items = []
         old = node.lists[relation]
+        if items and not is_lom(items[0]):
+            # empty when the node was built, it now holds values that are not Live objects
+            # (a track's available routing channels): not a list of containers
+            self._unwatch(node, relation)
+            del node.lists[relation]
+            for n in old:
+                removed.append(n.path)
+                self._drop(n)
+            return
         by_ptr = {n.ptr: n for n in old}
         keep = {item._live_ptr for item in items if item._live_ptr in by_ptr}
         for n in old:
@@ -372,8 +432,12 @@ class Model:
             stack.extend(c for c in n.children.values() if c is not None)
             for items in n.lists.values():
                 stack.extend(items)
+            # the node and its properties refer to each other: undone here, they are freed at
+            # once, without the garbage collector, which no longer looks at the tree (gc.freeze)
+            n.props, n.funcs, n.children, n.lists = {}, {}, {}, {}
 
     def disconnect(self):
+        """Remove the structure listeners and undo the tree."""
         for node in list(self.nodes.values()):
             for prop, callback in node.watchers:
                 try:
@@ -381,6 +445,8 @@ class Model:
                 except Exception:
                     pass
             node.watchers = []
+            node.props, node.funcs, node.children, node.lists = {}, {}, {}, {}
+        self.nodes, self.props, self.funcs, self.ptrs, self.dirty = {}, {}, {}, {}, []
 
     # -- batches -----------------------------------------------------------------
 

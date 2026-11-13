@@ -19,6 +19,7 @@ phase 2, for development.
 from __future__ import annotations
 
 import collections
+import gc
 import os
 import platform
 import queue
@@ -69,7 +70,7 @@ class App:
         self.model = Model(self.song, self.log, step=self._step_of(folder))
         self.live = LiveSide(self.model, self.server, self.log, self.inbox)
         try:
-            self.server.apply_tree(self.model.build())
+            batch = self.model.build()
         except Exception:
             self.model.disconnect()         # the structure listeners already added
             self.logs.uninstall()
@@ -89,6 +90,7 @@ class App:
         self._pump_failed = False
         self.diagnose()
         self._start()
+        self.server.apply_tree(batch)       # after start(): on the server's thread, Live's not waiting
         self._timer = self._start_pump()
 
     # -- the host's calls ------------------------------------------------------
@@ -116,6 +118,13 @@ class App:
         self.log(f"server closed in {(time.perf_counter() - start) * 1000:.0f} ms")
         self.logs.drain()
         self.logs.uninstall()
+        # what the server froze (gc.freeze) is given back to the collector, and this app's
+        # objects, which refer to each other, are collected now rather than frozen by the next app
+        start = time.perf_counter()
+        gc.unfreeze()
+        self.server = self.live = self.model = self.commands = None
+        collected = gc.collect()
+        self.log(f"collected {collected} objects in {(time.perf_counter() - start) * 1000:.0f} ms")
 
     @staticmethod
     def _step_of(folder):
@@ -222,7 +231,8 @@ class App:
             "server_leaves": len(self.server.leaves),
             "server": dict(self.server.stats),
             "live": dict(self.live.counts),
-            "listened_addresses": len(self.server.listen_counts()),
+            "listened_addresses": len(self.server.core.refs),
+            "http_answering": self.server.answering,
             "live_listeners": len(self.live.listeners),
             "polled": len(self.live.polled),
             "threads": sorted(t.name for t in threading.enumerate()),

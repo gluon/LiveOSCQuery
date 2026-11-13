@@ -1,0 +1,638 @@
+#!/usr/bin/env python3
+"""Phase 3 bench (docs/DESIGN.md, hardening).
+
+    .venv/bin/python bench/phase3.py echo                 drag /tempo at 60 Hz; a write of 1200
+    .venv/bin/python bench/phase3.py functions            return-only functions are 404; descriptions
+    .venv/bin/python bench/phase3.py build [--tracks 64 --devices 8]   build the load set and keep it
+    .venv/bin/python bench/phase3.py delete               delete the load set built by `build`
+    .venv/bin/python bench/phase3.py tree [--label L]     full tree: bytes, seconds, Live's tick meanwhile
+    .venv/bin/python bench/phase3.py memory --ops reload,listen,read,build   three cycles each
+    .venv/bin/python bench/phase3.py polling              delay of a polled property
+
+Live's state is read on Live's thread through tools/live.py exec. Results go
+to bench/out/phase3-<check>-<time>.json. The clients connect to this machine
+by loopback, except where the check is about discovery.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import datetime
+import json
+import os
+import struct
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import phase2 as p2  # noqa: E402
+from phase2 import ROOT, Udp, ex, http, leaves_of, say, wait_for  # noqa: E402
+
+from prism_oscquery.net import OscQueryClient  # noqa: E402
+from prism_oscquery.osc import decode_packet, encode_message  # noqa: E402
+from prism_oscquery.protocol import ignore, listen  # noqa: E402
+from websockets.asyncio.client import connect  # noqa: E402
+
+PORT = 7120
+LOADSET = os.path.join(ROOT, "bench", "out", "loadset.json")
+DEVICES = ["Wavetable", "Auto Filter", "EQ Eight", "Compressor", "Chorus-Ensemble", "Delay", "Reverb", "Utility",
+           "Saturator", "Phaser-Flanger"]
+
+
+def f32(x):
+    return struct.unpack(">f", struct.pack(">f", x))[0]
+
+
+def summary(samples, scale=1000.0):
+    if not samples:
+        return None
+    s = sorted(samples)
+    pick = lambda q: s[min(len(s) - 1, int(q * len(s)))] * scale  # noqa: E731
+    return {"n": len(s), "min": s[0] * scale, "p50": pick(0.5), "p95": pick(0.95), "p99": pick(0.99),
+            "max": s[-1] * scale, "mean": sum(s) / len(s) * scale}
+
+
+def fmt(s):
+    if not s:
+        return "none"
+    return f"n={s['n']} p50 {s['p50']:.1f} p95 {s['p95']:.1f} p99 {s['p99']:.1f} max {s['max']:.1f}"
+
+
+# -- echo ----------------------------------------------------------------------
+
+TEMPO = "/tempo"
+
+
+class Raw:
+    """A raw WebSocket client: what it sends and every value it receives, timed."""
+
+    def __init__(self):
+        self.received = []          # (time, address, values)
+        self.texts = []
+
+    async def __aenter__(self):
+        self.ws = await connect(f"ws://127.0.0.1:{PORT}/", compression=None, max_size=None, ping_interval=None)
+        self.task = asyncio.create_task(self._read())
+        return self
+
+    async def __aexit__(self, *exc):
+        self.task.cancel()
+        await self.ws.close()
+
+    async def _read(self):
+        async for m in self.ws:
+            now = time.time()
+            if isinstance(m, str):
+                self.texts.append((now, m))
+            else:
+                self.received += [(now, x.address, tuple(x.args)) for x in decode_packet(bytes(m))]
+
+    async def listen(self, *addresses):
+        for a in addresses:
+            await self.ws.send(listen(a))
+
+    async def write(self, address, value, tag="f"):
+        await self.ws.send(encode_message(address, [value], tag))
+
+
+def echo(a):
+    out = {}
+    original = ex("result = song.tempo")
+    forwarded = lambda: ex("result = [app.server.stats['forwarded'], app.server.stats['stale'], app.server.stats['corrections'], app.live.counts['coalesced']]")  # noqa: E731
+
+    # 1. the core's client, found by name, drags /tempo at 60 Hz while it listens; another one listens
+    A = OscQueryClient(device=p2.DEVICE, name="bench3-A")
+    B = OscQueryClient(device=p2.DEVICE, name="bench3-B")
+    frames_a, changes_b = [], []
+    inner = A.session.on_ws_binary
+
+    def on_binary(data, now):
+        try:
+            frames_a.extend((time.perf_counter(), tuple(m.args)) for m in decode_packet(bytes(data)) if m.address == TEMPO)
+        except Exception:
+            pass
+        return inner(data, now)
+    A.session.on_ws_binary = on_binary
+    # B: every value the server sends it, before the client keeps the last one of its own tick
+    inner_b = B.session.on_ws_binary
+
+    def on_binary_b(data, now):
+        try:
+            changes_b.extend((time.perf_counter(), m.args[0]) for m in decode_packet(bytes(data)) if m.address == TEMPO)
+        except Exception:
+            pass
+        return inner_b(data, now)
+    B.session.on_ws_binary = on_binary_b
+    A.start()
+    B.start()
+    if not (A.wait_connected(30) and B.wait_connected(30)):
+        raise SystemExit("clients did not connect")
+    time.sleep(1.0)
+    for rate, count in ((60, 300), (20, 100)):
+        A.set(TEMPO, 100.0)
+        time.sleep(1.0)
+        before = forwarded()
+        mark_a, mark_b = len(frames_a), len(changes_b)
+        sent = []
+        for i in range(count):
+            v = f32(101.0 + i * 0.05)
+            sent.append((time.perf_counter(), v))
+            A.set(TEMPO, v)
+            time.sleep(1 / rate)
+        time.sleep(1.0)
+        after = forwarded()
+        back = frames_a[mark_a:]
+        older = [x for t, x in back if x[0] != [v for ts, v in sent if ts <= t][-1]]
+        got = [v for _, v in changes_b[mark_b:]]
+        values = [v for _, v in sent]
+        positions = [values.index(v) if v in values else -1 for v in got]
+        in_order = all(p >= 0 for p in positions) and positions == sorted(set(positions))
+        applied = after[0] - before[0]
+        run = {"rate_hz": rate, "written": count, "received_by_writer": len(back), "older_than_last_write": len(older),
+               "server_ticks_with_a_write": applied, "received_by_other": len(got),
+               "other_received_every_change_of_the_server": len(got) == applied, "other_in_order": in_order,
+               "other_last_is_the_last_written": bool(got) and got[-1] == values[-1],
+               "live_ends_at": ex("result = song.tempo"), "last_written": values[-1],
+               "stale_dropped": after[1] - before[1], "corrections": after[2] - before[2],
+               "coalesced_by_live": after[3] - before[3]}
+        out[f"drag_{rate}_hz"] = run
+        say(f"drag at {rate} Hz: {run}")
+    A.close()
+    B.close()
+
+    # 2. a write of 1200: 999 comes back to the writer
+    async def bound():
+        async with Raw() as w, Raw() as other:
+            await w.listen(TEMPO)
+            await other.listen(TEMPO)
+            await asyncio.sleep(0.5)
+            await w.write(TEMPO, 1200.0)
+            await asyncio.sleep(1.0)
+            loop = asyncio.get_running_loop()
+            return {"written": 1200.0, "writer_received": [v for _, x, v in w.received if x == TEMPO],
+                    "other_received": [v for _, x, v in other.received if x == TEMPO],
+                    "live": await loop.run_in_executor(None, ex, "result = song.tempo")}
+    out["write_1200"] = asyncio.run(bound())
+    say(f"write of 1200: {out['write_1200']}")
+
+    # 3. a refusal by Live: an int that Live does not take comes back as the value Live holds
+    async def refusal():
+        address = "/signature_denominator"
+        async with Raw() as w:
+            await w.listen(address)
+            await asyncio.sleep(0.5)
+            loop = asyncio.get_running_loop()
+            held = await loop.run_in_executor(None, ex, "result = song.signature_denominator")
+            await w.write(address, 5, "i")      # not a power of 2
+            await asyncio.sleep(1.0)
+            now = await loop.run_in_executor(None, ex, "result = song.signature_denominator")
+            got = [v for _, x, v in w.received if x == address]
+            await loop.run_in_executor(None, ex, f"song.signature_denominator = {held}")
+            return {"address": address, "held": held, "written": 5, "live_after": now, "writer_received": got}
+    out["write_live_adjusts"] = asyncio.run(refusal())
+    say(f"write Live adjusts: {out['write_live_adjusts']}")
+    ex(f"song.tempo = {original!r}")
+    return out
+
+
+# -- functions -----------------------------------------------------------------
+
+def functions(a):
+    """Return-only functions answer 404; every function with arguments has a
+    description written in this project; no method carries a Live docstring."""
+    sys.path.insert(0, ROOT)
+    from app import descriptions
+    with open(os.path.join(ROOT, "app", "lom_table.json"), encoding="utf-8") as f:
+        table = json.load(f)["classes"]
+    live_texts = set()
+    for entry in table.values():
+        for info in list(entry["functions"].values()) + list(entry["properties"].values()):
+            for text in (info.get("doc"), info.get("signature")):
+                if text and text.strip():
+                    live_texts.add(text.strip())
+                    live_texts.add(text.strip().split("\n")[0])
+    # where the objects of each class are, from the model
+    where = ex("""
+first = {}
+for path, node in app.model.nodes.items():
+    first.setdefault(node.cls, path)
+result = first""")
+    gone, present = [], []
+    for cls, names in sorted(descriptions.RETURN_ONLY.items()):
+        base = where.get(cls)
+        if base is None:
+            gone.append({"class": cls, "status": "no object of this class in the set"})
+            continue
+        for name in sorted(names):
+            status = p2.http_status(PORT, f"{base.rstrip('/')}/{name}")
+            gone.append({"class": cls, "address": f"{base.rstrip('/')}/{name}", "status": status})
+        present.append(cls)
+    _, body, seconds = http(PORT, "/", timeout=600)
+    leaves = leaves_of(json.loads(body))
+    described = {k: v for k, v in leaves.items() if "DESCRIPTION" in v}
+    with_arguments = {k: v for k, v in leaves.items() if v["ACCESS"] == 2 and v["TYPE"] != "I"}
+    ours = set(descriptions.DESCRIPTIONS.values())
+    out = {
+        "return_only": gone,
+        "return_only_all_404": all(g["status"] == 404 for g in gone if "address" in g),
+        "classes_checked": present,
+        "leaves": len(leaves),
+        "functions": sum(1 for v in leaves.values() if v["ACCESS"] == 2),
+        "functions_with_arguments": len(with_arguments),
+        "distinct_function_names_with_arguments": sorted({k.rsplit("/", 1)[1] for k in with_arguments}),
+        "functions_with_arguments_without_our_description": sorted(
+            k for k, v in with_arguments.items() if v.get("DESCRIPTION") not in ours)[:20],
+        "methods_with_a_description_that_is_not_ours": sorted(
+            k for k, v in described.items() if v["DESCRIPTION"] not in ours)[:20],
+        "methods_with_a_live_docstring": sorted(k for k, v in described.items() if v["DESCRIPTION"] in live_texts)[:20],
+        "properties_with_a_description": sum(1 for v in described.values() if v["ACCESS"] != 2),
+        "unpublished": ex("result = app.model.counts()['unpublished']"),
+    }
+    summary_ = {k: v for k, v in out.items() if k != "return_only"}
+    say(json.dumps(summary_, indent=1))
+    say("return-only:", [(g.get("address", g["class"]), g["status"]) for g in gone])
+    return out
+
+
+# -- the load set --------------------------------------------------------------
+
+def build(tracks=64, devices=8):
+    """Build the load set through the address space, over OSC/UDP; the Live
+    pointers of its tracks, kept in bench/out/loadset.json for delete()."""
+    w = Udp()
+    before = ex("result = [t._live_ptr for t in song.tracks]")
+    start = time.perf_counter()
+    w.send("/create_midi_track")
+    wait_for(lambda: ex("result = len(song.tracks)") > len(before), 30)
+    first = ex(f"result = [i for i, t in enumerate(song.tracks) if t._live_ptr not in {before!r}][0]")
+    path = f"/tracks/{first}"
+    wait_for(lambda: ex(f"result = '{path}/insert_device' in app.model.funcs"), 30)
+    for name in DEVICES[:devices]:
+        w.send(f"{path}/insert_device", name)
+        time.sleep(0.4)
+    wait_for(lambda: ex(f"result = len(song.tracks[{first}].devices)") >= devices, 30)
+    for i in range(tracks - 1):
+        w.send("/duplicate_track", first + i)
+        wait_for(lambda: ex("result = len(song.tracks)") >= len(before) + i + 2, 60)
+    seconds = time.perf_counter() - start
+    time.sleep(2)
+    created = ex(f"result = [t._live_ptr for t in song.tracks if t._live_ptr not in {before!r}]")
+    os.makedirs(os.path.dirname(LOADSET), exist_ok=True)
+    with open(LOADSET, "w") as f:
+        json.dump({"before": before, "created": created}, f)
+    counts = ex("result = [app.model.counts()['containers'], len(app.server.leaves)]")
+    return {"tracks": len(created), "seconds": seconds, "containers": counts[0], "leaves": counts[1]}
+
+
+def delete():
+    with open(LOADSET) as f:
+        saved = json.load(f)
+    created, before = saved["created"], saved["before"]
+    w = Udp()
+    start = time.perf_counter()
+    left = ex(f"result = len([t for t in song.tracks if t._live_ptr in {created!r}])")
+    while left:
+        index = ex(f"result = max(i for i, t in enumerate(song.tracks) if t._live_ptr in {created!r})")
+        w.send("/delete_track", index)
+        if not wait_for(lambda: ex(f"result = len([t for t in song.tracks if t._live_ptr in {created!r}])") < left, 60):
+            raise SystemExit(f"track {index} not deleted")
+        left -= 1
+    os.remove(LOADSET)
+    return {"seconds": time.perf_counter() - start,
+            "left_are_the_old_ones": ex("result = [t._live_ptr for t in song.tracks]") == before}
+
+
+# -- the full tree -------------------------------------------------------------
+
+def tree(a):
+    """The full tree, read `--repeat` times: bytes, seconds, and Live's tick
+    and the server's meanwhile."""
+    runs = []
+    for i in range(a.repeat):
+        ex("app.reset_stats()")
+        time.sleep(1.0)
+        status, body, seconds = http(PORT, "/", timeout=600)
+        time.sleep(0.5)
+        s = ex("result = app.stats()")
+        doc = json.loads(body)
+        leaves = leaves_of(doc)
+        described = sum(len(v.get("DESCRIPTION", "")) for v in leaves.values())
+        runs.append({"status": status, "bytes": len(body), "seconds": seconds, "leaves": len(leaves),
+                     "description_bytes": described,
+                     "leaves_with_description": sum(1 for v in leaves.values() if "DESCRIPTION" in v),
+                     "live_tick_period": s["live_tick_period"], "server_tick_interval": s["server_tick_interval"],
+                     "pump_duration": s["pump_duration"], "live_reads": s["reads"][-1:],
+                     "read_timeouts": s["server"]["read_timeouts"]})
+        r = runs[-1]
+        say(f"GET / #{i + 1}: {status}, {r['bytes'] / 1e6:.1f} MB, {seconds:.2f} s, {r['leaves']} leaves, "
+            f"{described / 1e6:.1f} MB of DESCRIPTION; Live tick ms {fmt(r['live_tick_period'])}; "
+            f"server tick ms {fmt(r['server_tick_interval'])}; Live read {r['live_reads']}")
+    return {"label": a.label, "runs": runs}
+
+
+# -- memory --------------------------------------------------------------------
+
+def memory_now(settle=3.0):
+    """Live's resident memory, and what Python holds inside Live: allocated
+    blocks, objects tracked by the collector, instances of this project's
+    classes."""
+    time.sleep(settle)
+    # another client may be reading the tree: measured when no HTTP answer is under way
+    wait_for(lambda: ex("result = app.server.answering == 0 and not app.live._reading"), 60)
+    inside = ex("""
+import gc, sys, collections
+if app.server.answering or app.live._reading:
+    raise RuntimeError('an HTTP answer is under way')
+gc.collect()
+objects = gc.get_objects()
+ours = collections.Counter(type(o).__name__ for o in objects
+                           if (getattr(type(o), '__module__', '') or '').startswith(('LiveOSCQuery', 'prism_oscquery')))
+result = [sys.getallocatedblocks(), len(objects) + gc.get_freeze_count(), dict(ours.most_common(12))]
+del objects
+""", timeout=120)
+    time.sleep(1.0)
+    return {"rss_mb": p2.live_process()["rss_mb"], "python_blocks": inside[0], "gc_objects": inside[1],
+            "ours": inside[2]}
+
+
+def _mb(number, unit):
+    return float(number) * {"B": 1 / 1048576, "KB": 1 / 1024, "MB": 1, "GB": 1024}[unit]
+
+
+def regions():
+    """From `footprint`, in MB: Live's physical footprint (what Activity
+    Monitor shows), the dirty memory of its malloc zones (Live's own objects
+    and Python's larger ones) and of untagged VM_ALLOCATE regions, where
+    Python keeps its small objects. Resident memory also counts freed pages
+    the allocator keeps; the footprint does not."""
+    import subprocess
+    text = subprocess.run(["footprint", "-p", p2.pid()], capture_output=True, text=True).stdout
+    out = {"malloc_dirty_mb": 0.0}
+    for line in text.splitlines():
+        parts = line.split()
+        if "Footprint:" in line:
+            i = parts.index("Footprint:")
+            out["footprint_mb"] = _mb(parts[i + 1], parts[i + 2])
+        elif len(parts) >= 7 and parts[-1].startswith("MALLOC_"):
+            out["malloc_dirty_mb"] += _mb(parts[0], parts[1])
+        elif line.rstrip().endswith("untagged (VM_ALLOCATE)"):
+            out["python_arenas_mb"] = _mb(parts[0], parts[1])
+    return out
+
+
+def memory_quiet(settle=3.0):
+    for _ in range(20):
+        try:
+            return dict(memory_now(settle), **regions())
+        except RuntimeError:
+            settle = 0.3
+    raise SystemExit("the server never stopped answering")
+
+
+def memory_deep():
+    """As memory_now(), after giving the frozen objects back to the collector
+    and collecting: what stays is held, not waiting for a collection. It
+    stalls Live for the time of a full collection."""
+    inside = ex("""
+import gc, sys, collections
+gc.unfreeze()
+collected = gc.collect()
+objects = gc.get_objects()
+ours = collections.Counter(type(o).__name__ for o in objects
+                           if (getattr(type(o), '__module__', '') or '').startswith(('LiveOSCQuery', 'prism_oscquery')))
+result = [sys.getallocatedblocks(), len(objects), dict(ours.most_common(12)), collected]
+del objects
+gc.freeze()
+""", timeout=120)
+    time.sleep(1.0)
+    return {"rss_mb": p2.live_process()["rss_mb"], "python_blocks": inside[0], "gc_objects": inside[1],
+            "ours": inside[2], "collected": inside[3]}
+
+
+async def listen_all(addresses, chunk=2000):
+    """LISTEN on every leaf, wait until Live listens or polls them all, then
+    IGNORE every leaf and wait until nothing is listened."""
+    loop = asyncio.get_running_loop()
+    want = await loop.run_in_executor(None, ex, "result = len(app.model.props)")
+    async with connect(f"ws://127.0.0.1:{PORT}/", compression=None, max_size=None, ping_interval=None) as ws:
+        async def drain():
+            async for _ in ws:
+                pass
+        task = asyncio.create_task(drain())
+        start = time.perf_counter()
+        for command in (listen, ignore):
+            for i in range(0, len(addresses), chunk):
+                for address in addresses[i:i + chunk]:
+                    await ws.send(command(address))
+                await asyncio.sleep(0.01)
+            target = want if command is listen else 0
+            while time.perf_counter() - start < 900:
+                n = await loop.run_in_executor(None, ex, "result = len(app.live.listeners) + len(app.live.polled)")
+                if (n >= 0.99 * target) if target else n == 0:
+                    break
+                await asyncio.sleep(0.5)
+            if command is listen:
+                listened = n
+                await asyncio.sleep(2)
+        task.cancel()
+    return {"listened": listened, "left": n, "seconds": time.perf_counter() - start}
+
+
+def memory(a):
+    out = {}
+    for op in a.ops.split(","):
+        if a.deep:
+            say(f"{op} before, collected: {show(memory_deep())}")
+        cycles = [dict(memory_quiet(), cycle=0)]
+        say(f"{op} start: {show(cycles[0])}")
+        for i in range(a.cycles):
+            start = time.perf_counter()
+            detail = None
+            if op == "reload":
+                for _ in range(a.reloads):
+                    ok, lines = p2.livectl.reload()
+                    if not ok:
+                        raise SystemExit("\n".join(lines))
+                    time.sleep(3)           # the announcement, before the next close
+            elif op == "listen":
+                _, body, _ = http(PORT, "/", timeout=600)
+                addresses = sorted(leaves_of(json.loads(body)))
+                del body
+                detail = asyncio.run(listen_all(addresses))
+            elif op == "read":
+                _, body, seconds = http(PORT, "/", timeout=600)
+                detail = {"bytes": len(body), "seconds": seconds}
+                del body
+            elif op == "build":
+                detail = {"build": build(a.tracks, a.devices)}
+                detail["delete"] = delete()
+            elif op == "live-build":       # the same tracks made and deleted on Live's thread, no address space
+                detail = live_build(a.tracks, a.devices)
+            seconds = time.perf_counter() - start
+            m = dict(memory_quiet(), cycle=i + 1, seconds=seconds, detail=detail)
+            cycles.append(m)
+            say(f"{op} cycle {i + 1}: {show(m)} ({m['seconds']:.0f} s) {detail if op != 'build' else ''}")
+        out[op] = cycles
+        if a.deep:
+            deep = memory_deep()
+            out[op + "_after_collection"] = deep
+            say(f"{op} after, collected: {show(deep)} ({deep['collected']} objects collected)")
+    return out
+
+
+def live_build(tracks, devices):
+    """What build() and delete() make Live do, called on Live's thread."""
+    before = ex("result = len(song.tracks)")
+    ex(f"""
+t = song.create_midi_track(-1)
+for name in {DEVICES[:devices]!r}:
+    t.insert_device(name)
+""")
+    for i in range(tracks - 1):
+        ex(f"song.duplicate_track({before + i})")
+    time.sleep(2)
+    made = ex("result = len(song.tracks)") - before
+    for i in range(made):
+        ex(f"song.delete_track({before + made - 1 - i})")
+    return {"made": made, "left": ex("result = len(song.tracks)") - before}
+
+
+# -- polling -------------------------------------------------------------------
+
+def polled_target():
+    """A polled property (Live gives no listener for it) that can be set to
+    two values on Live's thread: (address, value a, value b)."""
+    return ex("""
+result = None
+for address, p in app.model.props.items():
+    if p.observable or not p.settable or p.kind not in ('Toggle', 'Int'):
+        continue
+    try:
+        before = p.get()[0]
+        other = (not before) if p.kind == 'Toggle' else before + 1
+        p.set([other])
+        took = p.get()[0] == other
+        p.set([before])
+        if took and p.get()[0] == before:
+            result = [address, before, other]
+            break
+    except Exception:
+        pass
+""")
+
+
+def polling(a):
+    """The delay between a change of a polled property in Live and its
+    arrival at a listening client, with 1,000 polled properties listened and
+    with all of them. The change is dated on Live's thread, the arrival by the
+    client, on the same clock."""
+    # a clip gives a polled property that can be set: its view's grid_is_triplet
+    made = ex("""
+slot = next((s for t in song.tracks if t.has_midi_input for s in t.clip_slots if not s.has_clip), None)
+result = False
+if not any(s.has_clip for t in song.tracks for s in t.clip_slots) and slot is not None:
+    slot.create_clip(4.0)
+    result = True""")
+    time.sleep(1.5)
+    target = polled_target()
+    if target is None:
+        raise SystemExit("no polled property can be set in this set")
+    address, first, second = target
+    polled = ex("result = [a for a, p in app.model.props.items() if not p.observable]")
+    say(f"target {address} ({first!r} <-> {second!r}); {len(polled)} polled properties in the set")
+    out = {"target": address, "polled_in_the_set": len(polled), "runs": {}}
+
+    async def run(count, changes):
+        others = [x for x in polled if x != address][:count - 1] + [address]
+        loop = asyncio.get_running_loop()
+        async with Raw() as c:
+            for i in range(0, len(others), 2000):
+                await c.listen(*others[i:i + 2000])
+                await asyncio.sleep(0.01)
+            start = time.perf_counter()
+            while time.perf_counter() - start < 600:
+                n = await loop.run_in_executor(None, ex, "result = len(app.live.polled)")
+                if n >= len(others):
+                    break
+                await asyncio.sleep(0.5)
+            await asyncio.sleep(3 if count <= 1000 else 15)     # one round at least
+            await loop.run_in_executor(None, ex, "app.reset_stats()")
+            delays, value = [], second
+            for i in range(changes):
+                await asyncio.sleep(0.35 + 0.037 * (i % 9))     # not in phase with Live's tick
+                mark = len(c.received)
+                changed = await loop.run_in_executor(
+                    None, ex, f"import time\np = app.model.props[{address!r}]\np.set([{value!r}])\nresult = time.time()")
+                deadline = time.time() + (5 if count <= 1000 else 60)
+                arrived = None
+                while time.time() < deadline and arrived is None:
+                    for t, x, v in c.received[mark:]:
+                        if x == address and v[0] == value:
+                            arrived = t
+                            break
+                    await asyncio.sleep(0.005)
+                if arrived is not None:
+                    delays.append(arrived - changed)
+                value = first if value == second else second
+            stats = await loop.run_in_executor(None, ex, "result = app.stats()")
+            await loop.run_in_executor(None, ex, f"app.model.props[{address!r}].set([{first!r}])")
+        return {"polled_listened": n, "changes": changes, "reported": len(delays), "delay_ms": summary(delays),
+                "poll_cycle_ms": stats["poll_cycle"], "live_tick_period": stats["live_tick_period"],
+                "live_tick_duration": stats["live_tick_duration"]}
+
+    for label, count, changes in (("1000", 1000, a.changes), ("all", len(polled), max(10, a.changes // 4))):
+        if label == "all" and len(polled) <= 1000:
+            continue
+        r = asyncio.run(run(count, changes))
+        out["runs"][label] = r
+        say(f"{label} polled properties listened ({r['polled_listened']}): {r['reported']}/{r['changes']} changes "
+            f"reported, delay ms {fmt(r['delay_ms'])}; one round of polling ms {fmt(r['poll_cycle_ms'])}; "
+            f"Live tick ms {fmt(r['live_tick_period'])}")
+        time.sleep(3)
+    if made:
+        ex("for t in song.tracks:\n    for s in t.clip_slots:\n        if s.has_clip:\n            s.delete_clip()")
+    return out
+
+
+def show(m):
+    more = ""
+    if "footprint_mb" in m:
+        more = (f"footprint {m['footprint_mb']:.0f} MB, Python arenas {m.get('python_arenas_mb', 0):.0f} MB, "
+                f"malloc {m.get('malloc_dirty_mb', 0):.0f} MB, ")
+    return (f"RSS {m['rss_mb']:.0f} MB, {more}{m['python_blocks']:,} Python blocks, "
+            f"{m['gc_objects']:,} tracked objects, ours {m['ours']}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("check", choices=("echo", "functions", "build", "delete", "tree", "memory", "polling"))
+    parser.add_argument("--tracks", type=int, default=64)
+    parser.add_argument("--devices", type=int, default=8)
+    parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument("--label", default="")
+    parser.add_argument("--ops", default="reload,listen,read,build")
+    parser.add_argument("--cycles", type=int, default=3)
+    parser.add_argument("--reloads", type=int, default=1, help="reloads per cycle")
+    parser.add_argument("--changes", type=int, default=100, help="changes made for the polling delay")
+    parser.add_argument("--deep", action="store_true",
+                        help="memory: also measure after a full collection, before and after the cycles")
+    a = parser.parse_args()
+    if a.check == "build":
+        result = build(a.tracks, a.devices)
+    elif a.check == "delete":
+        result = delete()
+    else:
+        result = globals()[a.check](a)
+    if a.check in ("build", "delete"):
+        say(result)
+    os.makedirs(os.path.join(ROOT, "bench", "out"), exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = os.path.join(ROOT, "bench", "out", f"phase3-{a.check}{'-' + a.label if a.label else ''}-{stamp}.json")
+    with open(path, "w") as f:
+        json.dump(result, f, indent=1, default=str)
+    say("results:", path)
+
+
+if __name__ == "__main__":
+    main()

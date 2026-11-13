@@ -1,0 +1,36 @@
+"""The README lists what app/descriptions.py leaves out or calls with defaults.
+
+    .venv/bin/python -m unittest discover tests
+"""
+
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import live  # noqa: E402
+
+live.vendor_paths()
+
+from app import descriptions  # noqa: E402
+
+with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+    README = f.read()
+
+
+class Readme(unittest.TestCase):
+    def test_every_function_not_published_is_listed(self):
+        missing = [f"{cls}.{name}" for cls, names in descriptions.RETURN_ONLY.items() for name in names
+                   if f"`{name}`" not in README or cls.split(".")[1].replace("Device", "") not in README]
+        self.assertEqual(missing, [])
+
+    def test_every_function_with_optional_arguments_is_listed_with_its_default(self):
+        for name, default in descriptions.DEFAULTS.items():
+            self.assertIn(f"`{name}`", README, name)
+            self.assertIn(default, README, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

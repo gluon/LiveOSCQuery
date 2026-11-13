@@ -42,7 +42,7 @@ class LiveSide:
         self.listen_times = collections.deque(maxlen=SAMPLES)  # seconds to add one listener
         self.tree_times = collections.deque(maxlen=SAMPLES)  # (containers added, seconds) per batch
         self.counts = dict.fromkeys(("writes", "calls", "coalesced", "failed", "reads", "reports",
-                                     "listeners_added", "listeners_removed", "stale_addresses"), 0)
+                                     "listeners_added", "listeners_removed", "stale_addresses", "reads_abandoned"), 0)
         self._reading = collections.deque()     # [addresses, position, values, answer, started, ticks]
         self._listens = collections.deque()     # (address, on, count, why), waiting for their turn
         self._logged = 0
@@ -65,7 +65,9 @@ class LiveSide:
                 break
             kind, generation = item[0], item[-1]
             if kind == "read":
-                self._reading.append([item[1], 0, {}, item[2], time.perf_counter(), 0, generation])
+                # addresses, position, their values in order (None: not read), ticket, start, ticks,
+                # generation, {position: number of the last write applied}
+                self._reading.append([item[1], 0, [], item[2], time.perf_counter(), 0, generation, {}])
                 continue
             address = self.model.translate(item[1], generation)
             if address is None:
@@ -198,10 +200,10 @@ class LiveSide:
             if last is self:
                 continue            # no longer polled
             try:
-                value = prop.get()
+                value = prop.read()
             except Exception:
                 continue
-            if value != last:
+            if value != last or type(value) is not type(last):
                 self.polled[prop] = value
                 self._report(prop)
             n += 1
@@ -249,16 +251,24 @@ class LiveSide:
         deadline = time.perf_counter() + READ_BUDGET
         while self._reading and time.perf_counter() < deadline:
             job = self._reading[0]
-            addresses, position, values, answer, started, ticks, generation = job
+            addresses, position, values, ticket, started, ticks, generation, numbers = job
+            if ticket.abandoned:
+                self._reading.popleft()
+                self.counts["reads_abandoned"] += 1
+                continue
             job[5] += 1
             while position < len(addresses):
                 address = self.model.translate(addresses[position], generation)
                 prop = self.model.props.get(address) if address is not None else None
+                value = None
                 if prop is not None:
                     try:
-                        values[addresses[position]] = (prop.get(), prop.applied)
+                        value = prop.read()
+                        if prop.applied:
+                            numbers[position] = prop.applied
                     except Exception:
                         pass
+                values.append(value)
                 position += 1
                 if position % 256 == 0 and time.perf_counter() >= deadline:
                     break
@@ -268,4 +278,4 @@ class LiveSide:
             self._reading.popleft()
             self.counts["reads"] += 1
             self.read_times.append((len(addresses), time.perf_counter() - started, job[5]))
-            answer(values)
+            ticket.answer(values, numbers)
