@@ -86,3 +86,5 @@ MIT, decided on 2026-11-13; the `LICENSE` file comes with the publication. The v
 ## Platforms
 
 Version 0.1.0 targets macOS. Windows is not tested: the path through `ctypes` and ifaddr, which the mDNS announcement needs, is proven only inside Live on macOS.
+
+Tested in **Ableton Live 12.4.7** (its Python 3.11.6), macOS 15.7.7, Apple M1 Max. The figures of phases 1, 2 and 3 were measured in Live 12.4.6 and say so where they are given ([docs/phase1.md](docs/phase1.md), [docs/phase2.md](docs/phase2.md), [docs/phase3.md](docs/phase3.md)); everything measured from 2026-11-17 on is Live 12.4.7.
