@@ -8,11 +8,11 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Added
 
-- The OSCQuery core moves to prism-oscquery 0.5.0, vendored as the tree of its
-  tag `v0.5.0`. The server takes the listeners (`on_listen()`), the writes
-  (`on_write(defer=True)` and `applied()`) and the echo rule from its extension
-  points; about 300 lines, four method overrides and two tables written here
-  for 0.4.0 are gone, and the echo rule of phase 3 is the core's own.
+- The bundled OSCQuery library moves to prism-oscquery 0.5.0 (MIT). The server
+  takes the listeners (`on_listen()`), the writes (`on_write(defer=True)` and
+  `applied()`) and the echo rule from its extension points; about 300 lines,
+  four method overrides and two tables written here for 0.4.0 are gone, and
+  the echo rule of phase 3 is now the library's own.
 - A reading of a container carries an `ETag`, and the device answers 304 to a
   client that still holds the tree. Max's client reads a container again at
   every change of the structure, and 304 answers it without the tree.

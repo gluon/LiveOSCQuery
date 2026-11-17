@@ -123,8 +123,8 @@ quickest check that the device works.
 
 ### Python
 
-With [prism-oscquery](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery)
-0.5.0, the core this server is built on:
+With prism-oscquery 0.5.0 (MIT), the OSCQuery library bundled under
+`vendor/prism-oscquery`:
 
 ```python
 from prism_oscquery.net import OscQueryClient
@@ -148,9 +148,15 @@ holds a value different from the one you wrote (a bound, a refusal). It does
 not fire on your own write: the device sends a writer no echo of its own value
 (see Deviations below). `get()` gives the value this client holds.
 
-Install it with `pip install "prism-oscquery[mdns] @
-git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.5.0"`, or
-run against the copy in `vendor/prism-oscquery/src`.
+Run it against the copy bundled here by putting the vendored packages on
+`sys.path` first, which `vendor_paths()` in `tools/live.py` does:
+
+```python
+import sys; sys.path.insert(0, "/path/to/LiveOSCQuery/tools")
+import live; live.vendor_paths()         # prism-oscquery, websockets, zeroconf, ifaddr
+```
+
+Or install prism-oscquery 0.5.0 with its `mdns` extra from its own project.
 
 Without a client library, the device speaks plain HTTP and OSC:
 
@@ -282,7 +288,7 @@ Extensions served, from the core, declared in `HOST_INFO`: `PEERS` and `CLIENT_N
 
 ## Status
 
-- Core: prism-oscquery 0.5.0, vendored as the tree of its tag `v0.5.0`. The
+- Core: prism-oscquery 0.5.0 (MIT), bundled under `vendor/prism-oscquery`. The
   server takes the listeners, the writes and the echo rule from its extension
   points; the tree goes through the core's own tables, not `change()`, which
   would need an object per leaf. What the core is asked for next:
@@ -339,7 +345,7 @@ restarting it; a change to `__init__.py` needs a restart.
 
 Copied unmodified under `vendor/`, each with its own license:
 
-- `vendor/prism-oscquery`: OSCQuery core, prism-oscquery 0.5.0 (MIT, Copyright CNRS), the tree of its tag `v0.5.0`.
+- `vendor/prism-oscquery`: prism-oscquery 0.5.0 (MIT).
 - `vendor/websockets`: websockets 17.4 (BSD-3-Clause), pure Python, built with `BUILD_EXTENSION=no`.
 - `vendor/zeroconf`: zeroconf 0.154.0 (LGPL-2.1-or-later), pure Python, built with `SKIP_CYTHON=1`.
 - `vendor/ifaddr`: ifaddr 0.2.0 (MIT).

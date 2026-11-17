@@ -50,9 +50,10 @@ README lists all of it.
 
 ## Built on
 
-prism-oscquery 0.5.0 (MIT, Copyright CNRS), vendored unmodified as the tree of
-its tag `v0.5.0`, with websockets 17.4, zeroconf 0.154.0 and ifaddr 0.2.0.
-MIT, see `LICENSE`.
+prism-oscquery 0.5.0 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
+0.154.0 (LGPL-2.1-or-later) and ifaddr 0.2.0 (MIT), each bundled unmodified
+under `vendor/` with its own licence file. LiveOSCQuery itself is MIT, see
+`LICENSE`.
 
 ## Tested
 

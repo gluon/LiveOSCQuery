@@ -1,11 +1,9 @@
 # Properties published as writable that Live refuses
 
 What the traces of 2026-11-16 measured, what Live's own API says about each,
-and what is still to decide. Source: `point9/live-trace-20261116-155731.json`
-(whole tree, Live's default set) and `point9/live-trace-20261116-200618.json`
-(the point 9 base set, a 505 Core Kit on track 1), in
-`~/DATA/WORK/_PRISM/_DEV/_TESTS/prism-oscquery-gros-arbre-20261115`. Live's
-API as introspected in `app/lom_table.json` (built in Live 12.4.6).
+and what is still to decide. Source: two traces of 2026-11-16, kept outside this repository, one of the
+whole tree on Live's default set and one on a set with a drum rack on track 1.
+Live's API as introspected in `app/lom_table.json` (built in Live 12.4.6).
 
 A write in those traces is one value per address, then a read 2 s later;
 "refused" means Live held its old value.
