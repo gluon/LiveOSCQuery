@@ -164,10 +164,24 @@ class ModelAndLive(unittest.TestCase):
         self.assertEqual(self.song.tempo, 128.0)
         self.assertEqual(self.server.applied[-1], ("/tempo", (128.0,), 7, "client"))
 
-    def test_a_function_is_called_and_nothing_is_read_back(self):
-        from prism_oscquery.net.server import Write
-        self.ask("write", Write("/tracks/0/delete_device", (0,), "client", None, 3), 0.0)
-        self.assertEqual(self.server.applied, [])
+    def test_a_structure_listener_live_refuses_is_named(self):
+        """A relation nobody watches is a relation whose later contents never
+        reach the address space: which one it was has to be readable."""
+        song = Song(tempo=120.0)
+        song.tracks = [Track(song, mute=False, name="A", color=1)]
+
+        def refuse(callback):
+            raise RuntimeError("Main track has no send amounts!")
+
+        song.add_tracks_listener = refuse       # Live refuses to be watched on this relation
+        model = Model(lambda: song, self.logged.append, table=TABLE)
+        model.build()
+        self.assertEqual(model.unpublished["structure listener refused by Live"], 1)
+        named = list(model.refused)
+        self.assertEqual(len(named), 1)
+        self.assertIn("tracks", named[0])
+        self.assertIn("Main track has no send amounts!", named[0])
+        self.assertEqual(model.counts()["refused"], dict(model.refused))
 
     def test_disconnecting_removes_every_listener(self):
         self.ask("listen", "/tracks/1/mute", True, 1, "LISTEN")

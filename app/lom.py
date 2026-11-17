@@ -221,6 +221,7 @@ class Model:
         self.on_remove = None       # callback(Node) for a node that leaves the model
         self.build_seconds = 0.0
         self.unpublished = collections.Counter()   # why properties and functions were left out
+        self.refused = collections.Counter()       # "Class.relation: error" -> structure listeners Live refused
         self.failures = 0           # relations whose update raised
         self._made = []             # (node, the values of its properties, (name, min, max) or None)
                                     # of the nodes made since the last batch
@@ -374,8 +375,11 @@ class Model:
             self.dirty.append((node, relation))
         try:
             getattr(node.obj, f"add_{prop}_listener")(changed)
-        except Exception:               # "Main track has no send amounts!"
+        except Exception as e:          # "Main track has no send amounts!"
             self.unpublished["structure listener refused by Live"] += 1
+            # which one, and what Live said: a relation nobody watches is a relation whose
+            # later contents never reach the address space, which is how a tree stays short
+            self.refused[f"{node.cls.split('.')[-1]}.{prop}: {e!r}"] += 1
             return
         if node.watchers is None:
             node.watchers = []
@@ -584,6 +588,7 @@ class Model:
         kinds = collections.Counter(n.cls for n in self.nodes.values())
         return {"containers": len(self.nodes), "properties": self.property_count, "functions": self.function_count,
                 "classes": dict(kinds.most_common()), "unpublished": dict(self.unpublished),
+                "refused": dict(self.refused.most_common()),
                 "layouts": len(self.layouts), "build_ms": self.build_seconds * 1000, "generation": self.generation}
 
 
