@@ -10,7 +10,8 @@ A Python MIDI Remote Script that exposes Ableton Live's object model as an OSCQu
 - Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's Python client, 2026-11-12, with the server inside Live: [docs/phase1.md](docs/phase1.md). The TouchDesigner check is written, not run: [docs/checks/touchdesigner.md](docs/checks/touchdesigner.md).
 - Phase 2, full object model: the six steps tested; the load set of 64 tracks of 8 devices built, read and listened to: [docs/phase2.md](docs/phase2.md). Open: prism-oscquery's client cannot follow a device of more than 65,536 leaves.
 - Phase 3, hardening: proven in Live 12.4.6, 2026-11-13, but for what [docs/phase3.md](docs/phase3.md) lists as not proven: echo without the writer's own values; functions that only return a value not published, descriptions written here for those with arguments, no Live docstring; the load set's full tree from 86.9 MB to 47.4 MB, Live's tick at most 127 ms while it is read; memory flat over reloads, listening, reading and building, Live's own growth identified; no listener left; polling of 1,000 properties at 238 ms p95; a network change proven by simulation inside Live, a real one still to check ([docs/checks/network.md](docs/checks/network.md)); the phase 1 and phase 2 benches pass again.
-- Backlog: run the TouchDesigner check; publish 0.1.0 (macOS, MIT) with its `LICENSE`.
+- Core on prism-oscquery 0.5.0, 2026-11-17: `vendor/prism-oscquery` is the tree of the tag `v0.5.0`, and the server takes the listeners, the writes and the echo rule from its extension points (`on_listen()`, `on_write(defer=True)`, `applied()`); the tree still goes through the core's tables, not `change()`, which would want a Leaf object per leaf. Proven outside Live with `tools/fake_live.py` and 55 unit tests; **not yet proven inside Live**. What the core is asked for next: [docs/core-requests.md](docs/core-requests.md).
+- Backlog: prove the 0.5.0 core inside Live (phase 1, 2 and 3 benches); the cold-start defect, an incomplete tree published until the control surface is reselected; the properties Live refuses as writable and the scene tempo's range; run the TouchDesigner check; publish 0.1.0 (macOS, MIT) with its `LICENSE`.
 
 ## Layout
 
@@ -38,8 +39,7 @@ The bench and the tools use the vendored packages; the venv needs nothing instal
 
 Against the OSCQuery proposal at `e3d8e3b` (line numbers of its `README.md`):
 
-- l. 149, echo: a client does not receive the value Live reports for its own write. It receives the value Live holds only when that value differs from what it wrote (a bound, a refusal), whether it listens or not. Every other listening client receives every change. The proposal sends a written value to every listening client, the writer included.
-- l. 64 and l. 71: an attribute the server does not know is answered 204, as l. 64 says, where l. 71 says 400 (the core).
+- l. 149, echo: a client does not receive the value Live reports for its own write. It receives the value Live holds only when that value differs from what it wrote (a bound, a refusal), whether it listens or not. Every other listening client receives every change. The proposal sends a written value to every listening client, the writer included. This is the core's own rule since prism-oscquery 0.5.0 (`applied()`), no longer written here.
 - l. 158 to 167: followed. A structure change gives one `PATH_REMOVED`, `PATH_RENAMED` or `PATH_ADDED` per container, not per method, then one `PATH_CHANGED` with the highest common path of the batch (l. 160). The core's `ATTRIBUTES_CHANGED` after `PATH_ADDED` is not sent for these containers.
 - l. 96 to 101: Live functions are methods with `ACCESS` 2 and no `VALUE`; `?VALUE` on them is 204. A function without required argument has `TYPE` `I`; one with required arguments has the `TYPE` of their values. Writing calls it.
 - l. 103: numbers have a `RANGE` only where Live gives one (a device parameter's value, the tempo).
@@ -71,13 +71,13 @@ Extensions served, from the core, declared in `HOST_INFO`: `PEERS` and `CLIENT_N
 
 Copied unmodified under `vendor/`, each with its own license:
 
-- `vendor/prism-oscquery`: OSCQuery core, prism-oscquery 0.4.0 (MIT, Copyright CNRS).
+- `vendor/prism-oscquery`: OSCQuery core, prism-oscquery 0.5.0 (MIT, Copyright CNRS), the tree of its tag `v0.5.0`.
 - `vendor/websockets`: websockets 17.4 (BSD-3-Clause), pure Python, built with `BUILD_EXTENSION=no`.
 - `vendor/zeroconf`: zeroconf 0.154.0 (LGPL-2.1-or-later), pure Python, built with `SKIP_CYTHON=1`.
 - `vendor/ifaddr`: ifaddr 0.2.0 (MIT).
 - `vendor/cpython-ctypes`: the `ctypes` package of CPython 3.11.14 (PSF-2.0), used only by a Python that lacks it, as Live's does.
 
-The versions are those prism-oscquery 0.4.0 was tested with. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
+The versions satisfy what prism-oscquery 0.5.0 requires: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
 
 ## License
 

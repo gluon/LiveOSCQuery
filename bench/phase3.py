@@ -709,8 +709,11 @@ def network(a):
                 before = ex("result = app.server.stats['announced_again']")
                 mark = len(tail.ours())
                 start = time.time()
+                # the core's announcer watches the interfaces itself since 0.5.0: the simulation
+                # gives it one reading with an address that is not there, then the real ones back
                 ex("""
-real = app.server.interfaces_of
+announcer = app.server._announcer
+real = announcer._interfaces
 calls = [0]
 def once():
     calls[0] += 1
@@ -718,10 +721,10 @@ def once():
     if calls[0] == 1:
         found = dict(found, simulated=['198.51.100.1'])
     if calls[0] >= 2:
-        app.server.interfaces_of = real
+        announcer._interfaces = real
     return found
-app.server._interfaces = real()
-app.server.interfaces_of = once
+announcer._seen = real()
+announcer._interfaces = once
 """)
                 announced = None
                 while time.time() - start < 20:
