@@ -1,41 +1,252 @@
 # LiveOSCQuery
 
-A Python MIDI Remote Script that exposes Ableton Live's object model as an OSCQuery server: discoverable by name over mDNS, readable and writable in both directions.
+Ableton Live's object model as an [OSCQuery](https://github.com/Vidvox/OSCQueryProposal)
+server, from a MIDI Remote Script. The set is discoverable by name over mDNS,
+readable and writable in both directions, and follows Live: a track you create
+appears in the address space, a track you delete disappears.
 
-- Design and acceptance criteria: [docs/DESIGN.md](docs/DESIGN.md)
-- Decisions: [docs/decisions.md](docs/decisions.md)
+- One component. The server runs inside Live, in the Remote Script. No helper
+  process, no driver, nothing else to start.
+- Everything Live's Python API exposes, as addresses: `/tempo`,
+  `/tracks/0/mixer_device/volume/value`, `/scenes/3/fire`.
+- A client sees the whole tree; it receives only what it asked for with
+  `LISTEN`.
 
-## Status
+Version 0.1.0, macOS, MIT. Tested in Ableton Live 12.4.7.
 
-- Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's Python client, 2026-11-12, with the server inside Live: [docs/phase1.md](docs/phase1.md). The TouchDesigner check is written, not run: [docs/checks/touchdesigner.md](docs/checks/touchdesigner.md).
-- Phase 2, full object model: the six steps tested; the load set of 64 tracks of 8 devices built, read and listened to: [docs/phase2.md](docs/phase2.md). Open: prism-oscquery's client cannot follow a device of more than 65,536 leaves.
-- Phase 3, hardening: proven in Live 12.4.6, 2026-11-13, but for what [docs/phase3.md](docs/phase3.md) lists as not proven: echo without the writer's own values; functions that only return a value not published, descriptions written here for those with arguments, no Live docstring; the load set's full tree from 86.9 MB to 47.4 MB, Live's tick at most 127 ms while it is read; memory flat over reloads, listening, reading and building, Live's own growth identified; no listener left; polling of 1,000 properties at 238 ms p95; a network change proven by simulation inside Live, a real one still to check ([docs/checks/network.md](docs/checks/network.md)); the phase 1 and phase 2 benches pass again.
-- Core on prism-oscquery 0.5.0, 2026-11-17: `vendor/prism-oscquery` is the tree of the tag `v0.5.0`, and the server takes the listeners, the writes and the echo rule from its extension points (`on_listen()`, `on_write(defer=True)`, `applied()`); the tree still goes through the core's tables, not `change()`, which would want a Leaf object per leaf. Proven outside Live with `tools/fake_live.py` and 55 unit tests. Inside Live 12.4.7: it loads, serves and rebuilds over six cold starts, 21,928 properties published on the point 9 set, no failure in `Log.txt`; the phase 1, 2 and 3 benches have **not** been run on it yet. What the core is asked for next: [docs/core-requests.md](docs/core-requests.md).
-- Cold start, 2026-11-17: **not reproduced with the 0.5.0 core**. Checked by hand in the OSCQuery Inspector, where the device is listed, connects and works after a start of Live with no reselection, and by `tools/check_cold_start.sh`, 6 runs of 6 (Live's default template and a saved set). Nothing was changed to correct it; the build-before-load race is still there and three causes are refuted: [docs/cold-start.md](docs/cold-start.md).
-- Properties Live refuses, 2026-11-17: `is_showing_chains` is published read-only where `can_show_chains` is False, `/master_track/name` read-only, a scene's `tempo` carries Live's range 20 to 999 and still publishes the -1 of a disabled scene, and `back_to_arranger` stays writable (Live takes 0, which goes back to the Arranger). `scale_name` becomes a menu of Live's 35 scale names once `app/lom_table.json` is rebuilt in the Live that runs it. Measured, decided and tested: [docs/properties-refused.md](docs/properties-refused.md).
-- Backlog: run the phase 1, 2 and 3 benches on the 0.5.0 core in Live; try the cold start on a document that loads slowly ([docs/cold-start.md](docs/cold-start.md)); the properties Live refuses as writable and the scene tempo's range, decisions open in [docs/properties-refused.md](docs/properties-refused.md); rebuild `app/lom_table.json` in Live 12.4.7, it was introspected in 12.4.6; run the TouchDesigner check; publish 0.1.0 (macOS, MIT) with its `LICENSE`.
+## Install
 
-## Layout
+1. Quit Live.
+2. Put this folder in Live's Remote Scripts folder, under the name
+   `LiveOSCQuery`:
 
-- `__init__.py`: the entry point Live loads; it runs `app/` and reloads it on command.
-- `app/`: the server (`server.py`, a subclass of the core's), Live's side (`live.py`), the app (`main.py`).
-- `tools/live.py`: reload the app in Live, run code on Live's thread, read its measurements and log lines.
-- `tools/fake_live.py`: the app outside Live, against a fake song.
-- `bench/phase1.py`, `bench/phase2.py`, `bench/phase3.py`: the acceptance benches, from the core's Python client.
-- `app/descriptions.py`: the functions not published and the descriptions of those with arguments.
-- `tests/`: unit tests without Live, `.venv/bin/python -m unittest discover tests`.
-- `app/introspect.py`, `app/lom_table.json`: the object model table, built inside Live; `app/lom.py`: the adapter that reads it.
+   ```
+   ~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery
+   ```
 
-## Development
+   Copy it there, or link it:
+
+   ```
+   ln -s /path/to/LiveOSCQuery ~/Music/Ableton/User\ Library/Remote\ Scripts/LiveOSCQuery
+   ```
+
+   The folder must keep its name and its contents: `vendor/` holds the
+   packages the script needs, which Live's Python does not ship.
+3. Start Live.
+
+Nothing to install with `pip`: Live runs the script with its own Python, and
+every package it needs is vendored.
+
+## Enabling it
+
+In Live: **Settings** (or **Preferences**) → **Link, Tempo & MIDI** → a free
+**Control Surface** row → choose **LiveOSCQuery**. Leave Input and Output on
+**None**: the script uses no MIDI port.
+
+The device is then serving, and says so in Live's log:
 
 ```
-ln -s "$PWD" ~/Music/Ableton/User\ Library/Remote\ Scripts/LiveOSCQuery
-python3.11 -m venv .venv
-python3 tools/live.py reload
-.venv/bin/python bench/phase1.py
+LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121
+LiveOSCQuery: announcement: announced LiveOSCQuery
 ```
 
-The bench and the tools use the vendored packages; the venv needs nothing installed.
+Live's log is at
+`~/Library/Preferences/Ableton/Live <version>/Log.txt`; every line of this
+script starts with `LiveOSCQuery: `.
+
+| | |
+| :- | :- |
+| Device name, announced over mDNS (`_oscjson._tcp`) | `LiveOSCQuery` |
+| HTTP and WebSocket | port 7120 |
+| OSC over UDP | port 7121 |
+
+The ports avoid 11000 and 11001 (AbletonOSC) and 7110 and 7111 (the defaults
+of the core this is built on). A port already taken is retried every 2 s, and
+the log says so.
+
+## What is exposed
+
+The address space is Live's object model, starting at the song. `GET /` gives
+the whole tree as OSCQuery JSON; `GET /tracks/0?VALUE` gives one subtree's
+values. Live's names are not addresses: a track is `/tracks/0` by index, and
+its name is in `DESCRIPTION`.
+
+At the root, the song: the transport and its properties, and the containers
+below it.
+
+| Address | What |
+| :- | :- |
+| `/tempo`, `/is_playing`, `/metronome`, `/loop`, `/signature_numerator`, … | the song's properties, read/write where Live allows it |
+| `/start_playing`, `/stop_playing`, `/undo`, `/create_midi_track`, `/delete_track`, … | Live's functions, written to call them (`ACCESS` 2, no value) |
+| `/tracks/0`, `/tracks/1`, … | the tracks, in Live's order |
+| `/return_tracks/0`, … | the return tracks |
+| `/master_track` | the main track |
+| `/scenes/0`, … | the scenes |
+| `/view`, `/groove_pool` | the song's view and its groove pool |
+
+Below a track: its properties (`arm`, `mute`, `solo`, `color`, `name`, the
+routings), its functions, and `/tracks/0/clip_slots/0/…`,
+`/tracks/0/devices/0/…`, `/tracks/0/mixer_device/…`. A device's parameters are
+`/tracks/0/devices/0/parameters/0/value`, with the `RANGE` Live gives them; a
+rack goes on into `chains`, and a drum rack into its pads.
+
+The shape of a leaf:
+
+| In the node | Meaning |
+| :- | :- |
+| `ACCESS` 1, 2, 3 | read-only, write-only (a Live function), read/write |
+| `TYPE` | `f`, `i`, `s`, `T`/`F` (a bool), `I` (a function without argument) |
+| `RANGE` | where Live states one: a device parameter's value, the song's tempo and a scene's tempo (20 to 999). A write is bounded to it |
+| `DESCRIPTION` | the Live object's name on a container; on a function with required arguments, what its arguments are and their units |
+| `CLIPMODE` | `both` where there is a range |
+
+A property Live refuses to set is published read-only, so that a client is not
+offered a write Live throws away: `is_showing_chains` on a track that holds no
+rack able to show its chains, `name` on the main track. A value Live reports
+outside a range is published as Live reports it: a scene with no tempo of its
+own reads -1 where the range is 20 to 999, and `tempo_enabled` says which.
+
+To see the whole thing, point the [OSCQuery
+Inspector](https://github.com/Vidvox/oscquery-inspector) at the device, or:
+
+```bash
+curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
+```
+
+## Connecting to it
+
+### The OSCQuery Inspector
+
+Start the Inspector: `LiveOSCQuery` appears in its list of devices, found over
+mDNS. Open it to browse the tree, read values and write them. This is the
+quickest check that the device works.
+
+### Python
+
+With [prism-oscquery](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery)
+0.5.0, the core this server is built on:
+
+```python
+from prism_oscquery.net import OscQueryClient
+
+live = OscQueryClient(device="LiveOSCQuery", name="my-client", listen="none")
+live.start()
+live.wait_connected(20)                 # found by name over mDNS, no address typed
+
+live.listen("/tempo")                   # only what you ask for is sent to you
+live.on_change("/tempo", lambda address, values: print("tempo is now", values[0]))
+
+live.set("/tempo", 124.0)               # write
+live.pulse("/start_playing")            # call a Live function without argument
+live.set("/tracks/0/mixer_device/volume/value", 0.8)
+
+print(live.get("/tempo"))               # the value this client holds: (124.0,)
+```
+
+The callback fires when **somebody else** changes the tempo, or when Live
+holds a value different from the one you wrote (a bound, a refusal). It does
+not fire on your own write: the device sends a writer no echo of its own value
+(see Deviations below). `get()` gives the value this client holds.
+
+Install it with `pip install "prism-oscquery[mdns] @
+git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.5.0"`, or
+run against the copy in `vendor/prism-oscquery/src`.
+
+Without a client library, the device speaks plain HTTP and OSC:
+
+```bash
+curl -s "http://127.0.0.1:7120/tempo?VALUE"        # {"VALUE": [124.0]}
+oscsend 127.0.0.1 7121 /tempo f 128.0              # a write, over OSC
+```
+
+### Max
+
+With the `ossia` objects of the **prism.14** package: an `ossia.device` set to
+follow `LiveOSCQuery`, then `ossia.parameter` or `ossia.remote` objects on the
+addresses you want. The device is found by name; nothing to type but the name.
+
+### TouchDesigner
+
+With PRISM's `oscquery` component: give it the device name `LiveOSCQuery`. It
+browses the tree and makes a channel per address it follows.
+
+## Performance
+
+Measured inside Live, on an Apple M1 Max, macOS 15.7.7, with the device served
+from the Remote Script and the client on the same machine. Each figure says
+where it comes from; the full method is in `docs/phase1.md`, `docs/phase2.md`
+and `docs/phase3.md`.
+
+A default Live set, prism-oscquery 0.4.0, Live 12.4.6, 2026-11-12
+(`docs/phase1.md`):
+
+| | |
+| :- | -: |
+| Found by name and connected | 0.27 s |
+| A client's write to the value set in Live | 1.2 ms p50, 21.5 ms p95, 29.2 ms at most |
+| Live's own tick while the device is served | 100 ms p50, 110.6 ms at most |
+| The server's tick | 19.2 ms p50, 30.6 ms p95 |
+
+A set of 64 tracks of 8 devices, 2,433 containers and 34,248 leaves, Live
+12.4.6, 2026-11-13 (`docs/phase2.md`, `docs/phase3.md`):
+
+| | |
+| :- | -: |
+| `GET /`, the whole tree | 47.4 MB in 2.82 to 3.06 s |
+| Live's tick during that read | 110 to 127 ms at most |
+| `LISTEN` on every leaf, from the first one | 12.2 s, 128,253 Live listeners |
+| Live's CPU, idle, nothing listened, then everything | 102 %, then 105 % |
+| One round of polling 139,758 properties Live cannot observe | 9.1 s |
+| Every Live listener removed after the client closed | 3.6 s |
+
+**These figures are from prism-oscquery 0.4.0.** The core here is 0.5.0, which
+changed how the tree is published and read; the benches have not been run on
+it yet, and the figures will be measured again before 0.1.0 is published. What
+has been measured on 0.5.0, in Live 12.4.7, 2026-11-17: the script loads,
+serves, publishes 21,928 properties of a saved set and rebuilds its tree over
+six starts of Live with no failure in the log, and a client finds the device by
+name, connects and follows a value.
+
+## Limits
+
+- **macOS only.** Windows is not tested: the path through `ctypes` and
+  `ifaddr`, which the mDNS announcement needs, is proven only inside Live on
+  macOS.
+- **One Live set at a time**, the one open in the Live that runs the script.
+- **Reading the whole tree of a large set is expensive.** On the 64-track set
+  above, `GET /` is 47 MB and takes about 3 s. Read the subtree you need
+  (`GET /tracks/0`), not the root, and keep the tree you read: a reading
+  carries an `ETag`, and the device answers 304 to a client that still holds
+  it.
+- **`LISTEN` on everything of a large set costs seconds and memory**, and some
+  properties Live cannot observe are then polled at Live's tick, round robin:
+  one round over 139,758 properties takes about 9 s. Listen to what you need.
+- **A property Live cannot observe is polled, not pushed**, and only while a
+  client listens to it. Its changes arrive at the speed of the round, not at
+  once.
+- **A client does not receive the value Live reports for its own write**,
+  unless Live holds a different value (a bound, a refusal). Every other
+  listening client receives every change. This is a deliberate deviation from
+  the proposal, below.
+- **Functions that only return a value are not published**, since OSCQuery has
+  no return value: their addresses answer 404. The list is below.
+- **Optional arguments are not published**: a function is called with Live's
+  defaults, listed below.
+- **Writability is decided when an address is published.** A track that gains
+  a rack keeps a read-only `is_showing_chains` until its subtree is published
+  again; Live gives nothing to watch for it.
+- **The names of an enumerated property** (`scale_name`) are published only
+  when `app/lom_table.json` was built in the Live that is running.
+
+## Tested versions
+
+| | |
+| :- | :- |
+| Ableton Live | 12.4.7 (its Python 3.11.6). Phases 1 to 3 were measured in 12.4.6 |
+| macOS | 15.7.7, Apple M1 Max |
+| Clients | prism-oscquery 0.5.0 (Python); the OSCQuery Inspector, by hand. Max with the prism.14 `ossia` objects and PRISM's TouchDesigner `oscquery` component: not checked on 0.5.0 |
+
+Windows and Linux are not tested.
 
 ## Deviations and extensions
 
@@ -69,6 +280,61 @@ Not published:
 
 Extensions served, from the core, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CONNECTIONS` and `PRISM_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`. See the core's README, Extensions.
 
+## Status
+
+- Core: prism-oscquery 0.5.0, vendored as the tree of its tag `v0.5.0`. The
+  server takes the listeners, the writes and the echo rule from its extension
+  points; the tree goes through the core's own tables, not `change()`, which
+  would need an object per leaf. What the core is asked for next:
+  [docs/core-requests.md](docs/core-requests.md).
+- Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's
+  Python client, 2026-11-12, with the server inside Live:
+  [docs/phase1.md](docs/phase1.md).
+- Phase 2, full object model: the six steps tested; the load set of 64 tracks
+  of 8 devices built, read and listened to: [docs/phase2.md](docs/phase2.md).
+- Phase 3, hardening: proven in Live 12.4.6, 2026-11-13, but for what
+  [docs/phase3.md](docs/phase3.md) lists as not proven.
+- Cold start, 2026-11-17: an incomplete tree until the control surface was
+  reselected **did not reproduce** with 0.5.0, 6 runs of 6 and a check by hand
+  in the Inspector. Nothing was changed to correct it; the build-before-load
+  race is still there: [docs/cold-start.md](docs/cold-start.md).
+- Properties Live refuses, 2026-11-17: measured, decided and tested:
+  [docs/properties-refused.md](docs/properties-refused.md).
+- Backlog, before 0.1.0 is published: run the phase 1, 2 and 3 benches on the
+  0.5.0 core in Live and put their figures here; rebuild `app/lom_table.json`
+  in the Live that is tested; check Max and TouchDesigner on 0.5.0; run the
+  TouchDesigner check ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
+
+## Development
+
+```
+ln -s "$PWD" ~/Music/Ableton/User\ Library/Remote\ Scripts/LiveOSCQuery
+python3.11 -m venv .venv
+python3 tools/live.py reload
+.venv/bin/python -m unittest discover tests
+.venv/bin/python bench/phase1.py
+```
+
+The bench and the tools use the vendored packages; the venv needs nothing
+installed. `tools/live.py reload` reloads `app/` inside Live without
+restarting it; a change to `__init__.py` needs a restart.
+
+| | |
+| :- | :- |
+| `__init__.py` | the entry point Live loads; runs `app/` and reloads it on command |
+| `app/` | the server (`server.py`, a subclass of the core's), Live's side (`live.py`), the app (`main.py`) |
+| `app/introspect.py`, `app/lom_table.json` | the object model table, built by introspection inside Live; `app/lom.py` reads it |
+| `app/descriptions.py` | the functions not published, and the descriptions of those with arguments |
+| `tools/live.py` | reload the app, run code on Live's thread, read its measurements and log lines |
+| `tools/fake_live.py` | the app outside Live, against a fake song |
+| `tools/count_published.py` | what the device publishes, counted as a client sees it |
+| `tools/check_cold_start.sh` | cold starts of Live, with the tree counted before and after a rebuild |
+| `tools/check_discovery.py` | found by name, connected, `LISTEN`, one value change |
+| `bench/phase1.py`, `phase2.py`, `phase3.py` | the acceptance benches, from the core's Python client |
+| `tests/` | unit tests without Live |
+| `docs/decisions.md` | one line per decision, its reason and who decided |
+| `PITFALLS.md` | the traps met here, each with what made it invisible |
+
 ## Third-party code
 
 Copied unmodified under `vendor/`, each with its own license:
@@ -83,10 +349,4 @@ The versions satisfy what prism-oscquery 0.5.0 requires: websockets 17 or later,
 
 ## License
 
-MIT, decided on 2026-11-13; the `LICENSE` file comes with the publication. The vendored packages keep their own licenses (above).
-
-## Platforms
-
-Version 0.1.0 targets macOS. Windows is not tested: the path through `ctypes` and ifaddr, which the mDNS announcement needs, is proven only inside Live on macOS.
-
-Tested in **Ableton Live 12.4.7** (its Python 3.11.6), macOS 15.7.7, Apple M1 Max. The figures of phases 1, 2 and 3 were measured in Live 12.4.6 and say so where they are given ([docs/phase1.md](docs/phase1.md), [docs/phase2.md](docs/phase2.md), [docs/phase3.md](docs/phase3.md)); everything measured from 2026-11-17 on is Live 12.4.7.
+MIT, see [LICENSE](LICENSE). The vendored packages keep their own licenses (above).

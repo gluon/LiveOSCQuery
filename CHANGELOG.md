@@ -1,0 +1,61 @@
+# Changelog
+
+Every notable change of LiveOSCQuery. Format:
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The OSCQuery core moves to prism-oscquery 0.5.0, vendored as the tree of its
+  tag `v0.5.0`. The server takes the listeners (`on_listen()`), the writes
+  (`on_write(defer=True)` and `applied()`) and the echo rule from its extension
+  points; about 300 lines, four method overrides and two tables written here
+  for 0.4.0 are gone, and the echo rule of phase 3 is the core's own.
+- A reading of a container carries an `ETag`, and the device answers 304 to a
+  client that still holds the tree. Max's client reads a container again at
+  every change of the structure, and 304 answers it without the tree.
+- An HTTP reply is no longer cut after 10 s whatever its reader reads, only
+  after seconds in which the reader took nothing: a full tree of a large set
+  can be read to the end.
+- `PATH_RENAMED` and `PATH_CHANGED` are declared by the core, which also
+  announces the device again by itself when the machine's addresses change.
+- `tools/count_published.py`: what the device publishes, counted as a client
+  sees it. `tools/check_cold_start.sh`: cold starts of Live with the tree
+  counted before and after a rebuild. `tools/check_discovery.py`: found by
+  name over mDNS, connected, `LISTEN`, one value change.
+- `tests/test_core_internals.py`: every internal of the core this project
+  touches, each pinned so that a core update names the work instead of
+  breaking inside Live. What the core is asked for so the detours can go:
+  `docs/core-requests.md`.
+
+### Changed
+
+- A property Live refuses to set is published read-only, so that a client is
+  not offered a write Live throws away: `is_showing_chains` where the track
+  holds no rack able to show its chains, `name` on the main track. The guard
+  is read when the address is published.
+- A scene's `tempo` carries the range Live takes, 20 to 999, as the song's
+  tempo does. A scene with no tempo of its own still publishes the -1 Live
+  reports, and `tempo_enabled` says which.
+- A value Live reports is no longer bounded to the leaf's `RANGE`: a `RANGE`
+  says what a client may write, and a client's write is bounded to it, but
+  what Live reports reaches a client as Live reports it.
+- A string Live takes only certain values of carries them as `RANGE` `VALS`
+  (`scale_name`), published only when the object model table was built in the
+  Live that is running.
+- An attribute the device does not know is answered 400, as the proposal says,
+  where 0.4.0 answered 204.
+- The versions tested are Live 12.4.7 and its Python 3.11.6; the figures of
+  phases 1 to 3 were measured in Live 12.4.6 and say so.
+
+### Fixed
+
+- `back_to_arranger` stays writable: Live takes a write of 0, which goes back
+  to the Arranger playback. It had been reported as a property Live refuses.
+
+## [0.1.0] - not released yet
+
+The first release: Live's object model as an OSCQuery server from a MIDI
+Remote Script, discoverable by name, in both directions. macOS, MIT.
