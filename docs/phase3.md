@@ -16,6 +16,53 @@ Interoperability).
 Before: the code of phase 2 (`b408769`, the branch's start). After: this
 branch.
 
+## The base set, built once
+
+The base set of the figures above was never saved, so a later run could not be
+compared with them. Build it once, by hand, and save it; every bench run after
+that measures the same set, and says which file it measured.
+
+Save it at:
+
+```
+~/Music/Ableton/LiveOSCQuery-benches/phase3-base-set.als
+```
+
+Live puts a new set in a project folder of its own, so the file may land at
+`~/Music/Ableton/LiveOSCQuery-benches/phase3-base-set Project/phase3-base-set.als`.
+Either is fine: what matters is that the set is saved and that the path is
+given to the scripts that take one (`SET=`). `tools/step2_benches.sh` reads
+the path from Live itself and prints it, so the figures carry it.
+
+1. In Live, **File > New Live Set**. It opens with two MIDI tracks and two
+   audio tracks.
+2. On the first MIDI track, drop an **instrument rack**: Browser,
+   Instruments, Instrument Rack. Leave it as it comes.
+3. On the second MIDI track, drop a **drum kit**: Browser, Drums, Drum Rack,
+   and one of the kits (the figures above were taken with a Core Library kit).
+   This is the track the drum chain checks use, so it must be the second one.
+4. On the first audio track, drop **five audio effects**, one after another:
+   any five, each left at its defaults (the figures were taken with a plain
+   chain of five).
+5. On the first MIDI track, in Session view, record or draw **one MIDI clip**
+   in the first clip slot. Any length, any notes: one clip is what the clip
+   and clip-slot checks need.
+6. **File > Save Live Set As**, make the folder `LiveOSCQuery-benches` under
+   `~/Music/Ableton`, and name the set `phase3-base-set`.
+7. Check what it publishes, with LiveOSCQuery selected as a Control Surface:
+
+   ```
+   tools/count_published.py
+   ```
+
+   It should be of the order of 27,000 leaves. Below 10,000,
+   `tools/step2_benches.sh` refuses to run: a set that small is not this one,
+   and its figures would compare with nothing.
+
+A set built this way is not identical to the one of 2026-11-13, since the
+devices and the kit are chosen by hand. Record in the run which kit and which
+effects were used, so the next run can be built the same way.
+
 ## Criteria
 
 | Criterion | Result | Evidence |

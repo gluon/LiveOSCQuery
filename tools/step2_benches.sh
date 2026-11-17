@@ -55,6 +55,16 @@ say() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
 field() { "$PY" -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1" 2>/dev/null || echo 0; }
 
+# the set Live has open, read from the device: a figure has to say which set it was taken on
+set_file() { curl -s -m 30 "http://$HOST:$PORT/file_path?VALUE" 2>/dev/null \
+  | "$PY" -c 'import json,sys
+try: print(json.load(sys.stdin)["VALUE"][0])
+except Exception: print("")' 2>/dev/null; }
+set_name() { curl -s -m 30 "http://$HOST:$PORT/name?VALUE" 2>/dev/null \
+  | "$PY" -c 'import json,sys
+try: print(json.load(sys.stdin)["VALUE"][0])
+except Exception: print("")' 2>/dev/null; }
+
 # The base set the 0.4.0 figures were taken on had about 27,000 leaves
 # (docs/phase3.md). A run on another set gives figures that do not compare, so
 # the script stops when what is published is nowhere near it; FORCE=1 overrides.
@@ -97,9 +107,12 @@ import prism_oscquery; print('     prism_oscquery', prism_oscquery.__version__, 
   if counts=$("$PY" "$REPO/tools/count_published.py" --host "$HOST" --port "$PORT" --json 2>/dev/null); then
     say "   the device answers now: $counts"
     leaves=$(printf '%s' "$counts" | field leaves)
+    file=$(set_file)
+    say "   the set Live has open: ${file:-NOT SAVED (Live reports no file path)}"
     if [ "${leaves:-0}" -lt "$BASE_LEAVES_AT_LEAST" ]; then
       say "   WARNING: $leaves leaves. The 0.4.0 figures were taken on a base set of about 27,000;"
-      say "            the real run stops on this unless FORCE=1. Open that set in Live first."
+      say "            the real run stops on this unless FORCE=1. Build and save that set first:"
+      say "            docs/phase3.md, The base set, built once."
     fi
   else
     say "   the device does not answer at http://$HOST:$PORT; the run needs Live serving"
@@ -119,7 +132,16 @@ if [ "${leaves:-0}" -lt "$BASE_LEAVES_AT_LEAST" ] && [ -z "${FORCE:-}" ]; then
    effects and a clip), and figures from another set do not compare with them.
    Open that set in Live and run this again, or FORCE=1 $0 to measure this one anyway."
 fi
+SET_FILE=$(set_file)
+SET_NAME=$(set_name)
 say "the set open publishes $leaves leaves"
+if [ -n "$SET_FILE" ]; then
+  say "the set measured: $SET_FILE"
+else
+  say "the set measured: NOT SAVED (Live reports no file path)"
+  say "   a figure taken on a set that was never saved cannot be compared with later;"
+  say "   docs/phase3.md says how to build and save the base set."
+fi
 say "${#RUNS[@]} runs, roughly $total minutes in all (an estimate). Do not touch Live while it runs."
 started_all=$(date +%s)
 skipping=${FROM:+1}
@@ -151,6 +173,31 @@ done
 say ""
 say "every run passed, in $(( ($(date +%s) - started_all) / 60 )) minutes:"
 for r in "${results[@]}"; do say "   $r"; done
+
+# one file saying what the whole run was taken on, so the figures keep their provenance
+STAMP=$(date +%Y%m%d-%H%M%S)
+SUMMARY=$OUT/step2-$STAMP.json
+library=$("$PY" -c "
+import sys; sys.path.insert(0, '$REPO/tools')
+import live; live.vendor_paths()
+import prism_oscquery; print(prism_oscquery.__version__)" 2>/dev/null || echo unknown)
+{
+  printf '{"when":"%s","library":"%s","set_file":%s,"set_name":%s,"published":%s,"runs":[' \
+    "$STAMP" "$library" \
+    "$("$PY" -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$SET_FILE")" \
+    "$("$PY" -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$SET_NAME")" \
+    "$counts"
+  first=1
+  for r in "${results[@]}"; do
+    set -- $r
+    [ $first = 1 ] || printf ','
+    first=0
+    printf '{"name":"%s","verdict":"%s","seconds":%s}' "$1" "$2" "${3%s}"
+  done
+  printf ']}\n'
+} > "$SUMMARY"
+say ""
+say "what the run was taken on: $SUMMARY"
 say ""
 say "step 2 done. The figures are the JSON files in bench/out; put them in the phase docs"
 say "and in the README's Performance, each saying it was measured on 0.5.0 in this Live."
