@@ -58,7 +58,8 @@ def test_host_info_lists_only_what_is_served():
     info = json.loads(s.http("/", {"HOST_INFO": "1"}).body)
     assert info["NAME"] == "tdtest" and info["OSC_PORT"] == 7111 and info["OSC_TRANSPORT"] == "UDP"
     assert set(info["EXTENSIONS"]) == {"ACCESS", "VALUE", "RANGE", "DESCRIPTION", "CLIPMODE", "UNIT", "CRITICAL", "LISTEN",
-                                       "PATH_ADDED", "PATH_REMOVED", "ATTRIBUTES_CHANGED", "OSC_STREAMING",
+                                       "PATH_ADDED", "PATH_REMOVED", "PATH_RENAMED", "PATH_CHANGED",
+                                       "ATTRIBUTES_CHANGED", "OSC_STREAMING",
                                        "PRISM_CONNECTIONS", "EXTENDED_TYPE", "PEERS", "CLIENT_NAME"}
     assert json.loads(s.http("/", {"HOST_INFO": ""}).body) == info
 
@@ -99,11 +100,12 @@ def test_a_value_not_yet_defined_is_an_empty_object():
     assert empty(s.http("/look/gain", {"VALUE": ""}))
 
 
-def test_an_unknown_attribute_is_204_without_a_body():
+def test_an_unknown_attribute_is_400_without_a_body():
+    """D-0063: 204 until 0.4.0; the other cases are in test_http_status.py."""
     s = server()
     for path in ("/look/gain", "/look", "/"):
         reply = s.http(path, {"FOOBAR": ""})
-        assert (reply.code, reply.body) == (204, "")
+        assert (reply.code, reply.body) == (400, "")
     assert s.http("/nope", {"FOOBAR": ""}).code == 404
     assert s.unpublished[0].name == "Py"
 
@@ -216,13 +218,15 @@ def test_tree_changes_are_batched_and_libossia_gets_the_node():
         ("PATH_ADDED", "/new"),
         ("PATH_ADDED", "/look/color"), ("ATTRIBUTES_CHANGED", "/look/color"),
         ("PATH_ADDED", "/new/extra"), ("ATTRIBUTES_CHANGED", "/new/extra"),
-        ("ATTRIBUTES_CHANGED", "/look/gain")]
+        ("ATTRIBUTES_CHANGED", "/look/gain"),
+        ("PATH_CHANGED", "/")]
     added = texts[6]["DATA"]
     assert added["TYPE"] == "f" and added["VALUE"] == [0.1] and "RANGE" in added
-    assert texts[-1]["DATA"]["DESCRIPTION"] == "Gain dB"
+    assert texts[-2]["DATA"]["DESCRIPTION"] == "Gain dB"
     s.update([p for p in pars if p.page != "New"], VALUES)
     texts = [json.loads(a.text) for a in s.flush_out() if isinstance(a, SendText)]
-    assert [(t["COMMAND"], t["DATA"]) for t in texts] == [("PATH_REMOVED", "/new/extra"), ("PATH_REMOVED", "/new")]
+    assert [(t["COMMAND"], t["DATA"]) for t in texts] == [("PATH_REMOVED", "/new/extra"), ("PATH_REMOVED", "/new"),
+                                                          ("PATH_CHANGED", "/new")]
 
 
 def test_unchanged_reading_sends_nothing():
@@ -504,7 +508,8 @@ def test_trace_shows_the_tree_changes_sent():
     s.ws_open("a")
     s.update([p for p in PARS if p.name != "Count"], VALUES)
     out = traces(s.flush_out())
-    assert out == ['tx ws a {"COMMAND": "PATH_REMOVED", "DATA": "/look/count"}']
+    assert out == ['tx ws a {"COMMAND": "PATH_REMOVED", "DATA": "/look/count"}',
+                   'tx ws a {"COMMAND": "PATH_CHANGED", "DATA": "/look/count"}']
     s.update(PARS, VALUES)
     out = traces(s.flush_out())
     assert out[0] == 'tx ws a {"COMMAND": "PATH_ADDED", "DATA": "/look/count"}'

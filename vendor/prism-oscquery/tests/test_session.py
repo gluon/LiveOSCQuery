@@ -208,8 +208,8 @@ def test_reconnection_keeps_parameters_whose_type_did_not_change(connected, demo
 
 
 def test_path_added_as_an_address_fetches_the_node_then_listens(connected):
-    a = connected.on_ws_text('{"COMMAND":"PATH_ADDED","DATA":"/ui/new"}', now=1)
-    assert a == [Fetch("node", LAN, 7002, "/ui/new", attempt=1)]
+    assert connected.on_ws_text('{"COMMAND":"PATH_ADDED","DATA":"/ui/new"}', now=1) == []
+    assert of(connected.flush_in(now=1), Fetch) == [Fetch("node", LAN, 7002, "/ui/new", attempt=1)]
     node = {"FULL_PATH": "/ui/new", "TYPE": "i", "VALUE": 3, "RANGE": [{"MIN": 0, "MAX": 9}], "ACCESS": 3}
     assert connected.on_fetch("node", True, json.dumps(node), now=1, path="/ui/new") == []
     a = connected.flush_in(now=1)
@@ -800,9 +800,9 @@ def test_after_a_crossing_an_empty_object_means_no_value_yet(toggled):
     assert toggled.state == "connected"
 
 
-def test_path_changed_as_a_string_reads_the_tree_again(connected):
-    a = connected.on_ws_text(json.dumps({"COMMAND": "PATH_CHANGED", "DATA": "/ui"}), now=1.0)
-    assert a == [Fetch("tree", LAN, 7002, attempt=1)]
+def test_path_changed_reads_the_path_it_names(connected):
+    assert connected.on_ws_text(json.dumps({"COMMAND": "PATH_CHANGED", "DATA": "/ui"}), now=1.0) == []
+    assert of(connected.flush_in(now=1.0), Fetch) == [Fetch("node", LAN, 7002, "/ui", attempt=1)]
 
 
 @pytest.fixture

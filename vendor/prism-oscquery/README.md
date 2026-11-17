@@ -7,10 +7,21 @@ necessary between them: no echo to the sender, crossed writes resolved, values
 sent as one bundle per tick, reconnection by itself, and who follows whom
 (`?PEERS`, `CLIENT_NAME`).
 
+`PEERS` and `CLIENT_NAME` are two optional extensions to the OSCQuery
+proposal, which PRISM proposes for it: a client gives its name with the
+WebSocket command `CLIENT_NAME`, and `GET /?PEERS` lists the clients of a
+device, their names and what each one listens to. A server declares each in
+the `EXTENSIONS` of its `HOST_INFO`, as the proposal provides for its
+optional attributes, and a client uses one only on a server that declares
+it. Both are backward compatible: a client or a server that does not know
+them works with this package as with any other, and `proposal_only=True`
+turns them off with every other extension of the package (see
+[Extensions](#extensions)).
+
 Made at [PRISM](https://www.prism.cnrs.fr/) (CNRS). MIT licence.
 
-Version 0.4.0, 2026-11-12:
-[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.4.0).
+Version 0.5.0, 2026-11-17:
+[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.0).
 The same code is the core of the TouchDesigner component
 `oscquery` of [prism-td-components](https://gitlab.prism.cnrs.fr/labo/outils/prism-td-components),
 which embeds a frozen copy of a version of this package and is not where it is
@@ -38,12 +49,12 @@ token, as in the lab's GitLab onboarding guide). `pip` also needs PyPI, for
 `websockets`, `zeroconf` and the build backend `hatchling`. The package is not
 on PyPI.
 
-In a venv, at a version tag, here `v0.4.0` (the tags are listed on the
+In a venv, at a version tag, here `v0.5.0` (the tags are listed on the
 repository's GitLab page; `@main` takes the latest work, untagged):
 
 ```
 python3 -m venv .venv
-.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.4.0"
+.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.5.0"
 ```
 
 or from a clone:
@@ -123,7 +134,7 @@ if the two crossed.
 ## Examples
 
 Each one runs as it is, takes `--help`, and is run by a test of
-`tests/test_net_examples.py`.
+`tests/test_net_examples.py` (`async_host.py`: of `tests/test_async_host.py`).
 
 | Example | What it shows | Page |
 |---|---|---|
@@ -131,6 +142,7 @@ Each one runs as it is, takes `--help`, and is run by a test of
 | [`examples/client.py`](examples/client.py) | following a device by host and port, or by its name over mDNS | [docs/examples/client.md](docs/examples/client.md) |
 | [`examples/bridge.py`](examples/bridge.py) | a parameter of one device follows a parameter of another | [docs/examples/bridge.md](docs/examples/bridge.md) |
 | [`examples/peers.py`](examples/peers.py) | who follows a device and what each one listens to, read from `?PEERS` with urllib | [docs/examples/peers.md](docs/examples/peers.md) |
+| [`examples/async_host.py`](examples/async_host.py) | a host with a thread and a model of its own, with the public API only: what is listened to, writes applied later, the tree changed while serving | [docs/examples/async_host.md](docs/examples/async_host.md) |
 
 ## Conformance to the OSCQuery proposal
 
@@ -142,11 +154,11 @@ version number and has no security: neither does this package (see Limits).
 |---|---|---|---|
 | HTTP 1.1 server; WebSocket on the same port or another (l. 52) | HTTP and WebSocket on one port | WebSocket on `WS_PORT` if published, else on the HTTP port | `test_host_info_answers_on_the_http_port`; `WS_PORT` itself: not by a test |
 | Path of the URL is the OSC address (l. 63) | yes | yes | `test_tree_subtree_attribute_and_errors` |
-| Query of the URL is one attribute (l. 64) | yes; an attribute it does not know: 204, without a body | asks `?HOST_INFO` and `?VALUE` | `test_an_unknown_attribute_is_204_without_a_body` |
+| Query of the URL is one attribute (l. 64) | yes; a node attribute of the proposal it does not serve (`TAGS`, `OVERLOADS`, `HTML`), or a declared extension that is no attribute of the node: 204, without a body | asks `?HOST_INFO` and `?VALUE` | `test_a_node_attribute_of_the_proposal_we_do_not_serve_is_204_without_a_body`, `test_a_declared_extension_that_is_no_attribute_of_this_node_is_204` |
 | Fragment stripped and disregarded (l. 65) | yes | sends none | `test_the_fragment_of_a_path_is_disregarded` |
 | JSON answers, `application/json` (l. 66) | yes | yes | not by a test |
 | mDNS, `_oscjson._tcp.` (l. 67) | announced with the `mdns` extra, withdrawn at close | finds a device by its name with the `mdns` extra | `test_the_device_is_announced_where_it_listens_and_withdrawn_at_close`, `test_a_device_is_followed_by_its_name`; on real mDNS, `test_the_client_follows_a_device_by_its_name` (run with `PRISM_MDNS_TESTS=1`) |
-| Errors 204 and 400 (l. 70, 71) | 204 for an attribute it does not know, as l. 64 says; l. 71 says 400 for the same case | treats any error as a failed request | `test_an_unknown_attribute_is_204_without_a_body` |
+| Errors 204 and 400 (l. 70, 71) | 400 for an attribute outside the proposal and outside what `EXTENSIONS` declares, even beside one it serves (`/f?VALUE&BOGUS`); 204 as above (D-0063, the cases of libossia prism.14) | treats any error as a failed request | `test_an_attribute_outside_the_proposal_and_our_extensions_is_400`, `test_the_server_answers_the_same` |
 | Error 404 (l. 72) | for an address it does not have | as above | `test_an_unknown_path_is_not_found` |
 | Error 408, made by the client (l. 73) | | a request with no answer in time fails, and the connection is tried again | not by a test |
 | `FULL_PATH`, `CONTENTS`, `TYPE` (l. 79 to 81) | yes; a container has `ACCESS` 0 and no `TYPE` | yes; a leaf without `TYPE` or `FULL_PATH` is refused | `test_tree_subtree_attribute_and_errors`, `test_leaf_without_type_or_path_is_refused` |
@@ -160,14 +172,14 @@ version number and has no security: neither does this package (see Limits).
 | `VALUE` (l. 100 to 102) | yes; a value not yet defined: `{}` | reads it; `{}` means no value yet | `test_a_value_not_yet_defined_is_an_empty_object`, `test_after_a_crossing_an_empty_object_means_no_value_yet` |
 | `RANGE`: `MIN`, `MAX`, `VALS` (l. 103 to 106) | `MIN` and `MAX` for numbers, `VALS` for a menu | yes; `VALS` on a string makes a menu | `test_float_range_follows_the_clamps`, `test_menu_publishes_its_names_and_strmenu_none`, `test_every_type_case` |
 | `DESCRIPTION` (l. 107) | yes | read, not given by the API | `test_tree_subtree_attribute_and_errors` |
-| `TAGS` (l. 108) | no | read, not given by the API | not by a test |
+| `TAGS` (l. 108) | no; `?TAGS` is 204 | read, not given by the API | `test_a_node_attribute_of_the_proposal_we_do_not_serve_is_204_without_a_body` |
 | `EXTENDED_TYPE` (l. 109) | colors only, one name per component: `color.rgb.r`, `color.rgb.g`, `color.rgb.b` and `color.rgb.a`, the names libossia reads (the proposal's example, l. 477, writes `color.rgba.r` and the like) | a color is recognised by these names, in `EXTENDED_TYPE` or in `UNIT` | `test_rgb_and_rgba_carry_their_components_in_extended_type`, `test_color_as_libossia_writes_it` |
 | `UNIT` (l. 110) | declared; no leaf carries one | read for colors (above), given in `ParSpec.units` | `test_describe_gives_access_type_range_and_unit` |
 | `CRITICAL` (l. 111) | every leaf `true`, so that libossia writes on the WebSocket | writes on the WebSocket in any case | `test_every_leaf_is_critical_so_libossia_writes_on_the_websocket` |
 | `CLIPMODE` (l. 112) | published; what clients write is bounded as it says | bounds its own writes as it says | `test_clipmode_of_each_side`, `test_decode_bounds_as_the_clipmode_says`, `test_write_is_clamped_and_typed` |
-| `OVERLOADS` (l. 113) | no | no | |
-| `HTML` (l. 114) | no | no | |
-| A supported attribute absent from a node (l. 117; `{}`, l. 338 to 346) | `{}` for an attribute it knows that the node does not have | reads `{}` | `test_a_known_attribute_a_node_does_not_have_is_an_empty_object` |
+| `OVERLOADS` (l. 113) | no; `?OVERLOADS` is 204 | no | `test_a_node_attribute_of_the_proposal_we_do_not_serve_is_204_without_a_body` |
+| `HTML` (l. 114) | no; `?HTML` is 204 | no | `test_a_node_attribute_of_the_proposal_we_do_not_serve_is_204_without_a_body` |
+| A supported attribute absent from a node (l. 117; `{}`, l. 338 to 346) | `{}` for an attribute it serves that the node does not have (`?UNIT` on a float) | reads `{}` | `test_a_known_attribute_a_node_does_not_have_is_an_empty_object`, `test_a_served_attribute_the_node_does_not_have_is_an_empty_object` |
 | One item per type; brackets make inner arrays (l. 118, 119) | publishes no brackets | reads inner arrays; a numeric `TYPE` with brackets such as `i[ff]i` becomes a parameter of its values | `test_nested_arrays_follow_the_brackets_of_the_type`, `test_a_type_with_brackets_also_reads_a_flat_array` |
 | `null` as a placeholder (l. 120) | | yes | `test_null_booleans_take_their_value_from_the_typetag` |
 | One value for all elements (l. 121) | always arrays | yes | `test_a_single_value_stands_for_every_element`, `test_a_single_value_may_stand_for_the_elements_of_an_inner_array` |
@@ -179,8 +191,8 @@ version number and has no security: neither does this package (see Limits).
 | `LISTEN` is specific to the address (l. 151) | yes: a container delivers only its own address | | `test_listen_on_a_container_delivers_only_that_address` |
 | Connection broken: listen again (l. 152) | forgets the client | reconnects by itself and listens again | `test_closed_websocket_retries_with_a_growing_delay`, `test_reconnection_keeps_parameters_whose_type_did_not_change` |
 | `IGNORE` (l. 153, 154) | yes | | `test_ignore_stops_the_values`, `test_listen_and_ignore` |
-| `PATH_CHANGED` (l. 158 to 160) | not sent and not declared: it sends `PATH_ADDED` and `PATH_REMOVED` | reads it, as a string or as an object, and reads the tree again | `test_path_changed_as_a_string_reads_the_tree_again`, `test_path_changed_carries_a_string_in_the_proposal` |
-| `PATH_RENAMED` (l. 161 to 165) | no: addresses are not renamed | reads the tree again | `test_other_commands` (read); reading the tree again: not by a test |
+| `PATH_CHANGED` (l. 158 to 160) | declared; every batch of changes of the structure ends with one, at the highest path common to all it removed, renamed or added (l. 160), after the `PATH_REMOVED`, `PATH_RENAMED` and `PATH_ADDED` it sums up | reads the path it names, one reading at a time | `test_a_batch_ends_with_one_path_changed_at_the_highest_common_path`, `test_a_batch_of_the_server_ends_with_one_path_changed`; client: `test_one_reading_at_a_time_and_the_changes_meanwhile_make_one_more`, `test_the_whole_tree_is_never_read_for_a_change`, `test_path_changed_carries_a_string_in_the_proposal` |
+| `PATH_RENAMED` (l. 161 to 165) | declared; `rename()` sends one with `OLD` and `NEW`, and the clients that listened to the old addresses listen to the new ones (l. 165) | applies it without reading anything, and keeps the values | `test_a_renaming_gives_old_and_new`, `test_a_container_is_renamed_and_its_listeners_follow`; client: `test_a_renaming_is_applied_without_reading_anything` |
 | `PATH_REMOVED` (l. 166) | yes, per tick | yes | `test_a_parameter_removed_while_serving_is_announced`, `test_path_removed_rebuilds_without_the_subtree` |
 | `PATH_ADDED` (l. 167) | the address, as libossia sends it, then `ATTRIBUTES_CHANGED` with the node | takes the address or the node | `test_tree_changes_are_batched_and_libossia_gets_the_node`, `test_path_added_as_libossia_sends_it_and_as_a_node` |
 
@@ -188,14 +200,18 @@ version number and has no security: neither does this package (see Limits).
 
 ### PRISM extensions
 
-Each is declared in the `EXTENSIONS` of the server's `HOST_INFO`; the client uses
-it only on a server that declares it. `?PEERS` and `CLIENT_NAME` are the names
+Optional extensions to the OSCQuery proposal. Each is declared in the
+`EXTENSIONS` of the server's `HOST_INFO`, and the client uses it only on a server
+that declares it: backward compatible with any client or server of the
+proposal. `OscQueryServer(..., proposal_only=True)` declares, sends and serves
+none of them, nor what it speaks of libossia (below): `?PEERS` and
+`?PRISM_CONNECTIONS` are then 400, `CLIENT_NAME` and `PRISM_NAME` ignored (0.5.0). `?PEERS` and `CLIENT_NAME` are the names
 PRISM proposes for OSCQuery; `?PRISM_CONNECTIONS` and `PRISM_NAME` are the
 earlier names, kept until PRISM's other clients use the new ones, then removed.
 
 | Key | What it does | Server | Client | Since | Test |
 |---|---|---|---|---|---|
-| `PEERS` | `GET /?PEERS`, at the root only: `CLIENTS` (`IP`, `PORT`, `NAME`, `OSC_PORT`, `SENDER_PORT`, `LISTEN`, `PACKETS`) and `SENDERS`, the UDP sources that are no client (`IP`, `PORT`, `PACKETS`, `LAST_MS`), most recent first. A field it cannot fill is omitted. On another path, as an attribute it does not know | answers it; `peers()` gives the same | | 0.4.0 | `tests/test_peers.py`, `test_peers_is_served_over_http_and_by_the_api` |
+| `PEERS` | `GET /?PEERS`, at the root only: `CLIENTS` (`IP`, `PORT`, `NAME`, `OSC_PORT`, `SENDER_PORT`, `LISTEN`, `PACKETS`) and `SENDERS`, the UDP sources that are no client (`IP`, `PORT`, `PACKETS`, `LAST_MS`), most recent first. A field it cannot fill is omitted. On another path: 204 | answers it; `peers()` gives the same | | 0.4.0 | `tests/test_peers.py`, `test_peers_is_served_over_http_and_by_the_api` |
 | `CLIENT_NAME` | WebSocket text `{"COMMAND": "CLIENT_NAME", "DATA": "<name>"}`: the name the server shows for that client in `?PEERS` | accepts it, for that connection | sends `name=` on each connection | 0.4.0 | `test_a_client_name_shows_in_peers`, `test_the_client_gives_client_name_to_a_server_that_declares_it`, `test_the_device_sees_the_name_of_the_client` |
 | `PRISM_CONNECTIONS` | `GET /?PRISM_CONNECTIONS`, on any path: the keys of `?PEERS` in the format of ossia-prism `2.1.0+prism.10` (`""` and 0 for what is unknown, senders oldest first) | answers it; `connections()` gives the same | | 0.3.3 | `test_prism_connections_lists_clients_and_senders_as_libossia_does`, `test_prism_connections_shows_the_name_a_client_gave` |
 | `PRISM_NAME`, implied by `PRISM_CONNECTIONS` | the earlier `CLIENT_NAME` | accepts it | sends it to a server that declares `PRISM_CONNECTIONS` and not `CLIENT_NAME`; never both | 0.3.5 | `test_the_client_gives_its_name_to_a_server_that_declares_prism_connections`, `test_a_server_that_declares_both_gets_client_name_only` |
@@ -206,7 +222,7 @@ Not in the proposal, spoken by libossia (Max, Unity, score):
 
 | Key | Server | Client | Test |
 |---|---|---|---|
-| `ATTRIBUTES_CHANGED` | declared; sent with the node after `PATH_ADDED` | reads the node again at the next tick | `test_tree_changes_are_batched_and_libossia_gets_the_node`, `test_attributes_changed_reads_the_node_at_the_frame_start` |
+| `ATTRIBUTES_CHANGED` | declared; sent with the node after `PATH_ADDED` | applies the node it carries, without reading it (0.5.0); without the node, reads it through the one-reading-at-a-time queue of `PATH_CHANGED` | `test_tree_changes_are_batched_and_libossia_gets_the_node`, `test_the_node_carried_is_applied_without_a_reading`, `test_without_the_node_the_readings_go_one_at_a_time` |
 | `OSC_STREAMING`, `START_OSC_STREAMING` | declared; the UDP ports a client gives (`LOCAL_SERVER_PORT`, `LOCAL_SENDER_PORT`) make its datagrams its own: not echoed to it | sends it only to a device that declares `OSC_STREAMING`, and only when writing over UDP | `test_a_udp_write_from_the_sender_port_a_client_announced_is_not_echoed_to_it`, `test_a_device_that_does_not_declare_osc_streaming_is_not_sent_the_command`, `test_a_client_writing_over_udp_declares_its_port_for_both_roles` |
 
 ## Functions
@@ -222,6 +238,13 @@ which makes it a package, came with 0.4.0.
 | Server: publish parameters of every type | `OscQueryServer`, `add_float`, `add_int`, `add_bool`, `add_string`, `add_menu`, `add_rgb`, `add_rgba`, `add_pulse` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_the_tree_and_a_value_are_served`, `test_vectors_and_colors_are_values_of_several_components`, `test_booleans_are_served_as_booleans` |
 | Server: parameters added and removed while it serves | `add_*`, `remove` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_a_parameter_added_while_serving_is_announced`, `test_a_parameter_removed_while_serving_is_announced` |
 | Server: set, get and fire, from any thread, type and bounds kept | `set`, `get`, `pulse` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_set_keeps_the_type_and_the_bounds_of_the_leaf` |
+| Server: declaring leaves in linear time; only what changed published and compared | `add_*`, `remove`, `set` | 0.5.0 | [API](docs/api.md#parameters) | `test_declaring_leaves_takes_linear_time`, `test_one_leaf_added_to_a_large_device_is_published_alone`, `test_a_tick_compares_only_the_values_set_since_the_last_one` |
+| Server: a container removed, a leaf or a container renamed (listeners follow), a container described, write-only leaves, changes grouped | `remove`, `rename`, `describe`, `writeonly=`, `batch` | 0.5.0 | [API](docs/api.md#parameters) | `tests/test_structure.py`, `tests/test_path_changed.py` |
+| Server: the first client that listens to a leaf and the last one that stops, the counts | `on_listen`, `listeners`, `listen_counts` | 0.5.0 | [API](docs/api.md#who-follows-it) | `tests/test_listeners.py` |
+| Server: a client's write handed to the host, applied when it can, the real value back to the writer if it differs | `on_write`, `Write`, `applied`, `set(after=)` | 0.5.0 | [API](docs/api.md#what-clients-write) | `tests/test_writes.py` |
+| Server: the tree written a slice at a time, its ETag, a reply bounded by its reader's inactivity | `http_idle_timeout` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `test_the_server_and_its_host_keep_ticking_while_the_tree_is_read`, `test_a_slow_reader_gets_the_whole_tree_past_the_handshake_bound`, `test_the_server_tags_the_tree_and_answers_304_while_it_is_unchanged` |
+| Server: the proposal only, no extension of ours | `proposal_only` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `tests/test_proposal_only.py` |
+| Server: announced again when the machine's addresses change | `announce` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `tests/test_announce_again.py` |
 | Server: what clients write | `on_change` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_write_over_the_websocket_is_applied_relayed_and_not_echoed` |
 | Server: ports, 0 for a free one, a port taken raises | `http_port`, `osc_port`, `start` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_a_taken_port_raises_from_start`, `test_close_frees_the_ports_and_leaves_no_thread` |
 | Server: listen everywhere, on this machine or one interface; the announcement follows | `listen`, `interface` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_the_device_is_announced_where_it_listens_and_withdrawn_at_close` |
@@ -232,7 +255,7 @@ which makes it a package, came with 0.4.0.
 | Server: a write refused or bounded sends the real value back to its writer | | 0.2.0 | [How it runs](#how-it-runs) | `test_a_refused_write_sends_the_real_value_back_to_its_sender_only`, `test_a_write_beyond_the_range_is_bounded_and_its_writer_told` |
 | Server: a write that crossed a value sent to its writer goes back to it | | 0.3.2 | [How it runs](#how-it-runs) | `test_a_write_that_crossed_a_value_sent_to_its_sender_goes_back_to_it`, `test_the_answer_to_a_crossing_write_does_not_make_the_next_writes_crossings` |
 | Server: values over UDP, a client's declared sender port its own | `START_OSC_STREAMING` | 0.3.3 | [libossia](#what-it-speaks-of-libossia) | `test_udp_values_reach_every_websocket_listener`, `test_a_datagram_from_the_port_a_client_declared_is_not_echoed_to_it` |
-| Server: tree changes, per tick | `PATH_ADDED`, `PATH_REMOVED`, `ATTRIBUTES_CHANGED` | 0.2.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_tree_changes_are_batched_and_libossia_gets_the_node` |
+| Server: tree changes, per tick | `PATH_ADDED`, `PATH_REMOVED`, `ATTRIBUTES_CHANGED`; `PATH_RENAMED`, `PATH_CHANGED` | 0.2.0; `PATH_RENAMED` and `PATH_CHANGED` 0.5.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_tree_changes_are_batched_and_libossia_gets_the_node` |
 | Server: pings its clients, drops one silent for 15 s | | 0.2.0 | [Limits](#limits) | `test_a_client_gets_pings_and_stays_while_it_answers`, `test_a_silent_client_is_dropped_once_and_gets_nothing_more` |
 | Server: who follows it | `?PEERS`, `CLIENT_NAME`, `peers()` | 0.4.0 | [Extensions](#prism-extensions) | `tests/test_peers.py`, `test_peers_is_served_over_http_and_by_the_api` |
 | Server: who follows it, earlier names | `?PRISM_CONNECTIONS`, `PRISM_NAME`, `connections()` | 0.3.3 | [Extensions](#prism-extensions) | `test_prism_connections_lists_clients_and_senders_as_libossia_does`, `test_prism_connections_shows_the_name_a_client_gave` |
@@ -242,6 +265,10 @@ which makes it a package, came with 0.4.0.
 | Client: the device's parameters, their values, its state | `parameters`, `get`, `state`, `wait_connected` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_connecting_reads_the_tree_and_the_values` |
 | Client: every type both ways | `set`, `pulse`, `on_change` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_every_type_goes_both_ways` |
 | Client: tree and status callbacks | `on_tree`, `on_status` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_parameter_added_on_the_device_appears`, `test_status_is_reported` |
+| Client: what it listens to, chosen and changed | `listen=`, `listen`, `ignore` | 0.5.0 | [API](docs/api.md#oscqueryclient) | `test_a_client_that_listens_to_nothing_sends_no_listen_until_asked`, `test_a_chosen_address_is_listened_to_when_it_appears`, `test_listening_to_all_but_some` |
+| Client: a device of 340,000 leaves followed: `LISTEN` in batches, a step timed out without a byte, a tree kept by its ETag, decoded without stalling its host | | 0.5.0 | [API](docs/api.md#oscqueryclient) | `tests/test_client_large_tree.py`, `tests/test_client_stall.py` |
+| Client: a name reached over IPv4 | | 0.5.0 | [API](docs/api.md#oscqueryclient) | `test_localhost_is_reached_over_ipv4_on_a_dual_stack_server` |
+| Client: a `PATH_CHANGED` reads its path only, one reading at a time; a `PATH_RENAMED` read nothing | `PATH_CHANGED`, `PATH_RENAMED` | 0.5.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `tests/test_client_changes.py` |
 | Client: a leaf becomes a parameter of its type, or is skipped and logged | `ParSpec` | 0.1.0 | [API](docs/api.md#parspec) | `test_every_type_case`, `test_demo_specs` |
 | Client: a color by its component names becomes RGB or RGBA | `ParSpec.style` | 0.2.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_color_as_libossia_writes_it`, `test_the_client_reads_the_published_color_as_rgb` |
 | Client: writes bounded as `CLIPMODE` says; read-only refused locally | `set` | 0.1.0 | [API](docs/api.md#oscqueryclient) | `test_write_is_clamped_and_typed`, `test_clamp_follows_the_owner_clipmode`, `test_read_only_is_refused_locally` |
@@ -263,6 +290,7 @@ which makes it a package, came with 0.4.0.
 | Example: following a device, by address or by name | `examples/client.py` | 0.4.0 | [page](docs/examples/client.md) | `test_the_examples_run_against_each_other`; by name, `test_the_client_follows_a_device_by_its_name` (`PRISM_MDNS_TESTS=1`) |
 | Example: a bridge between two devices | `examples/bridge.py` | 0.4.0 | [page](docs/examples/bridge.md) | `test_the_bridge_makes_a_parameter_of_one_device_follow_one_of_another` |
 | Example: who follows a device | `examples/peers.py` | 0.4.0 | [page](docs/examples/peers.md) | `test_peers_shows_who_follows_a_device_and_what_each_one_listens_to`, `test_peers_says_so_when_a_device_does_not_declare_peers` |
+| Example: a host with a thread and a model of its own | `examples/async_host.py` | 0.5.0 | [page](docs/examples/async_host.md) | `tests/test_async_host.py` |
 
 ## Limits
 
@@ -275,14 +303,36 @@ which makes it a package, came with 0.4.0.
   components, `h`, `d`, `t`, `S`, `c`, `r`, `b`, `m`, non-numeric mixes, and
   `ACCESS` 0.
 - A client rereads the whole tree on each reconnection, keeping what did not
-  change.
+  change, unless the server says the tree is unchanged (`ETag`, answered 304).
+- Once after reading a whole large tree, a host thread in the client's process
+  is held by one full collection of Python's garbage collector, which walks
+  every object of the tree; the reading itself no longer holds the host.
+  Measured on 342,992 leaves (80.5 MB), Apple M1 Max, Python 3.11, on mains:
+  320 to 340 ms once after the reading at the connection, about 510 ms when
+  the whole tree is read again while the previous one is held (a reconnection
+  without a 304, a `PATH_CHANGED` on a path that holds nearly all of it).
+  Connected for 10 minutes afterwards, 1,000 values per second: no full
+  collection. Readings of one container, what a device that grows sends, make
+  far fewer objects and were not measured on their own. Python 3.11 to 3.14.
 - A client notices a device gone without closing only if it answered a ping
   before: a device that never answers is left alone.
 - A server does not send values to a client's UDP port: values leave on the
   WebSocket.
 - A client writes on the WebSocket unless `session.write_udp` is set.
-- No `PATH_RENAMED`, `OVERLOADS`, `TAGS` or `HTML` from the server (see the
-  conformance table).
+- No `OVERLOADS`, `TAGS` or `HTML` from the server (see the conformance
+  table).
+- The `PATH_CHANGED` that ends a batch names the highest path common to all
+  it changed: a batch that touches two tracks names their parent, and a
+  client that reloads on `PATH_CHANGED`, this package's among them, reads
+  all of it again (on a device of 342,992 leaves, a batch under two tracks
+  reads `/tracks`, nearly the whole tree). Changes made in separate batches
+  name each their own path. The client reads one path at a time and nothing
+  else for it: a `PATH_CHANGED` whose path, or an ancestor of it, is already
+  waiting to be read is not read apart; one that arrives while its path is
+  being read makes one more reading after it, never more, since the reading
+  under way may predate it (D-0066, as in libossia prism.14). On the large tree
+  bench, 8 batches 0.5 s apart give 3 readings of `/tracks` and none of a
+  leaf.
 - Tested on macOS only. The examples and the cross bench were not run on Windows
   or Linux.
 

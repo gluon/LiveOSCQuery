@@ -1,6 +1,6 @@
 # API reference
 
-Version 0.4.0. Two layers:
+Version 0.5.0. Two layers:
 
 - `prism_oscquery.net`: `OscQueryServer` and `OscQueryClient`, on real sockets.
   This is the API for a Python program.
@@ -18,7 +18,8 @@ from any thread, callbacks on the object's thread. See the README, How it runs.
 ## OscQueryServer
 
 ```python
-OscQueryServer(name, http_port=7110, osc_port=7111, listen="", announce=True, interface="", rate=60.0)
+OscQueryServer(name, http_port=7110, osc_port=7111, listen="", announce=True, interface="", rate=60.0,
+               http_idle_timeout=30.0, proposal_only=False)
 ```
 
 A device that publishes parameters over OSCQuery.
@@ -32,6 +33,13 @@ A device that publishes parameters over OSCQuery.
 | `announce` | `True` | announce over mDNS (`_oscjson._tcp`), with the `mdns` extra. Without `zeroconf` it logs `not announced` and serves anyway |
 | `interface` | `""` | the interface to announce on, when `listen` is empty |
 | `rate` | 60.0 | ticks per second |
+| `http_idle_timeout` | 30.0 | seconds an HTTP reply waits for a reader that takes nothing, then is cut; a reply takes as long as its reader needs otherwise (0.5.0). A connection must still send its request, and a WebSocket open, within 10 s |
+| `proposal_only` | `False` | speak the OSCQuery proposal and nothing else (0.5.0): `HOST_INFO` declares no extension outside it, the server sends none (no `ATTRIBUTES_CHANGED`: what it said goes into the `PATH_CHANGED`) and serves none (`?PEERS` and `?PRISM_CONNECTIONS` are 400; `CLIENT_NAME`, `PRISM_NAME` and `START_OSC_STREAMING` are ignored). `False` is the behaviour of 0.4.0 |
+
+A reading of the tree carries an `ETag`; a request whose `If-None-Match` is the
+tree's current one is answered 304, without the tree (0.5.0). The tree is
+written a slice of 4,000 leaves at a time, the server's tick running between
+two slices.
 
 | Attribute | Meaning |
 |---|---|
@@ -42,9 +50,13 @@ A device that publishes parameters over OSCQuery.
 
 Each `add_*` takes an OSC address: any depth, case kept, none of `#*,?[]{}` or
 spaces. A leaf cannot also be the container of another leaf: `ValueError`
-`"/a conflicts with /a/b"`, and the same for an address added twice. Parameters
-may be added and removed while it serves; clients get `PATH_ADDED` and
-`PATH_REMOVED` at the next tick.
+`"/a conflicts with /a/b"`, and the same for an address added twice. The check
+costs the depth of the address, not the size of the tree: 342,992 leaves are
+declared in 3.8 s (0.5.0; each call compared its address with every leaf
+before). Parameters may be added, removed and renamed while it serves; only
+what changed is published, at the next tick: `PATH_REMOVED`, `PATH_RENAMED`,
+`PATH_ADDED` with `ATTRIBUTES_CHANGED`, then one `PATH_CHANGED` at the highest
+path common to all the tick changed (0.5.0).
 
 | Method | Defaults | Publishes |
 |---|---|---|
@@ -56,31 +68,53 @@ may be added and removed while it serves; clients get `PATH_ADDED` and
 | `add_rgb(address, value=(0.0, 0.0, 0.0), readonly=False, description="")` | | `fff`, `EXTENDED_TYPE` `color.rgb.r`, `.g`, `.b` |
 | `add_rgba(address, value=(0.0, 0.0, 0.0, 1.0), readonly=False, description="")` | | `ffff`, `EXTENDED_TYPE` `color.rgb.r`, `.g`, `.b`, `.a` |
 | `add_pulse(address, description="")` | | `I`, an impulse without value |
-| `remove(address)` | | `KeyError` for an unknown address |
+| `remove(path)` | | a leaf, or a container with every leaf below it (0.5.0): one `PATH_REMOVED` for `path`. `KeyError` for a path that is neither |
+| `rename(old, new)` | | move a leaf or a container, with everything below it, its values and its listeners: one `PATH_RENAMED` with `OLD` and `NEW`; the clients that listened to the old addresses get the values of the new ones without a new `LISTEN` (proposal, l. 165). `KeyError` for an `old` that is not there, `ValueError` for a `new` that is not an OSC address, is taken, or is inside `old` (0.5.0) |
+| `describe(path, text)` | | the `DESCRIPTION` of a container, written before its `CONTENTS`; `KeyError` for a path that is not a container (0.5.0) |
+| `with batch():` | | the `add_*()`, `remove()`, `rename()` and `describe()` made inside it are published together, at the first tick after it ends: one set of commands, one `PATH_CHANGED` (0.5.0) |
 
 `clip` is `"none"`, `"low"`, `"high"` or `"both"`: which of `min` and `max`
 bound the values, published as `CLIPMODE`. The range is published in any case.
-`readonly=True` publishes `ACCESS` 1 and refuses clients' writes; otherwise
-`ACCESS` 3. `description` is published as `DESCRIPTION`, the address when it is
+`readonly=True` publishes `ACCESS` 1 and refuses clients' writes;
+`writeonly=True` (every `add_*` but `add_pulse`, 0.5.0) publishes `ACCESS` 2,
+no `VALUE`, `?VALUE` answered 204, and `set()` on it raises `ValueError`;
+otherwise `ACCESS` 3. `description` is published as `DESCRIPTION`, the address when it is
 empty. Every leaf is `CRITICAL`.
 
 ### Values
 
 | Method | Meaning |
 |---|---|
-| `set(address, *values)` | set a value, from any thread: `set("/a", 1.0)`, `set("/v", 1.0, 2.0)` or `set("/v", (1.0, 2.0))`. Bounded as `clip` says, an int rounded. `KeyError` for an unknown address, `ValueError` for a value that does not fit (wrong count, a menu name not among the names, a pulse). It reaches every client that listens, at the next tick |
+| `set(address, *values, after=None)` | set a value, from any thread: `set("/a", 1.0)`, `set("/v", 1.0, 2.0)` or `set("/v", (1.0, 2.0))`. Bounded as `clip` says, an int rounded. `KeyError` for an unknown address, `ValueError` for a value that does not fit (wrong count, a menu name not among the names, a pulse, a write-only leaf). It reaches every client that listens, at the next tick; only the values set since the last tick are compared (0.5.0). `after`: the `number` of the last write the host had applied when it read the value (`on_write(defer=True)`); a value read before a newer write is dropped (0.5.0) |
 | `pulse(address)` | fire a pulse; `ValueError` if the address is not one |
 | `get(address)` | the values as a tuple, or `None` for a pulse or an unknown address. A `set()` shows here from the next tick |
+
+### What clients write
+
+| Method | Meaning |
+|---|---|
+| `on_write(callback, defer=False)` | `callback(write)`, a `Write`, for each value a client writes (0.5.0). Without `defer`, after the value is applied, as `on_change()`. With `defer=True`, the value is neither applied nor sent: the host applies it when it can, by its own rule, then calls `applied()` |
+| `applied(write, *values)` | the host applied `write` and holds `values`, from any thread: they go to the clients that listen, the writer excepted if it got what it wrote, the writer too if they differ (a bound, a refusal). A write older than the last one handed for its address is dropped: a newer one is on its way (0.5.0) |
+
+`Write` (`prism_oscquery.net.server.Write`, a dataclass): `address`; `values`,
+bounded as its `CLIPMODE` says; `client`, who wrote it; `arrived`, when it was
+received (`time.monotonic()`); `number`, its rank among the writes handed to
+the host, for `set(after=)`.
 
 ### Who follows it
 
 | Method | Meaning |
 |---|---|
+| `on_listen(callback)` | `callback(address, listening, count, why)` when the first client starts listening to a leaf (`True`, 1) and when the last one stops (`False`, 0), whatever the way: `why` is `"LISTEN"`, `"IGNORE"`, `"disconnected"`, `"dropped"` (silence), `"removed"`, `"added"` (listened to before it existed) or `"reset"` (0.5.0) |
+| `listeners(address)` | how many clients listen to `address` now (0.5.0) |
+| `listen_counts()` | address to how many clients listen to it (0.5.0) |
 | `peers()` | the answer of `?PEERS`, as a dict: `CLIENTS` and `SENDERS` (README, Extensions) |
 | `connections()` | the answer of `?PRISM_CONNECTIONS`, the earlier format |
 
-From another thread, both wait for the server's next tick, at most 5 s; from a
-callback, they answer at once.
+From another thread, the last four wait for the server's next tick, at most 5 s;
+from a callback, they answer at once. `on_listen` and `on_write` run on the
+server's thread: they should not wait. [`examples/async_host.py`](examples/async_host.md)
+uses all of them.
 
 ### Running
 
@@ -94,7 +128,7 @@ callback, they answer at once.
 ## OscQueryClient
 
 ```python
-OscQueryClient(host=None, port=None, device=None, name="python", interface="", rate=60.0)
+OscQueryClient(host=None, port=None, device=None, name="python", interface="", rate=60.0, listen="all")
 ```
 
 Follows one device: reads its tree, listens to every leaf, writes values, and
@@ -108,6 +142,7 @@ reconnects by itself. Give `host` and `port`, or `device`; anything else is
 | `name` | `"python"` | what the device shows for this client: `CLIENT_NAME`, or `PRISM_NAME` on a device that declares `PRISM_CONNECTIONS` only. Sent on each connection |
 | `interface` | `""` | where to look for `device`, and the address of the UDP socket: `""` every interface, `"localhost"`, an interface name or one of its addresses |
 | `rate` | 60.0 | ticks per second |
+| `listen` | `"all"` | what it listens to: `"all"` the device's parameters, `"none"`, or a set of addresses; an address chosen before it exists is listened to when it appears (0.5.0) |
 
 | Attribute | Meaning |
 |---|---|
@@ -123,10 +158,23 @@ reconnects by itself. Give `host` and `port`, or `device`; anything else is
 | `get(address)` | the last values known, as a tuple, or `None` |
 | `set(address, *values)` | write a value, from any thread, in the same forms as the server's `set()`. Bounded as the device's `CLIPMODE` says; a write to a read-only leaf, or one that does not fit, is refused and logged |
 | `pulse(address)` | fire a pulse of the device |
+| `listen(*addresses)`, `ignore(*addresses)` | receive the values of these addresses too, or stop, from any thread (0.5.0) |
 | `start()`, `close()`, `with client:` | as for the server |
 
-On each reconnection the client reads the whole tree again and keeps the
-parameters whose type did not change. The delay between two attempts doubles,
+A host name is reached at its first IPv4 address; an IPv6 address given as such
+stays IPv6 (0.5.0). `LISTEN` goes 1,024 addresses at a time, while fewer than
+4,096 frames wait for the WebSocket, so that a device of 340,000 leaves is
+listened to in a few seconds (0.5.0). A step of the connection fails after 5 s
+without a byte from the device, not 5 s in all (0.5.0). A large tree is
+decoded on a thread of its own, a node at a time, with the garbage collector
+paused meanwhile (0.5.0; README, Limits).
+
+On each reconnection the client reads the whole tree again, unless the device
+answers its `ETag` with 304, and keeps the parameters whose type did not change.
+A `PATH_CHANGED` reads the path it names, one reading at a time; an
+`ATTRIBUTES_CHANGED` that carries the node is applied without reading it, one
+without the node reads it in the same queue; a `PATH_RENAMED` is applied
+without reading anything, the values kept (0.5.0). The delay between two attempts doubles,
 up to a cap, and is reset by a success. The client pings the device every 5 s; a
 device that answered a ping before and then stays silent for 15 s is taken as
 gone. A device that never answers pings is kept.

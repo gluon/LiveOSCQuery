@@ -8,12 +8,30 @@ In a tick, local changes reach the session before received values are applied
 values received, the session's clock, and what leaves. One UDP socket, bound
 from the start, is both where the values leave from and where they arrive: the
 session declares it to a device that takes values over UDP.
+
+A reading of the tree, or of a node, is decoded a node at a time
+(jsonparts.loads) on a worker thread, then applied; meanwhile the garbage
+collector waits (collector_paused()): the full collections it would start
+among the hundreds of thousands of objects a large tree makes, each holding
+the GIL for as long as it walks them all, are what froze a host thread for up
+to a second. Once the tree is applied, its objects go to the oldest generation
+without being walked (gc.freeze() then gc.unfreeze() at once: nothing stays
+frozen), unless the host froze objects since this module was imported.
+
+A name that resolves to IPv4 and IPv6 addresses (localhost, a name on the
+network) is reached at its first IPv4 address. A server in dual stack would
+otherwise see the client come over IPv6 and send its OSC values there, where
+the client's UDP socket, IPv4 only, never gets them. An IPv6 address given as
+is stays as it is.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import gc
 import http.client
+import socket
 import threading
 import time
 from urllib.parse import urlsplit
@@ -21,9 +39,11 @@ from urllib.parse import urlsplit
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
+from .. import jsonparts
 from ..names import NameTable
 from ..protocol import http_url, ws_url
-from ..session import CloseWs, Fetch, Log, OpenWs, Rebuild, SendBinary, SendText, SendUdp, Session, SetValues, Status
+from ..session import (NOT_MODIFIED, CloseWs, Fetch, Log, OpenWs, Rebuild, SendBinary, SendText, SendUdp, Session,
+                       SetValues, Status)
 from ..values import clamp
 from . import discovery as discovery_mod
 from .host import RATE, Host, Outgoing, flat, log, zeroconf_installed
@@ -37,16 +57,93 @@ def ping_data(n: int) -> bytes:
     return b"oscquery%d" % n
 
 
-def http_get(host: str, port: int, target: str, timeout: float) -> tuple[bool, str]:
-    """(True, body) for a 200, else (False, why). http.client reads chunked replies."""
+_pause = {"count": 0, "was": False, "lock": threading.Lock()}
+# what was frozen when this module was imported: the interpreter's own (Python 3.12 freezes a few hundred
+# objects at its start), or the host's from before; frozen after that, the host's, never unfrozen here
+_FROZEN_AT_IMPORT = gc.get_freeze_count()
+
+
+@contextlib.contextmanager
+def collector_paused():
+    """No collection by the garbage collector while a tree is decoded and
+    applied; afterwards, what it made goes to the oldest generation unwalked,
+    unless the host has frozen objects since this module was imported. Nested
+    and concurrent uses make one pause; a collector the host stopped stays
+    stopped."""
+    with _pause["lock"]:
+        if _pause["count"] == 0:
+            _pause["was"] = gc.isenabled()
+            gc.disable()
+        _pause["count"] += 1
+    try:
+        yield
+    finally:
+        with _pause["lock"]:
+            _pause["count"] -= 1
+            if _pause["count"] == 0 and _pause["was"]:
+                if gc.get_freeze_count() <= _FROZEN_AT_IMPORT:     # the host froze nothing since: unfreeze()
+                    gc.freeze()                                    # undoes no freeze of its own
+                    gc.unfreeze()
+                gc.enable()
+
+
+def _decoded(body):
+    """The JSON of a reading, decoded a node at a time; as it is when it is not
+    JSON, so that the session says why."""
+    try:
+        return jsonparts.loads(body)
+    except ValueError:
+        return body
+
+
+def prefer_ipv4(host: str, port: int) -> str:
+    """The first IPv4 address of `host` when it has one, else `host`."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError:
+        return host             # connecting will tell why
+    for family, _, _, _, address in infos:
+        if family == socket.AF_INET:
+            return address[0]
+    return host
+
+
+PROGRESS_EVERY = 0.25       # seconds between two reports of bytes arriving
+CHUNK = 1 << 20
+
+
+def http_get(host: str, port: int, target: str, timeout: float, progress=None) -> tuple[bool, str]:
+    """(True, body) for a 200, else (False, why)."""
+    return http_fetch(host, port, target, timeout, progress)[:2]
+
+
+def http_fetch(host: str, port: int, target: str, timeout: float, progress=None, etag=None):
+    """(True, body, ETag) for a 200, (True, NOT_MODIFIED, ETag) for a 304 to
+    If-None-Match `etag`, else (False, why, None). http.client reads chunked
+    replies. progress(), if given, is called as the body arrives, at most every
+    PROGRESS_EVERY seconds; timeout bounds each wait for bytes, not the whole."""
     connection = http.client.HTTPConnection(host, port, timeout=timeout)
     try:
-        connection.request("GET", target)
+        connection.request("GET", target, headers={"If-None-Match": etag} if etag else {})
         response = connection.getresponse()
-        body = response.read().decode("utf-8", "replace")
-        return (True, body) if response.status == 200 else (False, f"HTTP {response.status}")
+        if response.status == 304 and etag:
+            response.read()
+            return True, NOT_MODIFIED, response.getheader("ETag") or etag
+        chunks, reported = [], time.monotonic()
+        while True:
+            chunk = response.read1(CHUNK)          # what has arrived, up to CHUNK
+            if not chunk:
+                break
+            chunks.append(chunk)
+            if progress is not None and time.monotonic() - reported >= PROGRESS_EVERY:
+                reported = time.monotonic()
+                progress()
+        body = b"".join(chunks).decode("utf-8", "replace")
+        if response.status != 200:
+            return False, f"HTTP {response.status}", None
+        return True, body, response.getheader("ETag")
     except (OSError, http.client.HTTPException) as e:
-        return False, str(e) or type(e).__name__
+        return False, str(e) or type(e).__name__, None
     finally:
         connection.close()
 
@@ -63,16 +160,18 @@ class OscQueryClient(Host):
     With device="synth" the device is found over mDNS and followed when it comes
     back at another address. It reconnects by itself. name is what the device
     shows in ?PEERS. interface restricts discovery and the UDP socket
-    to localhost, an interface or one of its addresses.
+    to localhost, an interface or one of its addresses. listen is what the
+    client listens to: "all" the device's parameters, "none", or these
+    addresses; listen() and ignore() change it.
     """
 
     def __init__(self, host: str | None = None, port: int | None = None, device: str | None = None,
-                 name: str = "python", interface: str = "", rate: float = RATE):
+                 name: str = "python", interface: str = "", rate: float = RATE, listen="all"):
         super().__init__(rate)
         if bool(device) == (host is not None or port is not None) or (not device and (host is None or port is None)):
             raise ValueError("give host and port, or device")
         self.host, self.port, self.device, self.interface = host, port, device, interface
-        self.session = Session(names=NameTable(), client_name=name)
+        self.session = Session(names=NameTable(), client_name=name, listening=listen)
         self.status = ("idle", "not connected")
         self.udp_port = None
         self._values = {}
@@ -108,6 +207,14 @@ class OscQueryClient(Host):
         values = flat(values)
         self._ops.put(lambda: self._set_local(address, values))
 
+    def listen(self, *addresses) -> None:
+        """Receive the values of these addresses too, from any thread."""
+        self._ops.put(lambda: self._do(self.session.listen(addresses)))
+
+    def ignore(self, *addresses) -> None:
+        """Stop receiving the values of these addresses, from any thread."""
+        self._ops.put(lambda: self._do(self.session.ignore(addresses)))
+
     def pulse(self, address) -> None:
         self._ops.put(lambda: self._do(self.session.user_change(address, [None])))
 
@@ -126,7 +233,7 @@ class OscQueryClient(Host):
         self._drain()                       # before flush_in: see the module's docstring
         self._do(self.session.flush_in(now))
         self._do(self.session.tick(now))
-        self._do(self.session.flush_out(now))
+        self._do(self.session.flush_out(now, len(self._ws.items) if self._ws is not None else 0))
 
     def _set_local(self, address, values) -> None:
         spec = self.session.specs.get(address)
@@ -164,6 +271,9 @@ class OscQueryClient(Host):
                 log.info(a.message)
 
     def _rebuilt(self, a: Rebuild) -> None:
+        for old, new in a.renamed:          # the same parameter at a new address keeps its value
+            if old in self._values:
+                self._values[new] = self._values.pop(old)
         for address in a.removed + a.changed:
             self._values.pop(address, None)
         self._parameters = dict(a.specs)
@@ -231,9 +341,20 @@ class OscQueryClient(Host):
     async def _fetch(self, a: Fetch) -> None:
         parts = urlsplit(http_url(a.host, a.port, a.path, a.query))
         target = parts.path + (f"?{parts.query}" if parts.query else "")
-        ok, body = await asyncio.get_running_loop().run_in_executor(
-            None, http_get, a.host, a.port, target, self.session.timeout)
-        self._do(self.session.on_fetch(a.purpose, ok, body, time.monotonic(), a.path or "/", a.attempt))
+        loop = asyncio.get_running_loop()
+
+        def progress():
+            loop.call_soon_threadsafe(lambda: self.session.progress(time.monotonic()))
+        ok, body, tag = await loop.run_in_executor(
+            None, lambda: http_fetch(prefer_ipv4(a.host, a.port), a.port, target, self.session.timeout, progress,
+                                     a.etag))
+        with collector_paused() if ok and isinstance(body, str) and a.purpose in ("tree", "node") \
+                else contextlib.nullcontext():
+            if ok and isinstance(body, str) and a.purpose in ("tree", "node"):
+                body = await loop.run_in_executor(None, _decoded, body)
+            actions = self.session.on_fetch(a.purpose, ok, body, time.monotonic(), a.path or "/", a.attempt, tag)
+            self.session.progress(time.monotonic())     # reading the reply took the host its own time
+            self._do(actions)
 
     def _open_ws(self, host, port) -> None:
         self._close_ws()
@@ -273,7 +394,8 @@ class OscQueryClient(Host):
     async def _websocket(self, generation, host, port) -> None:
         now = time.monotonic
         try:
-            ws = await connect(ws_url(host, port, None), compression=None, proxy=None, max_size=None, close_timeout=1,
+            address = await asyncio.get_running_loop().run_in_executor(None, prefer_ipv4, host, port)
+            ws = await connect(ws_url(address, port, None), compression=None, proxy=None, max_size=None, close_timeout=1,
                                open_timeout=self.session.timeout, ping_interval=None)
         except asyncio.CancelledError:
             raise
@@ -285,7 +407,8 @@ class OscQueryClient(Host):
         if generation != self._generation:
             await ws.close()
             return
-        peer = self._ws = Outgoing(ws, lambda: None)
+        # its own frames never close the connection: LISTEN waits for room (Session.flush_out)
+        peer = self._ws = Outgoing(ws, lambda: None, limit=None)
         writer = asyncio.create_task(peer.run())
         keepalive = asyncio.create_task(self._keepalive(ws))
         self._do(self.session.on_ws_open(now()))

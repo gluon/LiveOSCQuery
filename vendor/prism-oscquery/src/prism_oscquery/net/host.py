@@ -42,17 +42,20 @@ def flat(values) -> tuple:
 
 class Outgoing:
     """The frames for one WebSocket peer, in order, written by a task of their
-    own so that a tick never waits for a peer."""
+    own so that a tick never waits for a peer. Past `limit` frames waiting
+    (MAX_QUEUED unless given; None: no limit) the peer is closed: a server
+    does not keep encoding for a client that does not read."""
 
-    def __init__(self, ws, on_pong):
-        self.ws, self.on_pong = ws, on_pong
+    def __init__(self, ws, on_pong, limit=...):
+        self.ws, self.on_pong, self.limit = ws, on_pong, limit
         self.items = collections.deque()
         self.wake = asyncio.Event()
         self.overflowed = self.closing = False
         self._pings = 0
 
     def put(self, item) -> None:
-        if len(self.items) >= MAX_QUEUED:
+        limit = MAX_QUEUED if self.limit is ... else self.limit
+        if limit is not None and len(self.items) >= limit:
             self.overflowed = True
         else:
             self.items.append(item)

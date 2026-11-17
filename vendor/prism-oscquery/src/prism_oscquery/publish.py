@@ -35,7 +35,7 @@ from dataclasses import dataclass
 
 from .osc import IMPULSE, Message, encode_message
 from .params import COMPONENT_COLOR_UNITS, ParSpec
-from .tree import ACCESS_BI, ACCESS_GET
+from .tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
 from .values import Refusal, clamp
 
 FLOAT_STYLES = ("Float", "XYZW", "UVW", "WH")
@@ -59,6 +59,7 @@ class ParDesc:
     readonly: bool = False
     menu: tuple | None = None
     address: str | None = None      # set by a host that chooses it; otherwise /<page>/<name>
+    writeonly: bool = False         # ACCESS 2: written by clients, never read (a function of the host)
 
 
 @dataclass(frozen=True)
@@ -87,7 +88,7 @@ class Leaf:
     def attributes(self, values=None) -> dict:
         """The leaf's node, without CONTENTS."""
         node = {"FULL_PATH": self.address, "TYPE": self.type_of(values),
-                "ACCESS": ACCESS_GET if self.readonly else ACCESS_BI, "DESCRIPTION": self.description,
+                "ACCESS": self.spec.access, "DESCRIPTION": self.description,
                 "CRITICAL": True}
         if self.kind == "Menu":
             node["RANGE"] = [{"VALS": list(self.spec.menu)}]
@@ -96,7 +97,7 @@ class Leaf:
             node["CLIPMODE"] = list(self.spec.clipmodes)
         if self.spec.units:     # the components of a color: not units, in the proposal
             node["EXTENDED_TYPE"] = list(self.spec.units)
-        value = json_value(self, values)
+        value = json_value(self, values) if self.spec.access != ACCESS_SET else None
         if value is not None:
             node["VALUE"] = value
         return node
@@ -172,7 +173,7 @@ def leaf_of(par: ParDesc) -> Leaf | Unpublished:
     spec = ParSpec(address, kind, size if numeric else 1, typetags, tuple(mins), tuple(maxs),
                    tuple(str(m) for m in par.menu) if kind == "Menu" else None,
                    par.readonly, numeric, segment(par.page), tuple(clipmodes),
-                   ACCESS_GET if par.readonly else ACCESS_BI, units)
+                   ACCESS_SET if par.writeonly else ACCESS_GET if par.readonly else ACCESS_BI, units)
     return Leaf(address, par.page, par.name, kind, spec, par.label or par.name)
 
 

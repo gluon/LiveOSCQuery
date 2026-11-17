@@ -11,7 +11,10 @@ behaviour runs in tests.
 States: idle, fetching (HOST_INFO then the tree), opening (WebSocket),
 connected, waiting (before a retry). The WebSocket is never assumed open
 until on_ws_open; every step that waits has a timeout, and a failure
-retries with a delay that doubles up to a ceiling.
+retries with a delay that doubles up to a ceiling. The timeout counts the time
+without anything from the device: the host calls progress() as the bytes of a
+reply arrive, and once it is done with a reply, so that a tree of 80 MB that
+keeps arriving, or that takes the host seconds to read, is waited for.
 
 Values and tree changes from the device are held until the host calls
 flush_in() once per frame: only the last value of each address is applied,
@@ -44,6 +47,35 @@ gesture) ignores the values that arrive for it during the gesture, until
 GESTURE_HOLD seconds after its last change by hand. If one was held, the
 device's value is read once the gesture is over, as after a crossing.
 
+What is listened to is the host's choice: `listening` is "all" (as before),
+"none", or the addresses it wants; listen() and ignore() change it while
+connected, and an address chosen before it exists is listened to when it
+appears. Under "all", ignore() leaves an address out.
+
+LISTEN goes LISTEN_BATCH addresses at a time: the first batch when the
+WebSocket opens, the next ones at flush_out(), each while the host has fewer
+than LISTEN_ROOM frames waiting for the WebSocket (the backlog it passes). A
+device of 340,000 leaves is listened to in a few seconds, without a queue
+that the host would have to cut.
+
+A PATH_CHANGED (proposal, l. 158 to 160) reads the path it names, not the
+tree; so does a PATH_ADDED that names an address without its node. Readings
+start at flush_in(), one at a time: the paths announced meanwhile wait, a
+path waiting covers the paths below it, and a reading under way covers
+nothing announced after it was asked (D-0066). A path read that is gone (404)
+is removed. An ATTRIBUTES_CHANGED that carries the node (a TYPE) is applied
+as it is, in its order among the tree changes of the frame, without reading
+anything; one that carries some attributes only, or the node of a leaf the
+session does not hold, reads it through the same queue. A PATH_RENAMED is applied here, without reading anything: the
+leaves below OLD move below NEW, Rebuild.renamed says which, the host keeps
+their values, and nothing is listened to again, the device keeping the
+LISTEN (l. 165).
+
+A tree read with an ETag is read again, at the next connection, with that
+tag: a server that answers it is unchanged (NOT_MODIFIED) keeps the session
+on its tree, without reading it again. A server without ETags is read as
+before.
+
 A server that declares CLIENT_NAME gets the session's client_name when the
 WebSocket opens, before anything else, on each connection. One that does not
 but declares PRISM_CONNECTIONS, as every server before oscquery 0.4.0 and
@@ -61,13 +93,14 @@ port: the host reads the socket and hands every datagram to on_udp().
 
 from __future__ import annotations
 
+import collections
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .names import NameTable
 from .osc import OscError, decode_packet, encode_bundle, split_bundles
 from .params import ParSpec, specs_for
-from .protocol import client_name, listen, parse_command, prism_name, start_osc_streaming
+from .protocol import client_name, ignore, listen, parse_command, prism_name, start_osc_streaming
 from .tree import Tree, parse_host_info, parse_tree, per_value
 from .values import Refusal, RepeatFilter, encode_write, note_incoming, prepare_write
 
@@ -81,7 +114,10 @@ SETTLE_DELAY = 0.1          # seconds after the last crossing value before the d
 READ_TIMEOUT = 1.0          # seconds a reading of the device's value waits for its answer
 MAX_READS = 4               # readings asked in a row for one write
 NEWER = "a newer value came first"
+NOT_MODIFIED = object()     # the body of a reply 304: the tree read with that ETag is unchanged
 GESTURE_HOLD = 0.5          # seconds after its last change by hand during which a parameter ignores values
+LISTEN_BATCH = 1024         # LISTEN sent in one frame at most
+LISTEN_ROOM = 4096          # frames waiting for the WebSocket under which a batch of LISTEN may go
 
 
 @dataclass(frozen=True)
@@ -92,6 +128,7 @@ class Fetch:
     path: str = "/"
     query: str | None = None
     attempt: int = 0        # hand it back to on_fetch: replies of an older attempt are ignored
+    etag: str | None = None  # If-None-Match: the tag of the tree the session holds
 
 
 @dataclass(frozen=True)
@@ -125,7 +162,9 @@ class SendUdp:
 @dataclass(frozen=True)
 class Rebuild:
     """Parameters to create or update. `kept` keep their parameter and value,
-    `changed` changed type or size, `added` are new, `removed` are gone."""
+    `changed` changed type or size, `added` are new, `removed` are gone.
+    `renamed` pairs (old, new) of `removed` and `added`: the same parameter
+    under a new address, whose value the host keeps."""
     specs: dict
     rows: list
     added: tuple
@@ -135,6 +174,7 @@ class Rebuild:
     skipped: tuple
     warnings: tuple
     collisions: tuple
+    renamed: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -152,6 +192,21 @@ class Status:
 @dataclass(frozen=True)
 class Log:
     message: str
+
+
+def _under(address: str, path: str) -> bool:
+    """`address` is `path` or below it."""
+    return path == "/" or address == path or address.startswith(path.rstrip("/") + "/")
+
+
+def _composed(renamed) -> list:
+    """(old, new) pairs of a frame, a chain a -> b -> c made a -> c."""
+    out = {}
+    for old, new in renamed:
+        first = next((k for k, v in out.items() if v == old), old)
+        out.pop(first, None)
+        out[first] = new
+    return [(o, n) for o, n in out.items() if o != n]
 
 
 def _loopback(host: str) -> bool:
@@ -206,6 +261,22 @@ class Session:
     _gesture: dict = field(default_factory=dict)    # address -> time of its last change by hand
     _held: set = field(default_factory=set)         # addresses that held a value during their gesture
     gesture_hold: float = GESTURE_HOLD
+    listen_batch: int = LISTEN_BATCH
+    listening: object = "all"           # "all", "none", or the addresses to listen to
+    _to_listen: collections.deque = field(default_factory=collections.deque)    # addresses to LISTEN to
+    _etag: str | None = None                        # ETag of the tree held, from the last reading of it
+    _changes: dict = field(default_factory=dict)    # paths to read, in the order announced
+    _changing: str | None = None                    # the path being read
+    _listened: set = field(default_factory=set)     # addresses LISTEN was sent for on this connection
+    _left_out: set = field(default_factory=set)     # under "all", the addresses ignore() left out
+
+    def __post_init__(self):
+        if self.listening not in ("all", "none"):
+            if isinstance(self.listening, str):
+                raise ValueError('listening is "all", "none" or addresses')
+            self.listening = set(self.listening)
+        elif self.listening == "none":
+            self.listening = set()
 
     # -- control -------------------------------------------------------------
 
@@ -244,9 +315,15 @@ class Session:
             return [Log("refresh: no device")]
         return [Fetch("tree", self.host, self.port, attempt=self.attempt)]
 
+    def progress(self, now: float) -> None:
+        """The host received something of the step under way, or finished
+        with it, at `now`: the step has its whole timeout again."""
+        if self.state in ("fetching", "opening") and self.deadline is not None:
+            self.deadline = max(self.deadline, now + self.timeout)
+
     def tick(self, now: float) -> list:
         if self.state in ("fetching", "opening") and self.deadline is not None and now >= self.deadline:
-            return self._fail(f"{self.state}: no answer within {self.timeout:g} s", now)
+            return self._fail(f"{self.state}: nothing from the device for {self.timeout:g} s", now)
         if self.state == "waiting" and self.retry_at is not None and now >= self.retry_at:
             return self._start(now)
         for address in [a for a, t in self._gesture.items() if now - t >= self.gesture_hold]:
@@ -271,7 +348,7 @@ class Session:
     # -- HTTP ----------------------------------------------------------------
 
     def on_fetch(self, purpose: str, ok: bool, body, now: float, path: str = "/",
-                 attempt: int | None = None) -> list:
+                 attempt: int | None = None, etag: str | None = None) -> list:
         if attempt is not None and attempt != self.attempt:
             return [Log(f"ignored a reply to an earlier attempt ({purpose})")]
         if self.state == "idle":
@@ -280,8 +357,14 @@ class Session:
             if purpose == "value":
                 return self._read_again(path, now, f"failed: {body}")
             if purpose == "node":
-                return [Log(f"reading {path} failed: {body}")]
+                if body == "HTTP 404":          # gone since it was announced
+                    return self._queue_tree(("remove", path)) + self._read_done(path)
+                return [Log(f"reading {path} failed: {body}")] + self._read_done(path)
             return self._fail(f"reading {purpose} failed: {body}", now)
+        if body is NOT_MODIFIED:
+            if purpose != "tree" or self._etag is None:
+                return self._fail(f"reading {purpose}: 304 for a tree this session does not hold", now)
+            return self._tree_read([], now)
         try:
             doc = json.loads(body) if isinstance(body, (str, bytes)) else body
         except ValueError as e:
@@ -293,18 +376,43 @@ class Session:
                 return []
             self.info = parse_host_info(doc)
             self.deadline = now + self.timeout
-            return [Fetch("tree", self.host, self.port, attempt=self.attempt)]
+            return [Fetch("tree", self.host, self.port, attempt=self.attempt, etag=self._etag)]
         if purpose == "tree":
-            tree = parse_tree(doc)
-            actions = self._apply_tree(tree)
-            if self.state == "fetching":
-                self.state, self.deadline = "opening", now + self.timeout
-                port = self.info.ws_port if self.info and self.info.ws_port else self.port
-                actions += [OpenWs(self.host, port), Status("opening", f"WebSocket {self.host}:{port}")]
-            return actions
+            self._etag = etag
+            return self._tree_read(self._apply_tree(parse_tree(doc)), now)
         if purpose == "node":
-            return self._queue_tree(("node", path, parse_tree(doc)))
+            return self._queue_tree(("node", path, parse_tree(doc))) + self._read_done(path)
         return [Log(f"unknown fetch purpose {purpose!r}")]
+
+    def _to_read(self, path) -> list:
+        """A path to read at the next frame, unless one waiting covers it."""
+        path = "/" + path.strip("/") if path.strip("/") else "/"
+        if any(_under(path, p) for p in self._changes):
+            return []
+        for p in [p for p in self._changes if _under(p, path)]:
+            del self._changes[p]
+        self._changes[path] = None
+        return []
+
+    def _next_read(self) -> list:
+        if self._changing is not None or not self._changes or self.state != "connected":
+            return []
+        self._changing = next(iter(self._changes))
+        del self._changes[self._changing]
+        return [Fetch("node", self.host, self.port, self._changing, attempt=self.attempt)]
+
+    def _read_done(self, path) -> list:
+        if path != self._changing:
+            return []
+        self._changing = None
+        return self._next_read()
+
+    def _tree_read(self, actions, now) -> list:
+        if self.state == "fetching":
+            self.state, self.deadline = "opening", now + self.timeout
+            port = self.info.ws_port if self.info and self.info.ws_port else self.port
+            actions += [OpenWs(self.host, port), Status("opening", f"WebSocket {self.host}:{port}")]
+        return actions
 
     # -- WebSocket -----------------------------------------------------------
 
@@ -323,7 +431,9 @@ class Session:
             elif self.info.supports("PRISM_CONNECTIONS"):
                 actions.append(SendText(prism_name(self.client_name)))
         actions += self._declare_udp()
-        actions += [SendText(listen(a)) for a in sorted(self.specs)]
+        self._to_listen = collections.deque(a for a in sorted(self.specs) if self.wants(a))
+        self._listened = set()
+        actions += self._listens(0)
         return actions + [Status("connected", self._summary())]
 
     def on_ws_close(self, now: float) -> list:
@@ -340,13 +450,23 @@ class Session:
         if cmd.kind == "PATH_ADDED":
             if cmd.node is not None:
                 return self._queue_tree(("node", cmd.path, parse_tree(cmd.node)))
-            return [Fetch("node", self.host, self.port, cmd.path, attempt=self.attempt)]
+            return self._to_read(cmd.path)
         if cmd.kind == "PATH_REMOVED":
             return self._queue_tree(("remove", cmd.path))
-        if cmd.kind in ("PATH_RENAMED", "PATH_CHANGED"):
-            return [Fetch("tree", self.host, self.port, attempt=self.attempt)]
+        if cmd.kind == "PATH_CHANGED":
+            return self._to_read(cmd.path or "/")
+        if cmd.kind == "PATH_RENAMED":
+            if not all(isinstance(p, str) and p.startswith("/") and p.strip("/") for p in (cmd.old, cmd.new)):
+                return [Log(f"ignored PATH_RENAMED without OLD and NEW: {str(cmd.raw)[:120]}")]
+            old, new = "/" + cmd.old.strip("/"), "/" + cmd.new.strip("/")
+            self._added.update(new + a[len(old):] for a in self.specs if _under(a, old))
+            return self._queue_tree(("rename", old, new))
         if cmd.kind == "ATTRIBUTES_CHANGED" and cmd.path:
-            # read at the frame start, unless a removal of the frame takes the path away
+            if "TYPE" in cmd.node:
+                # the node itself: applied at the frame start, in its order among the tree changes
+                return self._queue_tree(("attributes", "/" + cmd.path.strip("/"), parse_tree(cmd.node)))
+            # some attributes only: the node is read through the queue, unless a removal
+            # of the frame takes the path away
             self._attrs[cmd.path] = None
             return []
         return [Log(f"ignored WebSocket text: {str(cmd.raw)[:120]}")]
@@ -423,15 +543,32 @@ class Session:
         elif self._tree_ops:
             ops, self._tree_ops = self._tree_ops, []
             tree = Tree(dict(self.tree.leaves), list(self.tree.containers))
+            renamed = []
             for op in ops:
-                prefix = op[1].rstrip("/") + "/"
-                for a in [a for a in tree.leaves if a == op[1] or a.startswith(prefix)]:
+                if op[0] == "rename":
+                    _, old, new = op
+                    for a in [a for a in tree.leaves if _under(a, old)]:
+                        to = new + a[len(old):]
+                        tree.leaves[to] = replace(tree.leaves.pop(a), address=to)
+                        renamed.append((a, to))
+                    continue
+                if op[0] == "attributes":
+                    leaf = op[2].leaves.get(op[1])
+                    if op[1] in tree.leaves and leaf is not None:
+                        tree.leaves[op[1]] = leaf
+                        tree.warnings.extend(op[2].warnings)
+                    elif op[1] not in tree.leaves and not any(_under(op[1], r or "/") for r in removed):
+                        attrs.append(op[1])     # a leaf this session does not hold: read it
+                    continue
+                for a in [a for a in tree.leaves if _under(a, op[1])]:
                     del tree.leaves[a]
                 if op[0] == "node":
                     tree.leaves.update(op[2].leaves)
                     tree.warnings.extend(op[2].warnings)
-            actions += self._apply_tree(tree)
-        actions += [Fetch("node", self.host, self.port, p, attempt=self.attempt) for p in attrs]
+            actions += self._apply_tree(tree, renamed)
+        for p in attrs:
+            self._to_read(p)
+        actions += self._next_read()
         if self._in:
             pending, self._in = self._in, {}
             updates = []
@@ -453,6 +590,38 @@ class Session:
         return actions
 
     # -- user ----------------------------------------------------------------
+
+    def wants(self, address: str) -> bool:
+        """Whether the host wants the values of `address`."""
+        if self.listening == "all":
+            return address not in self._left_out
+        return address in self.listening
+
+    def listen(self, addresses) -> list:
+        """Listen to these addresses too: now if connected and they exist,
+        when they appear otherwise."""
+        for a in addresses:
+            if self.listening == "all":
+                self._left_out.discard(a)
+            else:
+                self.listening.add(a)
+            if self.ws_open and a not in self._listened:
+                self._to_listen.append(a)
+        return self._listens(0)
+
+    def ignore(self, addresses) -> list:
+        """Stop listening to these addresses."""
+        out = []
+        for a in addresses:
+            if self.listening == "all":
+                self._left_out.add(a)
+            else:
+                self.listening.discard(a)
+            if a in self._listened:
+                self._listened.discard(a)
+                if self.ws_open:
+                    out.append(SendText(ignore(a)))
+        return out
 
     def incoming(self):
         """The addresses flush_in() will apply a value to."""
@@ -477,12 +646,15 @@ class Session:
         self._out[key] = packet
         return []
 
-    def flush_out(self, now: float) -> list:
-        """Once per frame: the user changes held since the last call, as one
+    def flush_out(self, now: float, backlog: int = 0) -> list:
+        """Once per frame: a batch of LISTEN if any is waiting and fewer than
+        LISTEN_ROOM frames wait for the WebSocket (`backlog`, as the host
+        counts them), then the user changes held since the last call, as one
         bundle on the WebSocket, or as bundles under 1400 bytes over UDP. A
         single change goes as a plain message."""
+        listens = self._listens(backlog)
         if not self._out:
-            return []
+            return listens
         sent, self._out = self._out, {}
         packets = list(sent.values())
         if self.ws_open and self.info is not None and self.info.supports("OSC_STREAMING") and not self.write_udp:
@@ -494,7 +666,7 @@ class Session:
             datagrams = split_bundles(packets) if self.bundle else packets
             out = [SendUdp(self.osc_host(), self.info.osc_port, d) for d in datagrams]
         else:
-            return [Log(f"cannot send {len(packets)} values: no WebSocket streaming and no UDP OSC port")]
+            return listens + [Log(f"cannot send {len(packets)} values: no WebSocket streaming and no UDP OSC port")]
         self.stats["sent"] += len(packets)
         self.stats["packets"] += len(out)
         if len(self._echoes) + len(packets) > MAX_ECHOES:
@@ -509,6 +681,18 @@ class Session:
                 self._sent[key] = (now, p)
                 self._touched[key] = now
                 self._reads.pop(key, None)
+        return listens + out
+
+    def _listens(self, backlog: int) -> list:
+        """The next batch of LISTEN, for addresses still in the tree."""
+        if not self.ws_open or backlog >= LISTEN_ROOM:
+            return []
+        out = []
+        while self._to_listen and len(out) < self.listen_batch:
+            address = self._to_listen.popleft()
+            if address in self.specs and address not in self._listened and self.wants(address):
+                self._listened.add(address)
+                out.append(SendText(listen(address)))
         return out
 
     # -- internals -----------------------------------------------------------
@@ -569,7 +753,8 @@ class Session:
     def _start(self, now: float) -> list:
         self.attempt += 1
         self._in, self._out, self._tree_ops, self._tree_overflow, self._added = {}, {}, [], False, set()
-        self._attrs, self._echoes = {}, {}
+        self._attrs, self._echoes, self._to_listen, self._listened = {}, {}, collections.deque(), set()
+        self._changes, self._changing = {}, None
         self._sent, self._touched, self._settle, self._settling, self._reads = {}, {}, {}, {}, {}
         self._gesture, self._held = {}, set()
         self.state, self.deadline, self.retry_at = "fetching", now + self.timeout, None
@@ -583,7 +768,8 @@ class Session:
         self.state, self.deadline, self.retry_at = "waiting", None, now + self.retry_delay
         return actions + [Status("waiting", f"{reason}; retry in {self.retry_delay:g} s")]
 
-    def _apply_tree(self, tree: Tree) -> list:
+    def _apply_tree(self, tree: Tree, renamed=()) -> list:
+        renamed = _composed(renamed)
         old = self.specs
         specs, skipped, warnings = specs_for(tree)
         collisions = self.names.assign(specs.values())
@@ -594,18 +780,31 @@ class Session:
         kept = tuple(sorted(a for a in specs if a in old and _shape(specs[a]) == _shape(old[a])))
         for a in removed + changed:
             self.repeats.forget(a)
+        renamed = tuple((o, n) for o, n in renamed if o in old and n in specs)
+        moved = {n for _, n in renamed}
         actions = [Rebuild(specs, self.names.rows(), added, changed, kept, removed,
-                           tuple(skipped), tuple(tree.warnings) + tuple(warnings), tuple(collisions))]
+                           tuple(skipped), tuple(tree.warnings) + tuple(warnings), tuple(collisions), renamed)]
         values = []
         for a in added + changed:
+            if a in moved:
+                continue            # the host moves the value it holds
             leaf = tree.leaves[a]
             if leaf.value is not None and specs[a].style != "Pulse":
                 note_incoming(specs[a], leaf.value, self.repeats)
                 values.append((a, tuple(leaf.value)))
         if values:
             actions.append(SetValues(tuple(values)))
+        listened_moved = {n for o, n in renamed if o in self._listened}
+        for o, n in renamed:            # what the host chose follows the renaming
+            for chosen in ((self.listening,) if self.listening != "all" else ()) + (self._left_out,):
+                if o in chosen:
+                    chosen.discard(o)
+                    chosen.add(n)
+        self._listened.difference_update(removed + changed)    # a leaf gone, or new: no longer listened to
+        self._listened.update(listened_moved)                   # the device keeps the LISTEN (l. 165)
         if self.state == "connected":
-            actions += [SendText(listen(a)) for a in added + changed]
+            self._to_listen.extend(a for a in added + changed if a not in moved and self.wants(a))
+            actions += self._listens(0)
         return actions
 
     def _summary(self) -> str:

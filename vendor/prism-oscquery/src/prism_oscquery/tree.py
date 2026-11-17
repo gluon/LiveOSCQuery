@@ -43,7 +43,7 @@ class Leaf:
     tags: tuple = ()
     extended_types: tuple = ()
     critical: bool = False
-    raw: dict = field(default_factory=dict, compare=False, repr=False)
+    raw: dict = field(default_factory=dict, compare=False, repr=False)     # kept for compatibility: no longer filled
 
     @property
     def page(self) -> str:
@@ -205,7 +205,6 @@ def parse_leaf(node: dict, warnings: list | None = None) -> Leaf:
         tags=tuple(as_list(node.get("TAGS"))),
         extended_types=_per_value_or_given(typetags, node.get("EXTENDED_TYPE")),
         critical=bool(node.get("CRITICAL", False)),
-        raw=node,
     )
 
 

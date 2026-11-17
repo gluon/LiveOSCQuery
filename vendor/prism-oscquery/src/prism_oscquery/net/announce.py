@@ -11,6 +11,7 @@ drains at the start of a frame.
     ("announced", name)
     ("taken", name)             another device on the network has the name
     ("withdrawn", name)
+    ("interfaces", what changed)    the addresses changed: announced again
     ("error", message)
 
 A name already on the network is refused, not renamed: a client that
@@ -29,6 +30,13 @@ withdraw together, each on its own event loop, and the worker thread waits
 for them: a withdrawal returns once the three goodbye packets of every
 interface are sent, before the sockets close.
 
+Once announced, the worker reads the interfaces every WATCH seconds. When an
+address appears or goes, the device is withdrawn and announced again on the
+addresses of the moment: a browser on the new network finds it, and none is
+offered an address that is gone. No goodbye leaves from an address that is
+gone (the system would refuse it, Errno 49): there the announcement is only
+dropped; elsewhere the goodbyes go as usual.
+
 The server may listen on one address only (listen()): localhost, for this
 machine only, is announced on loopback alone, which browsers of this
 machine see and no other machine does; an address is announced alone, on
@@ -45,6 +53,7 @@ TTL = 60
 WITHDRAW_WAIT = 3.0         # seconds a synchronous withdrawal may take
 REGISTER_WAIT = 5.0         # probing and announcing, about 1.3 s
 GOODBYE_WAIT = 2.0          # three goodbyes 125 ms apart
+WATCH = 2.0                 # seconds between two readings of the interfaces, once announced
 
 
 def interfaces():
@@ -136,6 +145,35 @@ def listen(value, interfaces_of=interfaces):
     raise _unknown(value, groups)
 
 
+def changes(before, after):
+    """What changed between two readings of the interfaces, in one line."""
+    out = []
+    for name in sorted(set(before) | set(after)):
+        old, new = before.get(name), after.get(name)
+        if old != new:
+            out.append(f"{name} {' '.join(old) if old else 'none'} -> {' '.join(new) if new else 'none'}")
+    return "; ".join(out)
+
+
+def _addresses(info):
+    """The addresses a ServiceInfo announces."""
+    parsed = getattr(info, "parsed_addresses", None)
+    return parsed() if callable(parsed) else list(getattr(info, "addresses", []))
+
+
+def _forget(zc, info):
+    """Take `info` out of `zc` without a goodbye: closing `zc` then sends
+    nothing from an address that is gone."""
+    import asyncio
+
+    async def remove():
+        zc.registry.async_remove(info)
+    try:
+        asyncio.run_coroutine_threadsafe(remove(), zc.loop).result(GOODBYE_WAIT)
+    except Exception:
+        pass
+
+
 def _on_loop(zc, make):
     """Run the coroutine `make()` on the event loop of `zc` and wait for the
     awaitable it starts there, from the calling (worker) thread. asyncio is
@@ -150,10 +188,13 @@ def _on_loop(zc, make):
 
 
 class Announcer:
-    def __init__(self, inbox, zeroconf_module=None, interfaces_of=interfaces):
+    def __init__(self, inbox, zeroconf_module=None, interfaces_of=interfaces, watch=WATCH):
         self.inbox = inbox
         self._zeroconf = zeroconf_module
         self._interfaces = interfaces_of
+        self.watch = watch
+        self._announced = None      # (name, port, interface) while announced
+        self._seen = None           # the interfaces it was announced with
         self._jobs = queue.Queue()
         self._registered = []       # (zeroconf instance, service info), one per interface
         self._thread = threading.Thread(target=self._run, name="oscquery announce", daemon=True)
@@ -181,10 +222,19 @@ class Announcer:
 
     def _run(self):
         while True:
-            job = self._jobs.get()
+            try:
+                job = self._jobs.get(timeout=self.watch)
+            except queue.Empty:
+                try:
+                    self._check()
+                except Exception as e:
+                    self.inbox.put(("error", str(e) if isinstance(e, InterfaceNotFound) else unavailable(e)))
+                continue
             try:
                 self._withdraw()
+                self._announced = None
                 if job[0] == "announce":
+                    self._announced = (job[1], job[2], job[3])
                     self._announce(job[1], job[2], job[3])
                 elif job[0] == "withdraw":
                     job[1].set()
@@ -200,7 +250,8 @@ class Announcer:
         if z is None:
             import zeroconf as z
             self._zeroconf = z
-        targets = chosen(self._interfaces(), interface)
+        self._seen = self._interfaces()
+        targets = chosen(self._seen, interface)
         started, pending = [], []
         try:
             for iface, ips in targets:
@@ -252,10 +303,30 @@ class Announcer:
             for zc, _ in registered:
                 zc.close()
 
-    def _withdraw(self):
+    def _check(self):
+        """The interfaces changed since the announcement: announce again."""
+        if self._announced is None:
+            return
+        current = self._interfaces()
+        if current == self._seen:
+            return
+        self.inbox.put(("interfaces", changes(self._seen or {}, current)))
+        here = {ip for ips in current.values() for ip in ips}
+        self._withdraw(here, quiet=True)
+        self._announce(*self._announced)
+
+    def _withdraw(self, here=None, quiet=False):
+        """Withdraw the announcement: goodbyes where the address is still
+        `here` (every address when None), dropped without one elsewhere."""
         if not self._registered:
             return
         registered, self._registered = self._registered, []
-        self._unregister(registered)
-        name = registered[0][1].name
-        self.inbox.put(("withdrawn", name[:-len(SERVICE) - 1]))
+        gone = [(zc, info) for zc, info in registered
+                if here is not None and not set(_addresses(info)) <= here]
+        self._unregister([r for r in registered if r not in gone])
+        for zc, info in gone:
+            _forget(zc, info)
+            zc.close()
+        if not quiet:
+            name = registered[0][1].name
+            self.inbox.put(("withdrawn", name[:-len(SERVICE) - 1]))
