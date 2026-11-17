@@ -108,12 +108,12 @@ if [ $DRY = 1 ]; then
     say "   dry run: counting what the device publishes now, which a cold start would be compared with:"
     "$PY" "$REPO/tools/count_published.py" --host "$HOST" --port "$PORT" 2>&1 | sed 's/^/     /'
     say "   dry run: asking Live what its model is built on, as step 4 will:"
-    live_py exec --log "$LOG" '
+    live_py exec '
 m = app.model
 result = {"same_song": m.root.obj._live_ptr == song._live_ptr,
           "model_nodes": len(m.nodes), "model_properties": m.property_count,
           "failures": m.failures, "structure_listeners_refused": dict(getattr(m, "refused", {}))}
-' 2>&1 | sed 's/^/     /'
+' --log "$LOG" 2>&1 | sed 's/^/     /'
   else
     say "   dry run: Live not running; nothing would be counted"
   fi
@@ -210,7 +210,9 @@ one_run() {             # one_run <case> <run number>
   STEP=4
   # Live hands out a fresh wrapper object per access, so identity is _live_ptr, never `is`:
   # measured in Live 12.4.7, model.root.obj is song was False while both _live_ptr were equal
-  diag=$(live_py exec --log "$LOG" '
+  # the code goes before the options: live.py's `argument` is nargs="?", and argparse leaves a
+  # positional that follows an option unrecognized, which silently lost this probe on 2026-11-17
+  diag=$(live_py exec '
 m = app.model
 result = {"same_song": m.root.obj._live_ptr == song._live_ptr,
           "model_nodes": len(m.nodes),
@@ -221,8 +223,14 @@ result = {"same_song": m.root.obj._live_ptr == song._live_ptr,
           "structure_listeners_refused": dict(getattr(m, "refused", {})),
           "document": {"tracks": len(song.tracks), "return_tracks": len(song.return_tracks),
                        "scenes": len(song.scenes)}}
-' 2>&1) || diag="the command channel gave no answer: $diag"
-  say "  4. the model, asked on Live's thread: $(tr -d '\n' <<<"$diag" | cut -c1-400)"
+' --log "$LOG" 2>&1) || diag="the command channel gave no answer: $diag"
+  if grep -q '"ok": true' <<<"$diag"; then
+    say "  4. the model, asked on Live's thread: $(tr -d '\n' <<<"$diag" | cut -c1-400)"
+  else
+    # step 4 is the diagnosis: losing it must be visible, not buried in the JSON
+    say "  4. WARNING: the model could not be asked, so this run says nothing about the cause:"
+    printf '%s\n' "$diag" | head -6 | sed 's/^/       /'
+  fi
 
   # -- 5. rebuild on the document Live now holds, with no reselection ------------
   STEP=5
