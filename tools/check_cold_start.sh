@@ -4,6 +4,7 @@
 #   tools/check_cold_start.sh              both cases, 3 runs each (quits and reopens Live 6 times)
 #   tools/check_cold_start.sh --dry-run    every check that needs no Live; Live untouched
 #   CASES=new RUNS=1 tools/check_cold_start.sh          one case, one run
+#   DISCOVERY=1 tools/check_cold_start.sh               also find it by name and follow it
 #   SET=~/other.als tools/check_cold_start.sh           another saved set
 #
 # The defect this measures: with LiveOSCQuery selected as a control surface,
@@ -34,6 +35,10 @@
 #      structure listeners Live refused (tools/live.py exec).
 #   5. tools/live.py reload rebuilds the tree on the document Live now holds,
 #      without touching the control surface; count again.
+#   5b. With DISCOVERY=1, tools/check_discovery.py finds the device by name
+#      over mDNS from a process of its own, connects, sends LISTEN and waits
+#      for one value to change. Off by default: it runs with the point 4
+#      benches, not on its own.
 #   6. The run passes if the cold-start count equals the count after the
 #      rebuild. Nothing is reselected by hand at any point.
 #
@@ -53,6 +58,9 @@ STABLE=${STABLE:-2}             # equal readings in a row before the tree is cal
 TRIES=${TRIES:-40}              # readings at most before a count is taken as it is
 OUT=${OUT:-$REPO/bench/out}
 SET=${SET:-$HOME/DATA/WORK/_PRISM/_DEV/_TESTS/prism-oscquery-gros-arbre-20261115/point9/base-set/point9-base-set.als}
+NAME=${NAME:-LiveOSCQuery}      # the name the device announces over mDNS
+LISTEN_ADDRESS=${LISTEN_ADDRESS:-/tempo}
+DISCOVERY=${DISCOVERY:-0}       # 1 also finds the device by name and follows it; runs with the benches
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
 
@@ -152,7 +160,7 @@ RESULTS=()
 PASSED_new=0 PASSED_saved=0
 
 one_run() {             # one_run <case> <run number>
-  local case=$1 run=$2 before started loaded document cold cold_props after after_props diag verdict chunk deadline
+  local case=$1 run=$2 before started loaded document cold cold_props after after_props diag verdict chunk deadline disco discovery_json
 
   # -- 1. quit Live --------------------------------------------------------------
   STEP=1
@@ -240,6 +248,21 @@ result = {"same_song": m.root.obj._live_ptr == song._live_ptr,
   after_props=$(properties "$after")
   say "  5. after tools/live.py reload: $after_props properties"
 
+  # -- 5b. found by name, connected, followed -----------------------------------
+  if [ "$DISCOVERY" = 1 ]; then
+    STEP=5
+    disco=$("$PY" "$REPO/tools/check_discovery.py" --name "$NAME" --address "$LISTEN_ADDRESS" --json 2>&1) || true
+    if grep -q '"changed":true' <<<"$disco"; then
+      say "  5b. found by name over mDNS, connected, LISTEN, one value change seen"
+    else
+      say "  5b. WARNING: the device was not found, followed or changed from another process:"
+      printf '%s\n' "$disco" | head -3 | sed 's/^/       /'
+    fi
+    discovery_json=$disco
+  else
+    discovery_json='"not run"'
+  fi
+
   # -- 6. the verdict of this run ------------------------------------------------
   STEP=6
   if [ -n "$cold_props" ] && [ "$cold_props" = "$after_props" ]; then
@@ -250,7 +273,7 @@ result = {"same_song": m.root.obj._live_ptr == song._live_ptr,
     verdict=fail
     say "  6. $case run $run FAILED: $cold_props properties at the cold start, $after_props after the rebuild"
   fi
-  RESULTS+=("{\"case\":\"$case\",\"run\":$run,\"verdict\":\"$verdict\",\"seconds_to_serving\":$loaded,\"document\":$(as_json_string "$document"),\"cold\":$cold,\"after_reload\":$after,\"model\":$(as_json_string "$diag")}")
+  RESULTS+=("{\"case\":\"$case\",\"run\":$run,\"verdict\":\"$verdict\",\"seconds_to_serving\":$loaded,\"document\":$(as_json_string "$document"),\"cold\":$cold,\"after_reload\":$after,\"model\":$(as_json_string "$diag"),\"discovery\":$discovery_json}")
 }
 
 for case in $CASES; do

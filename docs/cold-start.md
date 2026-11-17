@@ -1,4 +1,11 @@
-# The cold start: an incomplete tree, not reproduced
+# The cold start: an incomplete tree, not reproduced with 0.5.0
+
+**Status, 2026-11-17: not reproduced with prism-oscquery 0.5.0.** Checked by
+hand by Julien Bayle in the OSCQuery Inspector: after a start of Live,
+LiveOSCQuery is listed, connects and works, with no reselection. Checked by
+`tools/check_cold_start.sh`, 6 runs of 6. The build-before-load race is still
+there, and nothing was changed to correct it.
+
 
 The defect as reported: with LiveOSCQuery selected as a control surface, Live
 starts and the script publishes a tree short of what the document holds, until
@@ -64,7 +71,14 @@ builds, so the document gained them while Live was running: a set edited by
 hand between the two builds would explain it as well as a defect would, and
 nothing in the log separates the two.
 
-## What would settle it
+## Checked by hand in the Inspector
+
+2026-11-17, Julien Bayle, after a start of Live with the 0.5.0 core: the
+device is listed in the OSCQuery Inspector, connects and works, with no
+reselection of the control surface. That is the check a user makes, and it
+passes.
+
+## What would settle the 2026-11-16 observation
 
 A document whose loading runs well past the control surface's construction,
 where the race has room to cost something. In order of cost:
