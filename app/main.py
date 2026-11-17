@@ -29,6 +29,7 @@ import traceback
 
 from . import logs
 from .commands import Commands
+from .introspect import live_version
 from .live import LiveSide
 from .lom import Model
 from .paths import ROOT
@@ -66,7 +67,7 @@ class App:
         self.logs = logs.Bridge(host.log).install()
         self.inbox = queue.SimpleQueue()
         self.server = LiveServer(name, self.inbox, http_port=http_port, osc_port=osc_port, listen=listen)
-        self.model = Model(self.song, self.log, step=self._step_of(folder))
+        self.model = Model(self.song, self.log, step=self._step_of(folder), live=live_version())
         self.live = LiveSide(self.model, self.server, self.log, self.inbox)
         try:
             batch = self.model.build()

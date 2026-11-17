@@ -80,15 +80,16 @@ class Shape:
     function, without its address and value. One object for all of them; a
     leaf is the number of its shape."""
 
-    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "tail")
+    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "values", "tail")
 
-    def __init__(self, kind, readonly, function, size, lo, hi, description):
+    def __init__(self, kind, readonly, function, size, lo, hi, description, values=None):
         self.kind, self.readonly, self.function, self.size = kind, readonly, function, size
-        self.lo, self.hi, self.description = lo, hi, description
+        self.lo, self.hi, self.description, self.values = lo, hi, description, values
         members = self.leaf("/x").attributes(None)
         del members["FULL_PATH"]
         if kind == "Toggle":
             del members["TYPE"]
+        # a Menu keeps its RANGE, the values Live takes, in the tail: it never changes
         self.tail = json.dumps(members, separators=(",", ":"))[1:-1]    # JSON members but FULL_PATH, VALUE
 
     def leaf(self, address):
@@ -98,7 +99,7 @@ class Shape:
             typetags, size = "I", 1
         elif kind == "Toggle":
             typetags = "T"
-        elif kind == "Str":
+        elif kind in ("Str", "Menu"):
             typetags = "s"
         else:
             typetags = ("i" if kind == "Int" else "f") * size
@@ -109,24 +110,27 @@ class Shape:
             mins, maxs, clips = (cast(self.lo),) * size, (cast(self.hi),) * size, ("both",) * size
         else:
             mins, maxs, clips = (), (), ("none",) * size if numeric else ()
-        spec = ParSpec(address, kind, size if numeric else 1, typetags, mins, maxs, None, self.readonly, bounded, "",
-                       clips, ACCESS_SET if self.function else (ACCESS_GET if self.readonly else ACCESS_BI))
+        spec = ParSpec(address, kind, size if numeric else 1, typetags, mins, maxs, self.values, self.readonly,
+                       bounded, "", clips,
+                       ACCESS_SET if self.function else (ACCESS_GET if self.readonly else ACCESS_BI))
         # ACCESS 2 and no VALUE come from the spec: the core's Leaf.attributes() reads spec.access (0.5.0)
         return LiveLeaf(address, "", address.rsplit("/", 1)[-1], kind, spec, self.description)
 
     def coerce(self, value):
-        """A value read in Live, as the leaf holds it: typed, and bounded when the leaf has a range."""
+        """A value read in Live, as the leaf holds it: typed, never bounded.
+
+        A RANGE says what a client may write, and the core bounds a client's
+        write to it; a value Live reports is published as Live reports it. A
+        scene with no tempo of its own reads -1 where the range is 20 to 999,
+        and -1 is what a client must see."""
         kind = self.kind
         if kind == "Toggle":
             return (bool(value),)
-        if kind == "Str":
+        if kind in ("Str", "Menu"):
             return (str(value),)
         value = float(value)
         if kind == "Int":
             value = int(round(value))
-        if self.lo is not None and self.hi is not None:
-            value = min(max(value, self.lo), self.hi)
-            value = int(value) if kind == "Int" else float(value)
         return (value,)
 
 
@@ -142,11 +146,11 @@ class Leaves(dict):
     def __init__(self):
         super().__init__()
         self.shapes = []            # number -> Shape
-        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description) -> number
+        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description, values) -> number
         self.made = {}              # address -> Leaf, for the addresses looked up lately
 
-    def number(self, kind, readonly, function, size, lo, hi, description):
-        key = (kind, readonly, function, size, lo, hi, description)
+    def number(self, kind, readonly, function, size, lo, hi, description, values=None):
+        key = (kind, readonly, function, size, lo, hi, description, values)
         number = self.numbers.get(key)
         if number is None:
             number = self.numbers[key] = len(self.shapes)
@@ -527,8 +531,8 @@ class LiveServer(OscQueryServer):
         start = time.perf_counter()
         table = self.core.leaves
         leaves, values = {}, {}
-        for address, kind, readonly, function, size, lo, hi, description, value in batch["leaves"]:
-            number = leaves[address] = table.number(kind, readonly, function, size, lo, hi, description)
+        for address, kind, readonly, function, size, lo, hi, description, value, allowed in batch["leaves"]:
+            number = leaves[address] = table.number(kind, readonly, function, size, lo, hi, description, allowed)
             if value is not None and not function:
                 try:
                     values[address] = table.shapes[number].coerce(value)

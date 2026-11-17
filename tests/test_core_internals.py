@@ -104,7 +104,7 @@ class Tables(unittest.TestCase):
         from prism_oscquery.osc import encode_message
         s = LiveServer("pin", queue.SimpleQueue(), announce=False)
         s._apply_tree({"generation": 1, "removed": [], "renamed": [], "added": ["/"],
-                       "leaves": [("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0)],
+                       "leaves": [("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0, None)],
                        "descriptions": {}, "changed": "/"})
         s.core.udp(encode_message("/tempo", [1200.0], "f"), ("198.51.100.1", 9000), 1.0)
         entry = s.core._in["/tempo"]
@@ -116,7 +116,7 @@ class Tables(unittest.TestCase):
         s = LiveServer("pin", queue.SimpleQueue(), announce=False)
         before = s.core._generation
         s._apply_tree({"generation": 1, "removed": [], "renamed": [], "added": ["/"],
-                       "leaves": [("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0)],
+                       "leaves": [("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0, None)],
                        "descriptions": {}, "changed": "/"})
         self.assertGreater(s.core._generation, before, "the ETag must change with the tree")
 

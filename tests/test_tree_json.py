@@ -21,20 +21,20 @@ live.vendor_paths()
 from app.server import LiveServer  # noqa: E402
 
 LEAVES = [
-    # address, kind, read-only, function, size, min, max, description, value
-    ("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0),
-    ("/is_playing", "Toggle", False, False, 1, None, None, "", True),
-    ("/name", "Str", True, False, 1, None, None, "", 'a "quoted" name\\ é'),
-    ("/start_playing", "Pulse", False, True, 1, None, None, "", None),
-    ("/delete_track", "Int", False, True, 1, None, None, "index of the track to delete", None),
-    ("/tracks/0/mute", "Toggle", False, False, 1, None, None, "", False),
-    ("/tracks/0/color", "Int", False, False, 1, None, None, "", 16725558),
-    ("/tracks/0/set_fire_button_state", "Toggle", False, True, 1, None, None, "true presses, false releases", None),
-    ("/tracks/0/mixer_device/volume/value", "Float", False, False, 1, 0.0, 1.0, "", 0.85),
-    ("/tracks/0/mixer_device/volume/min", "Float", True, False, 1, None, None, "", float("inf")),
-    ("/tracks/0/mixer_device/volume/unread", "Float", True, False, 1, None, None, "", None),
-    ("/tracks/1/mute", "Toggle", False, False, 1, None, None, "", True),
-    ("/tracks/1/devices/0/name", "Str", False, False, 1, None, None, "", "Reverb"),
+    # address, kind, read-only, function, size, min, max, description, value, the values it takes
+    ("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0, None),
+    ("/is_playing", "Toggle", False, False, 1, None, None, "", True, None),
+    ("/name", "Str", True, False, 1, None, None, "", 'a "quoted" name\\ é', None),
+    ("/start_playing", "Pulse", False, True, 1, None, None, "", None, None),
+    ("/delete_track", "Int", False, True, 1, None, None, "index of the track to delete", None, None),
+    ("/tracks/0/mute", "Toggle", False, False, 1, None, None, "", False, None),
+    ("/tracks/0/color", "Int", False, False, 1, None, None, "", 16725558, None),
+    ("/tracks/0/set_fire_button_state", "Toggle", False, True, 1, None, None, "true presses, false releases", None, None),
+    ("/tracks/0/mixer_device/volume/value", "Float", False, False, 1, 0.0, 1.0, "", 0.85, None),
+    ("/tracks/0/mixer_device/volume/min", "Float", True, False, 1, None, None, "", float("inf"), None),
+    ("/tracks/0/mixer_device/volume/unread", "Float", True, False, 1, None, None, "", None, None),
+    ("/tracks/1/mute", "Toggle", False, False, 1, None, None, "", True, None),
+    ("/tracks/1/devices/0/name", "Str", False, False, 1, None, None, "", "Reverb", None),
 ]
 NAMES = {"/": "Song", "/tracks/0": '1-MIDI "é"', "/tracks/0/mixer_device": "MixerDevice",
          "/tracks/0/mixer_device/volume": "Track Volume", "/tracks/1": "2-Audio", "/tracks/1/devices/0": "Reverb"}

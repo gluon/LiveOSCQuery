@@ -157,9 +157,8 @@ def build(song):
                     entry["read"] = {}
     for name, entry in classes.items():
         entry["instances_read"] = seen.get(name, 0)
-    app = Live.Application.get_application()
     return {
-        "live": f"{app.get_major_version()}.{app.get_minor_version()}.{app.get_bugfix_version()}",
+        "live": live_version(),
         "date": datetime.date.today().isoformat(),
         "classes": dict(sorted(classes.items())),
     }
@@ -172,6 +171,20 @@ def write(song, path=TABLE):
         f.write("\n")
     read = {n: c["instances_read"] for n, c in table["classes"].items() if c["instances_read"]}
     return {"classes": len(table["classes"]), "read": read, "path": path}
+
+
+def live_version():
+    """The Live that is running, "major.minor.bugfix", or None outside Live.
+
+    The object model table records it; what the table says about a version of
+    Live only holds for that version, so what is read from its docstrings is
+    published only when the two agree (app/lom.py, ENUMS)."""
+    try:
+        import Live
+        app = Live.Application.get_application()
+        return f"{app.get_major_version()}.{app.get_minor_version()}.{app.get_bugfix_version()}"
+    except Exception:
+        return None
 
 
 def load(path=TABLE):

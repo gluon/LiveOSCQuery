@@ -24,9 +24,9 @@ live.vendor_paths()
 from app.server import LiveServer  # noqa: E402
 
 LEAVES = [
-    # address, kind, read-only, function, size, min, max, description, value
-    ("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0),
-    ("/fire", "Pulse", False, True, 1, None, None, "", None),
+    # address, kind, read-only, function, size, min, max, description, value, the values it takes
+    ("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0, None),
+    ("/fire", "Pulse", False, True, 1, None, None, "", None, None),
 ]
 
 

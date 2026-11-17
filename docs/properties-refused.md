@@ -43,7 +43,35 @@ A write in those traces is one value per address, then a read 2 s later;
   tried, -0.75, is not a tempo Live accepts. So what is missing is the range,
   not a listener.
 
-## To decide
+## Decided and done, 2026-11-17
+
+Arbitrated by Julien Bayle: the recommended option of each, `arm` left as it
+is. Tests in `tests/test_refused.py`, each one shown to fail when its fix is
+broken.
+
+| Property | Decided | What it does |
+| :- | :- | :- |
+| `is_showing_chains` | guard on `can_show_chains` | published read-only where Live holds no rack that can show its chains; writable where it does |
+| `/master_track/name` | read-only there only | every other track stays renameable |
+| `back_to_arranger` | 1A, stays writable | Live's own doc: writing 0 goes back to the Arranger playback; only `true` is meaningless, and Live refusing it is its semantics |
+| `/scenes/*/tempo` | 3A, `RANGE` 20 to 999 | the range Live takes, as for the song's tempo. Disabling stays `tempo_enabled = false`, and a disabled scene still publishes the -1 Live reports |
+| `scale_name` | 2A, the names as its `RANGE`, dormant | published as a leaf whose `RANGE` carries `VALS` **only when `app/lom_table.json` was built in the Live that is running**. The table is from 12.4.6, Live is 12.4.7, so today it stays a plain string; it becomes a menu by itself once the table is rebuilt |
+| `arm` | left as it is | the cause of its refusal is not named: `can_be_armed` is true on the tracks that refused it |
+
+Two things the fixes carry with them:
+
+- **A value Live reports is no longer bounded to the leaf's `RANGE`.**
+  `Shape.coerce` typed and clamped; it now only types. A `RANGE` says what a
+  client may write, and the core bounds a client's write to it, but a value
+  Live reports has to reach a client as Live reports it: a disabled scene
+  reads -1 where the range is 20 to 999, and clamping published 20, a tempo
+  the scene does not have.
+- **A guard is read when the property is published.** `can_show_chains` is
+  read-only and not observable, so a track that gains a rack keeps a
+  read-only `is_showing_chains` until its subtree is published again. Live
+  gives nothing to watch for it.
+
+## What was decided from (kept for the record)
 
 Three of the four properties the brief asks to stop publishing as writable are
 writable in Live, under a constraint. Making them read-only would remove real

@@ -50,8 +50,46 @@ from .introspect import class_name, is_lom, load, same
 
 SCALAR_KINDS = {bool: "Toggle", int: "Int", float: "Float", str: "Str"}
 ARG_KINDS = {"int": ("Int", int), "float": ("Float", float), "str": ("Str", str), "bool": ("Toggle", bool)}
-RANGES = {("Song.Song", "tempo"): (20.0, 999.0)}
+RANGES = {("Song.Song", "tempo"): (20.0, 999.0),
+          # Live takes 20 to 999 and reports -1 when the scene has no tempo of its own
+          # (tempo_enabled says which); a value it reports outside the range is published as it is
+          ("Scene.Scene", "tempo"): (20.0, 999.0)}
 NOT_PROPERTIES = {"canonical_parent"}
+
+# A property Live publishes as settable and refuses to set unless something else holds. The
+# guard is read when the property is published: a write a client could not make must not be
+# offered. Measured in docs/properties-refused.md. The guards are read-only and not
+# observable, so a track that gains a rack keeps a read-only is_showing_chains until its
+# subtree is published again.
+REFUSED = {
+    # (class, property): (why, whether Live takes a write, read on the object and its path)
+    ("Track.Track", "is_showing_chains"):
+        ("the track holds no rack that can show its chains (can_show_chains)",
+         lambda path, obj: bool(getattr(obj, "can_show_chains", False))),
+    ("Track.Track", "name"):
+        ("the main track cannot be renamed",
+         lambda path, obj: path != "/master_track"),
+}
+
+# A property Live takes only one of a list of values. Live states the list nowhere a program
+# can read, only in the docstring of the property, so the names come from the table and are
+# published only when the table was built in the Live that is running.
+ENUMS = {("Song.Song", "scale_name"): "scale_names"}
+
+
+def scale_names(doc):
+    """The scale names Live names in the docstring of Song.scale_name."""
+    if not doc:
+        return ()
+    return tuple(re.findall(r"'([^']+)'", doc))
+
+
+def _takes_a_write(cls, prop, path, obj):
+    """Whether Live takes a write of `prop` on this object (REFUSED)."""
+    try:
+        return REFUSED[(cls, prop)][1](path, obj)
+    except Exception:
+        return False                # a guard that cannot be read is a write not offered
 HISTORY = 64                # structure batches kept to translate late addresses
 
 # Phase 2 steps: the relations followed at each step; None follows all of them.
@@ -204,12 +242,19 @@ class Views:
 
 
 class Model:
-    def __init__(self, song, log, step=6, table=None):
+    def __init__(self, song, log, step=6, table=None, live=None):
         self.song = song            # callable giving the song
         self.log = log
         self.relations = STEPS[step]
         self.step = step
-        self.table = (table or load())["classes"]
+        table = table or load()
+        self.table = table["classes"]
+        # the values of an enumerated property come from the table's docstrings: they are
+        # published only when the table was built in the Live that is running, since another
+        # Live may name other values (`live`: "major.minor.bugfix", None outside Live)
+        self.enums = {}             # (class, property) -> the values Live takes
+        self.table_live = table.get("live")
+        self.enums_trusted = bool(live and self.table_live and live == self.table_live)
         self.nodes = {}             # path -> Node
         self.ptrs = {}              # _live_ptr -> path
         self.layouts = {}           # (class, ((name, kind), ...)) -> {name: (kind, settable, observable)}
@@ -313,6 +358,11 @@ class Model:
                     ranged = (prop,) + RANGES[(cls, prop)]
                 elif prop == "value" and cls == "DeviceParameter.DeviceParameter":
                     ranged = (prop, float(obj.min), float(obj.max))
+                if (cls, prop) in ENUMS and self.enums_trusted:
+                    names = globals()[ENUMS[(cls, prop)]](info.get("doc"))
+                    if names:
+                        self.enums[(cls, prop)] = names
+                        kind = "Menu"   # the leaf carries the names as its RANGE
                 published.append((prop, kind))
                 values.append(value)
             elif self.relations is None or prop in self.relations:
@@ -320,12 +370,17 @@ class Model:
                     singles.append((prop, value, info))
                 elif hasattr(value, "__len__") and hasattr(value, "__getitem__") and not isinstance(value, str):
                     lists.append((prop, value, info))
-        key = (cls, tuple(published))
+        # what Live refuses to set on this object, in the key: two tracks of the same class
+        # differ when one holds a rack and the other does not, so they cannot share a layout
+        refused = tuple(sorted((prop, bool(_takes_a_write(cls, prop, path, obj)))
+                               for prop, _ in published if (cls, prop) in REFUSED))
+        key = (cls, tuple(published), refused)
         layout = self.layouts.get(key)
         if layout is None:
-            properties = entry["properties"]
-            layout = self.layouts[key] = {prop: (kind, properties[prop]["set"], properties[prop]["observe"])
-                                          for prop, kind in published}
+            properties, takes = entry["properties"], dict(refused)
+            layout = self.layouts[key] = {
+                prop: (kind, properties[prop]["set"] and takes.get(prop, True), properties[prop]["observe"])
+                for prop, kind in published}
         node.props = layout
         self.property_count += len(layout)
         functions, left_out = self._functions(cls)
@@ -558,10 +613,11 @@ class Model:
             descriptions[node.path] = node.description
             for (name, (kind, settable, _)), value in zip(node.props.items(), values):
                 lo, hi = ranged[1:] if ranged is not None and ranged[0] == name else (None, None)
-                # address, kind, read-only, function, size, min, max, description, value
-                leaves.append((f"{base}/{name}", kind, not settable, False, 1, lo, hi, "", value))
+                # address, kind, read-only, function, size, min, max, description, value, values
+                leaves.append((f"{base}/{name}", kind, not settable, False, 1, lo, hi, "", value,
+                               self.enums.get((node.cls, name))))
             for name, (kind, size, _, description) in self.functions_of(node.cls).items():
-                leaves.append((f"{base}/{name}", kind, False, True, size or 1, None, None, description, None))
+                leaves.append((f"{base}/{name}", kind, False, True, size or 1, None, None, description, None, None))
         roots = _roots([p for p in added if p in self.nodes])
         changed = [p for p in removed] + [p for pair in renames for p in pair] + roots
         return {"generation": self.generation, "removed": _roots(removed), "renamed": renames,
