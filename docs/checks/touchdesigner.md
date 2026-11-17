@@ -2,13 +2,14 @@
 
 A check by hand, from TouchDesigner, of what `bench/phase1.py` checks from
 Python: discovery by name, the tempo both ways, and the echo while dragging.
-It is written for the `oscquery` component of prism-td-components, the
-TouchDesigner client built on the same core; any OSCQuery client that browses
-`_oscjson._tcp` will do for the first two parts.
+It is written for an OSCQuery client component in TouchDesigner, whichever
+one is installed: it must browse `_oscjson._tcp` and follow a device by name.
+Any OSCQuery client will do for the first two parts; the third needs one whose
+parameter can be dragged.
 
 ## Before
 
-- Live 12.4.6 runs, with LiveOSCQuery selected in Preferences, Link / Tempo /
+- Live runs, with LiveOSCQuery selected in Preferences, Link / Tempo /
   MIDI, Control Surface. `python3 tools/live.py log` shows
   `announcement: announced LiveOSCQuery`.
 - TouchDesigner runs on this machine or on one on the same network.
@@ -17,10 +18,10 @@ TouchDesigner client built on the same core; any OSCQuery client that browses
 
 ## 1. Discovery by name
 
-1. In the component, follow a device found over mDNS. Do not type an address.
+1. In the client, follow a device found over mDNS. Do not type an address.
 2. `LiveOSCQuery` is in the list of devices. Choose it.
 
-Expected: the component connects, with one parameter, the tempo, a float
+Expected: the client connects, with one parameter, the tempo, a float
 from 20 to 999 whose value is Live's tempo. `python3 tools/live.py log` shows
 `listener added /tempo (song.tempo): LISTEN, 1 client(s) listening` (more
 clients if others listen already).
@@ -60,6 +61,7 @@ Expected:
 ## Result
 
 Write down, for each part: passed or not, what was seen, the TouchDesigner
-and component versions, and the output of `python3 tools/live.py stats`.
+version and which OSCQuery client was used, and the output of
+`python3 tools/live.py stats`.
 Record a jump during the drag as a finding against the echo decision in
 `docs/decisions.md`.
