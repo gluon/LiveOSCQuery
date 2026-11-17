@@ -3,18 +3,20 @@
 prism_oscquery.net.OscQueryServer serves the address space on its own thread.
 This subclass adds what the core does not do, without changing it:
 
-- Per address, the number of clients that listen to it. Its transitions
-  (first LISTEN; last IGNORE, disconnection or drop) go to Live's thread, so
-  that a Live listener exists only while a client listens.
-- Every value a client writes goes to Live's thread through a queue, with the
-  time it arrived and a number per address. A value Live reports for an
-  address while a newer write of it is still on its way to Live is stale and
-  dropped: a client that drags a value does not see it jump back.
-- A client does not receive the value Live reports for its own write. If the
-  value Live holds once that write is applied differs from what was written (a
-  bound, a refusal), that value is sent to the writer, and to every listening
-  client. A deviation from l. 149, which sends a written value to every
-  listening client, the writer included; the core leaves the writer out too.
+- The transitions of each address between nobody listening and somebody go to
+  Live's thread, so that a Live listener exists only while a client listens.
+  The core counts the clients (on_listen(), listen_counts()); this adds the
+  transitions of the addresses it publishes itself, which the core never sees
+  added or removed.
+- Every value a client writes goes to Live's thread through a queue
+  (on_write(defer=True)), with the time it arrived and its number. A value
+  Live reports for an address while a newer write of it is still on its way
+  to Live is stale and dropped: a client that drags a value does not see it
+  jump back.
+- Once Live has applied a write, the core's applied() sends the value Live
+  holds to the clients that listen, and to the writer only if it differs from
+  what it wrote (a bound, a refusal). The echo rule this project wrote in
+  phase 3 is the core's own since 0.5.0.
 - An HTTP query that needs a value (the tree, a node, ?VALUE) waits for the
   value Live reads at its next tick, for the addresses that no Live listener
   keeps up to date.
@@ -23,11 +25,10 @@ This subclass adds what the core does not do, without changing it:
   PATH_REMOVED, PATH_RENAMED or PATH_ADDED per container (l. 161 to 167) and
   one PATH_CHANGED with the highest common path of the batch (l. 158 to 160).
   A rename carries the clients' LISTEN to the new addresses (l. 165).
-- Live functions are leaves with ACCESS 2, without VALUE; ?VALUE on them is
-  answered 204 (l. 96 to 101). Containers carry the Live name in DESCRIPTION.
+- Live functions are leaves with ACCESS 2, without VALUE; the core answers
+  ?VALUE on them 204 (l. 96 to 101). Containers carry the Live name in
+  DESCRIPTION, in the core's own table.
 - Only the values that changed are compared at each tick, not all of them.
-- The device is announced again when the machine's network addresses change:
-  the core announces it once, on the addresses of that moment.
 - A container's JSON is written from each leaf's ready members, a slice of
   leaves at a time, never as one json.dumps of the whole tree: one long call
   would hold the GIL, and Live's thread with it.
@@ -36,10 +37,18 @@ This subclass adds what the core does not do, without changing it:
   one table to walk instead of a million objects on a large set. The core's
   Leaf is made when the core looks an address up.
 
-It relies on internals of prism-oscquery 0.4.0: Server._in, _pulses_in, _out,
-_absorb, _fast, _sent, _texts and _reply(), and the order of
-OscQueryServer._step(). Everything here runs on the server's thread, except
-from_live(), set_fresh() and apply_tree(), callable from any thread.
+The core announces the device again by itself when the machine's addresses
+change (0.5.0), and counts the listeners of each address; what this file added
+for both in 0.4.0 is gone.
+
+The tree does not go through the core's change() or batch(): both take a Leaf
+object per leaf, which phase 3 removed after measuring what the garbage
+collector then costs Live. restructure() below writes the core's tables
+instead, which is why the internals listed in tests/test_core_internals.py
+are touched; that test fails if the core moves one of them.
+
+Everything here runs on the server's thread, except from_live(),
+applied_write(), set_fresh() and apply_tree(), callable from any thread.
 """
 
 from __future__ import annotations
@@ -52,19 +61,17 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote
 
 from prism_oscquery.net import OscQueryServer
-from prism_oscquery.net import announce as announce_mod
 from prism_oscquery.net.host import flat, log
 from prism_oscquery.params import ParSpec
 from prism_oscquery.publish import Leaf, json_value
-from prism_oscquery.server import ATTRIBUTES, Reply, Server, SetValues, _command
+from prism_oscquery.server import ATTRIBUTES, Listening, Pulse, Reply, Server, SetValues, _command
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 from prism_oscquery.tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
 
 READ_TIMEOUT = 1.0          # seconds an HTTP query waits for Live's values, per 20,000 of them
-READ_LIMIT = 5.0            # at most: websockets closes a connection whose answer takes over 10 s
+READ_LIMIT = 15.0           # at most; the core no longer cuts a reply at 10 s (http_idle_timeout)
 SLICE = 4000                # leaves handled between two pauses that let the server's tick run
-INTERFACES_EVERY = 2.0      # seconds between two readings of the network interfaces
 SAMPLES = 4096              # tick intervals kept for the statistics
 
 
@@ -104,8 +111,8 @@ class Shape:
             mins, maxs, clips = (), (), ("none",) * size if numeric else ()
         spec = ParSpec(address, kind, size if numeric else 1, typetags, mins, maxs, None, self.readonly, bounded, "",
                        clips, ACCESS_SET if self.function else (ACCESS_GET if self.readonly else ACCESS_BI))
-        cls = FunctionLeaf if self.function else LiveLeaf
-        return cls(address, "", address.rsplit("/", 1)[-1], kind, spec, self.description)
+        # ACCESS 2 and no VALUE come from the spec: the core's Leaf.attributes() reads spec.access (0.5.0)
+        return LiveLeaf(address, "", address.rsplit("/", 1)[-1], kind, spec, self.description)
 
     def coerce(self, value):
         """A value read in Live, as the leaf holds it: typed, and bounded when the leaf has a range."""
@@ -187,16 +194,6 @@ class LiveLeaf(Leaf):
         return node
 
 
-@dataclass(frozen=True)
-class FunctionLeaf(LiveLeaf):
-    """A Live function: written, never read (ACCESS 2, no VALUE)."""
-
-    def attributes(self, values=None) -> dict:
-        node = super().attributes(None)
-        node["ACCESS"] = ACCESS_SET
-        return node
-
-
 def value_json(shape, values):
     """The JSON members that follow a leaf's tail: VALUE, and TYPE for a toggle."""
     kind = shape.kind
@@ -215,20 +212,6 @@ def value_json(shape, values):
         if kind == "Int":
             return ',"VALUE":[' + str(int(values[0])) + ']'
     return ',"VALUE":' + json.dumps(json_value(shape.leaf("/x"), values), separators=(",", ":"))
-
-
-def _listen_path(text):
-    """("LISTEN" or "IGNORE", path) for such a command, as the core reads it, else None."""
-    try:
-        doc = json.loads(text)
-    except ValueError:
-        return None
-    if not isinstance(doc, dict) or doc.get("COMMAND") not in ("LISTEN", "IGNORE"):
-        return None
-    data = doc.get("DATA")
-    if not isinstance(data, str):
-        return None
-    return doc["COMMAND"], "/" + data.strip("/") if data.strip("/") else "/"
 
 
 def _under(address, root):
@@ -264,97 +247,31 @@ class Mover:
 
 @dataclass
 class CountingServer(Server):
-    """The core's server, counting the clients that listen to each address,
-    noting when each written value arrived, and taking its tree in batches."""
+    """The core's server, taking its tree in batches instead of through
+    change(), which would need a Leaf object per leaf.
+
+    The core counts the listeners itself (self.listeners) and holds the
+    containers' DESCRIPTION itself (self.descriptions) since 0.5.0; both are
+    the core's, written here only where the tree changes."""
 
     leaves: dict = field(default_factory=Leaves)    # address -> number of its shape; see Leaves
-    listening: object = None        # callback(address, on, count, why) at each 0 <-> 1 transition
-    refs: dict = field(default_factory=dict)        # address -> clients that listen to it
-    arrivals: dict = field(default_factory=dict)    # address -> perf_counter() of its last write
-    descriptions: dict = field(default_factory=dict)    # container path -> Live name
+    bounded: set = field(default_factory=set)       # addresses whose incoming value this tick was clamped
 
-    def _count(self, path, delta, why):
-        n = self.refs.get(path, 0) + delta
-        if n > 0:
-            self.refs[path] = n
-        else:
-            self.refs.pop(path, None)
-        if self.listening is not None and ((delta > 0 and n == 1) or n == 0):
-            self.listening(path, n > 0, n, why)
-
-    def ws_text(self, client, text, now=None):
-        command = _listen_path(text)
-        had = command is not None and command[1] in self.clients.get(client, ())
-        actions = super().ws_text(client, text, now)
-        if command is not None:
-            has = command[1] in self.clients.get(client, ())
-            if has and not had:
-                self._count(command[1], 1, "LISTEN")
-            elif had and not has:
-                self._count(command[1], -1, "IGNORE")
-        return actions
-
-    def ws_close(self, client):
-        paths = self.clients.get(client)
-        actions = super().ws_close(client)
-        if paths is not None and client not in self.clients:
-            for path in paths:
-                self._count(path, -1, "disconnection")
-        return actions
-
-    def tick(self, now):
-        before = dict(self.clients)
-        actions = super().tick(now)
-        for client, paths in before.items():
-            if client not in self.clients:
-                for path in paths:
-                    self._count(path, -1, "client dropped for silence")
-        return actions
-
-    def reset(self):
-        for paths in self.clients.values():
-            for path in paths:
-                self._count(path, -1, "reset")
-        super().reset()
-
-    def _receive(self, data, origin, udp):
-        before = dict(self._in)
-        actions = super()._receive(data, origin, udp)
-        now = time.perf_counter()
-        for address, entry in self._in.items():
-            if before.get(address) is not entry:
-                self.arrivals[address] = now
-        return actions
-
-    # -- HTTP --------------------------------------------------------------------
-
-    def node(self, path):
-        node = super().node(path)
-        if node is not None and "CONTENTS" in node and self.descriptions:
-            stack = [node]
-            while stack:
-                n = stack.pop()
-                description = self.descriptions.get(n["FULL_PATH"])
-                if description:
-                    n["DESCRIPTION"] = description
-                stack.extend(c for c in n["CONTENTS"].values() if "CONTENTS" in c)
-        return node
-
-    def http(self, uri, query, now=None):
-        keys = [k.upper() for k in query]
-        if keys and keys[0] == "VALUE":
-            path = unquote((uri or "/").partition("#")[0])
-            path = "/" + path.strip("/") if path.strip("/") else "/"
-            if self.leaves.is_function(path):
-                return Reply(204, "No Content", content_type="")
-        return super().http(uri, query, now)
+    def flush_in(self, now=None):
+        """The core's, noting which values it had to bound. With
+        defer_writes the core neither applies nor answers a write, and the
+        Written action it gives does not say whether the value was clamped;
+        a client that writes outside the published RANGE must still be told
+        the bound it got (proposal, l. 149)."""
+        self.bounded = {a for a, entry in self._in.items() if not entry[2]}
+        return super().flush_in(now)
 
     # -- the tree ----------------------------------------------------------------
 
     def frame_values(self, values):
         """As the core's, without making a Leaf per value: a value that
         differs from the one known is kept, and sent if a client listens."""
-        leaves, known, refs, out = self.leaves, self.values, self.refs, self._out
+        leaves, known, refs, out = self.leaves, self.values, self.listeners, self._out
         for address, v in values.items():
             if not dict.__contains__(leaves, address) or leaves.is_function(address):
                 continue
@@ -367,18 +284,23 @@ class CountingServer(Server):
     def restructure(self, removed, renames, leaves, values, added, changed, descriptions):
         """Apply a batch of app/lom.py to the core's state and queue its
         commands for every client. `leaves` maps each new address to the
-        number of its shape, `values` each new address that has one to it."""
-        texts = []
+        number of its shape, `values` each new address that has one to it.
+        Returns the Listening actions of the addresses whose listeners went
+        with the objects and of those listened to before they existed, as the
+        core's change() returns them."""
+        texts, actions = [], []
         if removed:
             gone = [a for a in self.leaves if any(_under(a, r) for r in removed)]
             for a in gone:
                 del self.leaves[a]
-                for d in (self.values, self._in, self._out, self._absorb, self.arrivals):
+                for d in (self.values, self._in, self._out, self._absorb):
                     d.pop(a, None)
             for paths in self.clients.values():
                 for p in [p for p in paths if any(_under(p, r) for r in removed)]:
                     paths.discard(p)
-                    self.refs.pop(p, None)      # Live dropped those listeners with the objects
+            for p in [p for p in self.listeners if any(_under(p, r) for r in removed)]:
+                del self.listeners[p]           # Live dropped those listeners with the objects
+                actions.append(Listening(p, False, 0, "removed"))
             for p in [p for p in self.descriptions if any(_under(p, r) for r in removed)]:
                 del self.descriptions[p]
             texts += [_command("PATH_REMOVED", r) for r in removed]
@@ -387,7 +309,7 @@ class CountingServer(Server):
             moved = [(move(a), number) for a, number in dict.items(self.leaves)]
             dict.clear(self.leaves)
             dict.update(self.leaves, moved)
-            for name in ("values", "refs", "descriptions", "arrivals"):
+            for name in ("values", "listeners", "descriptions"):
                 setattr(self, name, {move(a): v for a, v in getattr(self, name).items()})
             for client in self.clients:
                 self.clients[client] = {move(p) for p in self.clients[client]}
@@ -402,16 +324,20 @@ class CountingServer(Server):
         self.leaves.changed()
         self.descriptions.update(descriptions)
         self._fast = {}
+        if removed or renames or leaves or descriptions:
+            # etag() names the state of the tree through it: a reader holding an older tree
+            # must not be answered 304. frame_values() and applied() raise it for the values
+            self._generation += 1
         texts += [_command("PATH_ADDED", a) for a in added]
         if changed is not None:
             texts.append(_command("PATH_CHANGED", changed))
         if self.clients:
             self._texts += texts
-        if self.refs:
-            waiting = [(a, self.refs[a]) for a in leaves if a in self.refs]
-            for address, count in waiting:      # listened to before it existed
-                if self.listening is not None:
-                    self.listening(address, True, count, "LISTEN before the address existed")
+        for address in leaves:                  # listened to before it existed
+            count = self.listeners.get(address)
+            if count:
+                actions.append(Listening(address, True, count, "added"))
+        return actions
 
 
 def _index(path):
@@ -426,27 +352,27 @@ class LiveServer(OscQueryServer):
     each item stamped with the generation of the tree the server had:
 
         ("listen", address, on, count, why, generation)
-        ("write", address, values, number, writer, arrived, forwarded, generation)
+        ("write", write, generation)             a core Write; Live calls applied_write()
+        ("call", address, values, arrived, forwarded, generation)    a Live function
         ("read", addresses, ticket, generation)    ticket.answer(values, numbers) on Live's thread
     """
 
     def __init__(self, name, to_live, **options):
         super().__init__(name, **options)
         self.to_live = to_live
-        self.core = CountingServer(name=name, osc_port=self.osc_port, listening=self._listening)
+        self.core = CountingServer(name=name, osc_port=self.osc_port)
+        self.on_listen(self._listening)
+        self.on_write(self._wrote, defer=True)      # defer=True sets core.defer_writes: Live applies the writes
         self._tree_changed = False
         self.generation = 0
-        self._number = 0
         self._forwarded = {}        # address -> number of the last write sent to Live
+        self._bounded = {}          # address -> number of the last write the core had to clamp
         self._fresh = set()         # addresses Live keeps up to date: a listener or polling
         self._reads = {}            # target of an HTTP query -> the reading of its values under way
         self._waiting = set()       # futures of the readings waiting for Live
         self.answering = 0          # HTTP queries being answered
-        self._dirty = {}            # address -> values set since the last tick
+        self._set_since = {}        # address -> values set since the last tick (the core's _dirty is its own)
         self._last_step = None
-        self._interfaces = None     # the IPv4 addresses per interface, when last announced
-        self._next_look = 0.0
-        self.interfaces_of = announce_mod.interfaces
         self.intervals = collections.deque(maxlen=SAMPLES)     # seconds between two ticks
         self.tree_times = collections.deque(maxlen=SAMPLES)    # (leaves added, seconds) per batch
         self.stats = dict.fromkeys(("forwarded", "calls", "stale", "corrections", "reads", "read_timeouts",
@@ -458,10 +384,17 @@ class LiveServer(OscQueryServer):
 
     # -- from any thread -------------------------------------------------------
 
-    def from_live(self, address, values, number=0, writer=None):
+    def from_live(self, address, values, number=0):
         """The value Live holds for `address`, read after the write `number`
-        was applied (0: no write yet); `writer` gets it if it listens."""
-        self._ops.put(lambda: self._from_live(address, values, number, writer))
+        was applied (0: no write yet). A value read before a newer write is
+        on its way to Live is dropped."""
+        self._ops.put(lambda: self._from_live(address, values, number))
+
+    def applied_write(self, write, values):
+        """Live applied `write` and holds `values`: the core sends them to the
+        clients that listen, and to the writer only if they differ from what
+        it wrote."""
+        self._ops.put(lambda: self._applied_write(write, values))
 
     def set_fresh(self, address, fresh):
         """Live keeps `address` up to date, or stops."""
@@ -472,7 +405,7 @@ class LiveServer(OscQueryServer):
         self._ops.put(lambda: self._apply_tree(batch))
 
     def listen_counts(self):
-        return dict(self.core.refs)
+        return self._ask(lambda: dict(self.core.listeners))
 
     # -- the tick --------------------------------------------------------------
 
@@ -480,51 +413,63 @@ class LiveServer(OscQueryServer):
         """The tree comes from apply_tree(), not from add_*()."""
         self._tree_changed = False
 
-    def _set_local(self, address, values):
+    def _set_local(self, address, values, after=None):
+        """A value set from another thread. `after`: the number of the last
+        write applied when it was read; older than the write on its way to
+        Live, it is dropped (the core's set(after=) rule)."""
+        if after is not None and after < self._forwarded.get(address, 0):
+            self.stats["stale"] += 1
+            return
         if address in self.core.leaves:
-            self._values[address] = self._dirty[address] = values
+            self._values[address] = self._set_since[address] = values
 
     def _listening(self, address, on, count, why):
         self.to_live.put(("listen", address, on, count, why, self.generation))
 
+    def _wrote(self, write):
+        """A value a client wrote, handed over by the core instead of applied
+        (on_write(defer=True)): Live applies it at its tick and answers with
+        applied_write()."""
+        if write.address not in self.core.leaves:
+            return
+        self._forwarded[write.address] = write.number
+        if write.address in self.core.bounded:
+            self._bounded[write.address] = write.number
+        self.stats["forwarded"] += 1
+        # time.monotonic(), the clock the core stamps Write.arrived with
+        self.to_live.put(("write", write, time.monotonic(), self.generation))
+
+    def _called(self, address):
+        """A pulse on a Live function: the call goes to Live, nothing comes back."""
+        self.stats["calls"] += 1
+        self.to_live.put(("call", address, (), None, time.monotonic(), self.generation))
+
     def _step(self, now):
-        """The core's tick, as OscQueryServer._step, with the writes of the
-        tick forwarded to Live between flush_in() and the local changes, and
-        only the values set since the last tick compared."""
+        """The core's tick, as OscQueryServer._step, with only the values set
+        since the last tick compared. The writes of the tick leave through the
+        Written actions of flush_in(), which _do() hands to _wrote()."""
         if self._last_step is not None:
             self.intervals.append(now - self._last_step)
         self._last_step = now
         self._announce_events()
-        self._watch_interfaces(now)
         self._do(self.core.tick(now))
-        written, pulses = dict(self.core._in), list(self.core._pulses_in)
         self._do(self.core.flush_in(now))
-        self._forward(written, pulses)
         self._drain()
-        if self._dirty:
-            dirty, self._dirty = self._dirty, {}
-            self.core.frame_values(dirty)
+        if self._set_since:
+            since, self._set_since = self._set_since, {}
+            self.core.frame_values(since)
         self._do(self.core.flush_out())
 
-    def _watch_interfaces(self, now):
-        """The core announces the device once, on the addresses of that
-        moment. When they change (another network, a cable, Wi-Fi back), the
-        device is announced again, on the new ones; the announcer withdraws
-        the old announcement first."""
-        if self._announcer is None or now < self._next_look:
-            return
-        self._next_look = now + INTERFACES_EVERY
-        try:
-            current = self.interfaces_of()
-        except Exception:
-            return
-        if self._interfaces is None:
-            self._interfaces = current
-        elif current != self._interfaces:
-            self._interfaces = current
-            self.stats["announced_again"] += 1
-            log.info("network interfaces changed (%s): announcing again", ", ".join(sorted(current)) or "none")
-            self._announcer.announce(self.name, self.http_port, self.interface)
+    def _announce_events(self):
+        """The core's, counting the times it announced the device again: it
+        watches the machine's addresses itself since 0.5.0."""
+        while not self.inbox.empty():
+            kind, detail = self.inbox.get_nowait()
+            if kind == "announced":
+                self.announced = detail
+            elif kind == "interfaces":
+                self.stats["announced_again"] += 1
+            log.info("announcement: %s %s", kind, detail)
 
     def _do(self, actions):
         for a in actions:
@@ -534,29 +479,12 @@ class LiveServer(OscQueryServer):
                     if address in self.core.leaves and self._values.get(address) != values:
                         self._values[address] = values
                         self._changed(address, values)
+            elif isinstance(a, Pulse):
+                self._called(a.address)             # a Live function, not a parameter that fires
             else:
                 super()._do([a])
 
-    def _forward(self, written, pulses):
-        """Each value a client wrote in this tick, as the core applied it
-        (bounded), changed or not: Live may hold another value than the one
-        the core last knew. Pulses call functions."""
-        forwarded = time.perf_counter()
-        for address, entry in written.items():
-            if address not in self.core.leaves or address not in self.core.values:
-                continue
-            self._number += 1
-            self._forwarded[address] = self._number
-            self.stats["forwarded"] += 1
-            self.to_live.put(("write", address, tuple(self.core.values[address]), self._number, entry[1],
-                              self.core.arrivals.pop(address, None), forwarded, self.generation))
-        for address, origin in pulses:
-            if self.core.leaves.is_function(address):
-                self.stats["calls"] += 1
-                self.to_live.put(("write", address, (), 0, origin, self.core.arrivals.pop(address, None),
-                                  forwarded, self.generation))
-
-    def _from_live(self, address, values, number, writer):
+    def _from_live(self, address, values, number):
         if number < self._forwarded.get(address, 0):
             self.stats["stale"] += 1
             return
@@ -567,14 +495,33 @@ class LiveServer(OscQueryServer):
             values = shape.coerce(flat(values)[0])
         except (ValueError, TypeError, IndexError):
             return
-        if writer is not None and values != self.core.values.get(address) and writer in self.core.clients:
-            # Live holds another value than the one written (a bound, a refusal): the writer is
-            # told, whether it listens or not, as the core tells it of a write it bounds
-            self.core._reply(writer, address)
-            self.stats["corrections"] += 1
         if values == self.core.values.get(address):
             values = self.core.values[address]      # one tuple for both tables, not two equal ones
-        self._values[address] = self._dirty[address] = values
+        self._values[address] = self._set_since[address] = values
+
+    def _applied_write(self, write, values):
+        """Live applied a write: the core decides who hears the value it
+        holds, the writer only if it differs from what it wrote."""
+        if write.number < self._forwarded.get(write.address, 0):
+            self.stats["stale"] += 1
+            return
+        shape = self.core.leaves.shape(write.address)
+        if shape is None or shape.function:
+            return
+        try:
+            values = shape.coerce(flat(values)[0])
+        except (ValueError, TypeError, IndexError):
+            return
+        bounded = self._bounded.pop(write.address, None) == write.number
+        if values != write.values:
+            self.stats["corrections"] += 1
+        self._values[write.address] = values
+        self._do(self.core.applied(write.address, values, write.client, write.values))
+        if bounded and values == write.values:
+            # the core bounded the write and applied() saw nothing to tell: the writer asked for
+            # a value outside the RANGE and must read the bound it got, whether it listens or not
+            self.core._reply(write.client, write.address)
+            self.stats["corrections"] += 1
 
     def _apply_tree(self, batch):
         start = time.perf_counter()
@@ -593,16 +540,16 @@ class LiveServer(OscQueryServer):
                 for a in [a for a in d if any(_under(a, r) for r in removed)]:
                     del d[a]
             self._fresh = {a for a in self._fresh if not any(_under(a, r) for r in removed)}
-            self._dirty = {a: v for a, v in self._dirty.items() if not any(_under(a, r) for r in removed)}
+            self._set_since = {a: v for a, v in self._set_since.items() if not any(_under(a, r) for r in removed)}
         if renames:
             move = Mover(renames)
             self._values = {move(a): v for a, v in self._values.items()}
             self._forwarded = {move(a): v for a, v in self._forwarded.items()}
             self._fresh = {move(a) for a in self._fresh}
-            self._dirty = {move(a): v for a, v in self._dirty.items()}
+            self._set_since = {move(a): v for a, v in self._set_since.items()}
         self._values.update(values)
-        self.core.restructure(removed, renames, leaves, values, batch["added"],
-                              batch["changed"] if self.generation else None, batch["descriptions"])
+        self._do(self.core.restructure(removed, renames, leaves, values, batch["added"],
+                                       batch["changed"] if self.generation else None, batch["descriptions"]))
         self.generation = batch["generation"]
         self.tree_times.append((len(leaves), time.perf_counter() - start))
 
@@ -618,6 +565,9 @@ class LiveServer(OscQueryServer):
             self.answering -= 1
 
     async def _answer(self, connection, request):
+        # an answer is cut only after http_idle_timeout seconds in which its reader took nothing,
+        # not after 10 s whatever it reads: a full tree of a large set takes longer than that
+        self._unbound(connection)
         addresses = self._not_fresh(request.path)
         if addresses:
             await self._read(request.path.partition("#")[0], addresses)
@@ -625,6 +575,9 @@ class LiveServer(OscQueryServer):
         path = unquote(uri or "/")
         path = "/" + path.strip("/") if path.strip("/") else "/"
         if not query and path not in self.core.leaves:
+            tag = self.core.etag()
+            if request.headers.get("If-None-Match") == tag:
+                return self._response(Reply(304, "Not Modified", content_type=""), b"", tag)
             try:
                 body = await self._container(path)
             except Exception:
@@ -632,9 +585,10 @@ class LiveServer(OscQueryServer):
                 body = None
             if body is not None:
                 headers = Headers([("Content-Length", str(len(body))), ("Connection", "close"),
-                                   ("Access-Control-Allow-Origin", "*"), ("Content-Type", "application/json")])
+                                   ("Access-Control-Allow-Origin", "*"), ("Content-Type", "application/json"),
+                                   ("ETag", tag)])
                 return Response(200, "OK", headers, body)
-        return super()._http(connection, request)
+        return await super()._http(connection, request)
 
     async def _container(self, path):
         """The JSON of the container at `path` with everything below it, as

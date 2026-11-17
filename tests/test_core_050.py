@@ -25,7 +25,7 @@ from app.server import LiveServer  # noqa: E402
 
 LEAVES = [
     # address, kind, read-only, function, size, min, max, description, value
-    ("/tempo", "Float", False, False, 1, 20.0, 999.0, "", (120.0,)),
+    ("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0),
     ("/fire", "Pulse", False, True, 1, None, None, "", None),
 ]
 
@@ -65,13 +65,51 @@ class Listening(unittest.TestCase):
         self.assertEqual(s.listen_counts().get("/tempo"), None)
 
     def test_live_is_told_when_the_first_client_listens(self):
+        # as net/server.py _client does: the actions of ws_text go through _do, which
+        # hands each Listening to the on_listen callbacks
         s = server()
-        s.core.ws_open("a", 0.0, "198.51.100.1", 1000)
-        s.core.ws_text("a", json.dumps({"COMMAND": "LISTEN", "DATA": "/tempo"}), 0.0)
+        s._do(s.core.ws_open("a", 0.0, "198.51.100.1", 1000))
+        s._do(s.core.ws_text("a", json.dumps({"COMMAND": "LISTEN", "DATA": "/tempo"}), 0.0))
         items = []
         while not s.to_live.empty():
             items.append(s.to_live.get())
-        self.assertIn(("listen", "/tempo", True, 1), [(i[0], i[1], i[2], i[3]) for i in items])
+        self.assertIn(("listen", "/tempo", True, 1, "LISTEN"), [i[:5] for i in items])
+
+
+class Values(unittest.TestCase):
+    """The core counts the listeners in Server.listeners since 0.5.0; the
+    frame of values this server builds reads that table to know whom to send
+    to, where 0.4.0 had a table of its own."""
+
+    def test_a_value_live_reports_reaches_the_client_that_listens(self):
+        from prism_oscquery.osc import decode_packet
+        from prism_oscquery.server import SendBinary
+        s = server()
+        s._do(s.core.ws_open("a", 0.0, "198.51.100.1", 1000))
+        s._do(s.core.ws_text("a", json.dumps({"COMMAND": "LISTEN", "DATA": "/tempo"}), 0.0))
+        s.from_live("/tempo", (124.0,))
+        sent = []
+        original = s._do
+
+        def do(actions):
+            actions = list(actions)
+            for a in actions:
+                if isinstance(a, SendBinary):
+                    sent.extend((m.address, tuple(m.args)) for m in decode_packet(a.data))
+            original(actions)
+
+        s._do = do
+        try:
+            s._step(1.0)
+        finally:
+            s._do = original
+        self.assertEqual(sent, [("/tempo", (124.0,))])
+
+    def test_a_value_nobody_listens_to_is_not_sent(self):
+        s = server()
+        s.from_live("/tempo", (124.0,))
+        s._step(1.0)
+        self.assertEqual(s.core.values["/tempo"], (124.0,))
 
 
 class Http(unittest.TestCase):
@@ -100,12 +138,33 @@ class Http(unittest.TestCase):
 class Internals(unittest.TestCase):
     """Three signatures and one type the core now expects."""
 
-    def test_set_takes_the_number_of_the_write_it_was_read_after(self):
-        # 0.5.0: OscQueryServer.set(address, *values, after=None) -> _set_local(address, values, after)
+    def test_set_local_takes_the_number_of_the_write_it_was_read_after(self):
+        # 0.5.0: OscQueryServer.set() calls _set_local(address, values, after)
         s = server()
-        s.set("/tempo", 125.0, after=0)
-        s._drain()
+        s._set_local("/tempo", (125.0,), 0)
         self.assertEqual(s._values["/tempo"], (125.0,))
+
+    def test_a_value_read_before_a_newer_write_is_dropped(self):
+        s = server()
+        s._forwarded["/tempo"] = 7
+        s._set_local("/tempo", (125.0,), 3)         # read after write 3, write 7 is on its way
+        self.assertEqual(s._values["/tempo"], (120.0,), "the value read too early must be dropped")
+        s._set_local("/tempo", (126.0,), 7)
+        self.assertEqual(s._values["/tempo"], (126.0,))
+
+    def test_the_public_set_and_applied_need_a_leaf_object_per_leaf(self):
+        """What keeps this server off the core's public write API.
+
+        OscQueryServer.set() and applied() both start with
+        self._leaves[address], the registry add_*() fills. This server
+        publishes its tree through the core's tables instead, one shape per
+        kind of leaf and no object per leaf, so that registry is empty and
+        both raise KeyError. The values go through _set_local() and
+        core.applied() instead. If this test ever fails, the core takes an
+        address it does not own and this server can drop that detour."""
+        s = server()
+        with self.assertRaises(KeyError):
+            s.set("/tempo", 125.0, after=0)
 
     def test_a_datagram_carries_the_time_it_arrived(self):
         # 0.5.0: Server._receive(data, origin, udp, now=None), called with now by udp() and ws_data()

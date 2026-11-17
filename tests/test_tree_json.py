@@ -22,19 +22,19 @@ from app.server import LiveServer  # noqa: E402
 
 LEAVES = [
     # address, kind, read-only, function, size, min, max, description, value
-    ("/tempo", "Float", False, False, 1, 20.0, 999.0, "", (120.0,)),
-    ("/is_playing", "Toggle", False, False, 1, None, None, "", (True,)),
-    ("/name", "Str", True, False, 1, None, None, "", ('a "quoted" name\\ é',)),
+    ("/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0),
+    ("/is_playing", "Toggle", False, False, 1, None, None, "", True),
+    ("/name", "Str", True, False, 1, None, None, "", 'a "quoted" name\\ é'),
     ("/start_playing", "Pulse", False, True, 1, None, None, "", None),
     ("/delete_track", "Int", False, True, 1, None, None, "index of the track to delete", None),
-    ("/tracks/0/mute", "Toggle", False, False, 1, None, None, "", (False,)),
-    ("/tracks/0/color", "Int", False, False, 1, None, None, "", (16725558,)),
+    ("/tracks/0/mute", "Toggle", False, False, 1, None, None, "", False),
+    ("/tracks/0/color", "Int", False, False, 1, None, None, "", 16725558),
     ("/tracks/0/set_fire_button_state", "Toggle", False, True, 1, None, None, "true presses, false releases", None),
-    ("/tracks/0/mixer_device/volume/value", "Float", False, False, 1, 0.0, 1.0, "", (0.85,)),
-    ("/tracks/0/mixer_device/volume/min", "Float", True, False, 1, None, None, "", (float("inf"),)),
+    ("/tracks/0/mixer_device/volume/value", "Float", False, False, 1, 0.0, 1.0, "", 0.85),
+    ("/tracks/0/mixer_device/volume/min", "Float", True, False, 1, None, None, "", float("inf")),
     ("/tracks/0/mixer_device/volume/unread", "Float", True, False, 1, None, None, "", None),
-    ("/tracks/1/mute", "Toggle", False, False, 1, None, None, "", (True,)),
-    ("/tracks/1/devices/0/name", "Str", False, False, 1, None, None, "", ("Reverb",)),
+    ("/tracks/1/mute", "Toggle", False, False, 1, None, None, "", True),
+    ("/tracks/1/devices/0/name", "Str", False, False, 1, None, None, "", "Reverb"),
 ]
 NAMES = {"/": "Song", "/tracks/0": '1-MIDI "é"', "/tracks/0/mixer_device": "MixerDevice",
          "/tracks/0/mixer_device/volume": "Track Volume", "/tracks/1": "2-Audio", "/tracks/1/devices/0": "Reverb"}
@@ -112,51 +112,59 @@ class Echo(unittest.TestCase):
         self.core.ws_binary("writer", encode_message("/tempo", [value], "f"), 0.0)
 
     def forwarded(self):
+        """The last Write handed to Live, as on_write(defer=True) gives it."""
         item = None
         while not self.s.to_live.empty():
             got = self.s.to_live.get_nowait()
             if got[0] == "write":
-                item = got
+                item = got[1]
         return item
+
+    def test_nothing_is_sent_before_live_has_applied_the_write(self):
+        # the core hands the write over instead of applying it (defer_writes): until Live
+        # answers, no client has been told a value Live may yet refuse
+        self.write(121.5)
+        self.assertEqual(self.step(1.0), {"writer": [], "other": []})
+        self.assertEqual(self.forwarded().values, (121.5,))
 
     def test_the_writer_gets_nothing_back_when_live_holds_what_it_wrote(self):
         self.write(121.5)
-        sent = self.step(1.0)
-        self.assertEqual(sent, {"writer": [], "other": [("/tempo", (121.5,))]})
-        _, address, values, number, writer = self.forwarded()[:5]
-        self.s.from_live(address, values, number, writer)       # Live applied it and holds it
-        self.s.from_live(address, values, number)               # and its listener reports it
-        self.assertEqual(self.step(1.1), {"writer": [], "other": []})
+        self.step(1.0)
+        write = self.forwarded()
+        self.s.applied_write(write, (121.5,))                      # Live applied it and holds it
+        self.assertEqual(self.step(1.1), {"writer": [], "other": [("/tempo", (121.5,))]})
 
     def test_the_writer_gets_the_value_live_holds_when_it_differs(self):
         self.write(121.5)
         self.step(1.0)
-        _, address, values, number, writer = self.forwarded()[:5]
-        self.s.from_live(address, (120.0,), number, writer)     # Live refused: it still holds 120
+        write = self.forwarded()
+        self.s.applied_write(write, (120.0,))                      # Live refused: it still holds 120
         self.assertEqual(self.step(1.1), {"writer": [("/tempo", (120.0,))], "other": [("/tempo", (120.0,))]})
 
     def test_a_writer_that_does_not_listen_is_told_of_a_refusal(self):
         self.core.ws_text("writer", json.dumps({"COMMAND": "IGNORE", "DATA": "/tempo"}), 0.0)
         self.write(121.5)
         self.step(1.0)
-        _, address, values, number, writer = self.forwarded()[:5]
-        self.s.from_live(address, (120.0,), number, writer)
+        self.s.applied_write(self.forwarded(), (120.0,))
         self.assertEqual(self.step(1.1)["writer"], [("/tempo", (120.0,))])
 
     def test_a_write_beyond_the_range_brings_the_bound_back(self):
         self.write(1200.0)
-        sent = self.step(1.0)
-        self.assertEqual(sent, {"writer": [("/tempo", (999.0,))], "other": [("/tempo", (999.0,))]})
-        self.assertEqual(self.forwarded()[2], (999.0,))
+        self.step(1.0)
+        write = self.forwarded()
+        self.assertEqual(write.values, (999.0,))                # the core bounded it
+        self.s.applied_write(write, (999.0,))                      # Live holds the bound
+        self.assertEqual(self.step(1.1), {"writer": [("/tempo", (999.0,))], "other": [("/tempo", (999.0,))]})
 
     def test_a_value_live_reports_while_a_newer_write_is_on_its_way_is_dropped(self):
         self.write(121.0)
         self.step(1.0)
         first = self.forwarded()
         self.write(122.0)
-        self.s.from_live(first[1], first[2], first[3], first[4])    # Live reports the first write
-        sent = self.step(1.1)                                       # in the tick the second arrives
-        self.assertEqual(sent, {"writer": [], "other": [("/tempo", (122.0,))]})
+        self.step(1.1)                                          # the second write is handed over
+        self.s.applied_write(first, (121.0,))                      # Live answers the first, too late
+        sent = self.step(1.2)
+        self.assertEqual(sent, {"writer": [], "other": []})
         self.assertEqual(self.s.stats["stale"], 1)
 
 

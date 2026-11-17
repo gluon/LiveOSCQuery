@@ -90,18 +90,22 @@ class LiveSide:
                 # generation, {position: number of the last write applied}
                 self._reading.append([item[1], 0, [], item[2], time.perf_counter(), 0, generation, {}])
                 continue
-            address = self.model.translate(item[1], generation)
+            # a write is a core Write, which carries its own address; the others name theirs
+            raw = item[1].address if kind == "write" else item[1]
+            address = self.model.translate(raw, generation)
             if address is None:
                 self.counts["stale_addresses"] += 1
                 continue
             if kind == "listen":
                 listens.append((address,) + item[2:-1])
-            elif kind == "write" and self.model.find_func(address) is not None:
+            elif kind == "call":
                 calls.append((address,) + item[2:-1])      # every call counts: never coalesced
+            elif kind == "write" and self.model.find_func(address) is not None:
+                calls.append((address, item[1].values, item[1].arrived, item[2]))
             elif kind == "write":
                 if writes.pop(address, None) is not None:
                     self.counts["coalesced"] += 1
-                writes[address] = (address,) + item[2:-1]
+                writes[address] = (address, item[1], item[2])
         if listens and not self._listens:
             self._listens_started = time.perf_counter()
             # a big burst is summed up, not listed; functions and containers do not count
@@ -112,7 +116,7 @@ class LiveSide:
         for args in writes.values():
             self._write(*args)
         for args in calls:
-            self._write(*args)
+            self._call(*args)
         if self._reading:
             self._read()
         if poll:
@@ -221,15 +225,15 @@ class LiveSide:
         for name in list(node.listening or ()) + list(node.polled or ()):
             self._stop(node, name, why, quiet)
 
-    def _report(self, node, name, kind, writer=None):
-        """Read a property and give its value to the server; the value."""
+    def _report(self, node, name, kind):
+        """Read a property and give its value to the server; the value. The
+        answer to a client's write goes through applied_write(), in _write()."""
         self.counts["reports"] += 1
         try:
             value = read(node, name, kind)
         except Exception:
             return _UNREAD
-        self.server.from_live(f"{node.base}/{name}", (value,), node.applied.get(name, 0) if node.applied else 0,
-                              writer)
+        self.server.from_live(f"{node.base}/{name}", (value,), node.applied.get(name, 0) if node.applied else 0)
         return value
 
     def _poll(self):
@@ -268,42 +272,50 @@ class LiveSide:
 
     # -- writing and reading ---------------------------------------------------
 
-    def _write(self, address, values, number, writer, arrived, forwarded):
-        dequeued = time.perf_counter()
+    def _call(self, address, values, arrived, forwarded):
+        """A Live function: nothing is read back, a function has no value."""
         found = self.model.find_func(address)
-        if found is not None:
-            func = Func(*found)
-            try:
-                func.call(values)
-                self.counts["calls"] += 1
-                if self.trace:
-                    self.log(f"call {func.where} {_fmt(values)} from {writer}")
-            except Exception as e:
-                self.counts["failed"] += 1
-                self.log(f"call {address} {_fmt(values)} failed: {e!r}")
+        if found is None:
             return
+        func = Func(*found)
+        try:
+            func.call(values)
+            self.counts["calls"] += 1
+            if self.trace:
+                self.log(f"call {func.where} {_fmt(values)}")
+        except Exception as e:
+            self.counts["failed"] += 1
+            self.log(f"call {address} {_fmt(values)} failed: {e!r}")
+
+    def _write(self, address, write, forwarded):
+        """Apply a client's write, then tell the server the value Live holds:
+        the core sends it to the writer only if it differs from what it wrote.
+        The stamps are time.monotonic(), as the core's Write.arrived is."""
+        dequeued = time.monotonic()
         found = self.model.find(address)
         if found is None:
             return
         node, name, (kind, _, _) = found
         if node.applied is None:
             node.applied = {}
-        node.applied[name] = number     # before the setter: a listener reports this write
+        node.applied[name] = write.number   # before the setter: a listener reports this write
         try:
-            setattr(node.obj, name, values[0])
+            setattr(node.obj, name, write.values[0])
         except Exception as e:
             self.counts["failed"] += 1
-            self.log(f"write {address} {_fmt(values)} failed: {e!r}")
-        applied = time.perf_counter()
+            self.log(f"write {address} {_fmt(write.values)} failed: {e!r}")
+        applied = time.monotonic()
         self.counts["writes"] += 1
-        self.latencies.append((arrived, forwarded, dequeued, applied))
+        self.latencies.append((write.arrived, forwarded, dequeued, applied))
+        self.counts["reports"] += 1
+        try:
+            value = read(node, name, kind)
+        except Exception:
+            return
         if self.trace:
-            try:
-                now = _fmt((read(node, name, kind),))
-            except Exception as e:
-                now = repr(e)
-            self.log(f"write {address} {_fmt(values)} from {writer}: {node.cls.split('.')[-1]}.{name} = {now}")
-        self._report(node, name, kind, writer)
+            self.log(f"write {address} {_fmt(write.values)} from {write.client}: "
+                     f"{node.cls.split('.')[-1]}.{name} = {_fmt((value,))}")
+        self.server.applied_write(write, (value,))
 
     def _read(self):
         deadline = time.perf_counter() + READ_BUDGET

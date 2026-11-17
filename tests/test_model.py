@@ -70,10 +70,14 @@ class Server:
     """What Live's side gives the server."""
 
     def __init__(self):
-        self.values, self.fresh, self.batches = [], {}, []
+        self.values, self.fresh, self.batches, self.applied = [], {}, [], []
 
-    def from_live(self, address, values, number=0, writer=None):
-        self.values.append((address, values, number, writer))
+    def from_live(self, address, values, number=0):
+        self.values.append((address, values, number))
+
+    def applied_write(self, write, values):
+        """The answer to a client's write: the core decides who hears it."""
+        self.applied.append((write.address, values, write.number, write.client))
 
     def set_fresh(self, address, fresh):
         self.fresh[address] = fresh
@@ -113,9 +117,9 @@ class ModelAndLive(unittest.TestCase):
     def test_a_listened_property_reports_and_stops(self):
         self.ask("listen", "/tracks/1/mute", True, 1, "LISTEN")
         self.assertEqual(self.live.listening, 1)
-        self.assertEqual(self.server.values[-1], ("/tracks/1/mute", (False,), 0, None))
+        self.assertEqual(self.server.values[-1], ("/tracks/1/mute", (False,), 0))
         self.b.change("mute", True)
-        self.assertEqual(self.server.values[-1], ("/tracks/1/mute", (True,), 0, None))
+        self.assertEqual(self.server.values[-1], ("/tracks/1/mute", (True,), 0))
         self.ask("listen", "/tracks/1/mute", False, 0, "IGNORE")
         self.assertEqual((self.live.listening, self.b.heard["mute"]), (0, []))
         self.assertIs(self.model.nodes["/tracks/1"].listening, None)
@@ -132,7 +136,7 @@ class ModelAndLive(unittest.TestCase):
         self.assertEqual(sorted(leaf[0] for leaf in batch["leaves"]),
                          ["/tracks/1/color", "/tracks/1/mute", "/tracks/1/name"])
         self.b.change("mute", True)
-        self.assertEqual(self.server.values[-1], ("/tracks/2/mute", (True,), 0, None))
+        self.assertEqual(self.server.values[-1], ("/tracks/2/mute", (True,), 0))
         self.assertEqual(self.model.translate("/tracks/1/mute", batch["generation"] - 1), "/tracks/2/mute")
         self.song.change("tracks", [self.a, new])
         self.live.tick()
@@ -149,14 +153,21 @@ class ModelAndLive(unittest.TestCase):
         self.assertEqual(len(self.server.values), before)      # unchanged: nothing reported
         self.a.color = 9
         self.live.tick()
-        self.assertEqual(self.server.values[-1], ("/tracks/0/color", (9,), 0, None))
+        self.assertEqual(self.server.values[-1], ("/tracks/0/color", (9,), 0))
         self.ask("listen", "/tracks/0/color", False, 0, "IGNORE")
         self.assertEqual((self.live.polling, self.live.polled_nodes), (0, set()))
 
-    def test_a_write_is_applied_numbered_and_reported_to_its_writer(self):
-        self.ask("write", "/tempo", (128.0,), 7, "client", None, 0.0)
+    def test_a_write_is_applied_numbered_and_answered_to_its_writer(self):
+        # a write arrives as the core's Write, handed over by on_write(defer=True)
+        from prism_oscquery.net.server import Write
+        self.ask("write", Write("/tempo", (128.0,), "client", None, 7), 0.0)
         self.assertEqual(self.song.tempo, 128.0)
-        self.assertEqual(self.server.values[-1], ("/tempo", (128.0,), 7, "client"))
+        self.assertEqual(self.server.applied[-1], ("/tempo", (128.0,), 7, "client"))
+
+    def test_a_function_is_called_and_nothing_is_read_back(self):
+        from prism_oscquery.net.server import Write
+        self.ask("write", Write("/tracks/0/delete_device", (0,), "client", None, 3), 0.0)
+        self.assertEqual(self.server.applied, [])
 
     def test_disconnecting_removes_every_listener(self):
         self.ask("listen", "/tracks/1/mute", True, 1, "LISTEN")

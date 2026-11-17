@@ -224,7 +224,7 @@ class App:
             "server_leaves": len(self.server.leaves),
             "server": dict(self.server.stats),
             "live": dict(self.live.counts),
-            "listened_addresses": len(self.server.core.refs),
+            "listened_addresses": len(self.server.core.listeners),
             "http_answering": self.server.answering,
             "live_listeners": self.live.listening,
             "polled": self.live.polling,
