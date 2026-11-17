@@ -33,9 +33,9 @@ WebSocket on port 7120 and OSC over UDP on port 7121.
 - A client sees the whole tree and receives only what it asked for with
   `LISTEN`. A property Live cannot observe is polled while a client listens to
   it.
-- Found by name from the OSCQuery Inspector, from Python with prism-oscquery,
-  from Max with the `ossia` objects, and from TouchDesigner with PRISM's
-  `oscquery` component.
+- Found by name from the [OSCQuery Inspector](https://github.com/gluon/oscq-inspector),
+  from Python with the bundled library, from Max with the `ossia` objects, and
+  from any OSCQuery client that browses `_oscjson._tcp`.
 
 ## Known limits
 
@@ -68,6 +68,5 @@ This release cannot go out until:
   figures are in the README in place of the 0.4.0 ones;
 - `app/lom_table.json` is rebuilt in the Live that is tested (it was built in
   12.4.6), which is also what lets `scale_name` publish Live's scale names;
-- Max with the prism.14 `ossia` objects and PRISM's TouchDesigner `oscquery`
-  component are checked against 0.5.0;
-- the TouchDesigner check (`docs/checks/touchdesigner.md`) has been run.
+- a Max client with the `ossia` objects and a TouchDesigner client are checked
+  against 0.5.0 (`docs/checks/touchdesigner.md`).

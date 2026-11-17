@@ -107,7 +107,7 @@ outside a range is published as Live reports it: a scene with no tempo of its
 own reads -1 where the range is 20 to 999, and `tempo_enabled` says which.
 
 To see the whole thing, point the [OSCQuery
-Inspector](https://github.com/Vidvox/oscquery-inspector) at the device, or:
+Inspector](https://github.com/gluon/oscq-inspector) at the device, or:
 
 ```bash
 curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
@@ -117,9 +117,10 @@ curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
 
 ### The OSCQuery Inspector
 
-Start the Inspector: `LiveOSCQuery` appears in its list of devices, found over
-mDNS. Open it to browse the tree, read values and write them. This is the
-quickest check that the device works.
+Start the [OSCQuery Inspector](https://github.com/gluon/oscq-inspector):
+`LiveOSCQuery` appears in its list of devices, found over mDNS. Open it to
+browse the tree, read values and write them. This is the quickest check that
+the device works.
 
 ### Python
 
@@ -167,23 +168,26 @@ oscsend 127.0.0.1 7121 /tempo f 128.0              # a write, over OSC
 
 ### Max
 
-With the `ossia` objects of the **prism.14** package: an `ossia.device` set to
+With the `ossia` objects of the Max `ossia` package: an `ossia.device` set to
 follow `LiveOSCQuery`, then `ossia.parameter` or `ossia.remote` objects on the
 addresses you want. The device is found by name; nothing to type but the name.
 
-### TouchDesigner
+### Any OSCQuery client
 
-With PRISM's `oscquery` component: give it the device name `LiveOSCQuery`. It
-browses the tree and makes a channel per address it follows.
+The device is an ordinary OSCQuery server: a client that browses
+`_oscjson._tcp` finds it by name, `GET /` gives it the tree, the WebSocket on
+the same port carries `LISTEN` and the values, and writes go over OSC to port
+7121. The extensions it declares in `HOST_INFO` are listed under Deviations
+and extensions; a client that uses none of them loses nothing but those.
 
 ## Performance
 
 Measured inside Live, on an Apple M1 Max, macOS 15.7.7, with the device served
-from the Remote Script and the client on the same machine. Each figure says
-where it comes from; the full method is in `docs/phase1.md`, `docs/phase2.md`
-and `docs/phase3.md`.
+from the Remote Script and a **Python client** on the same machine. Each figure
+says where it comes from; the full method is in `docs/phase1.md`,
+`docs/phase2.md` and `docs/phase3.md`.
 
-A default Live set, prism-oscquery 0.4.0, Live 12.4.6, 2026-11-12
+A default Live set, with the bundled library at 0.4.0, Live 12.4.6, 2026-11-12
 (`docs/phase1.md`):
 
 | | |
@@ -205,13 +209,14 @@ A set of 64 tracks of 8 devices, 2,433 containers and 34,248 leaves, Live
 | One round of polling 139,758 properties Live cannot observe | 9.1 s |
 | Every Live listener removed after the client closed | 3.6 s |
 
-**These figures are from prism-oscquery 0.4.0.** The core here is 0.5.0, which
-changed how the tree is published and read; the benches have not been run on
-it yet, and the figures will be measured again before 0.1.0 is published. What
-has been measured on 0.5.0, in Live 12.4.7, 2026-11-17: the script loads,
-serves, publishes 21,928 properties of a saved set and rebuilds its tree over
-six starts of Live with no failure in the log, and a client finds the device by
-name, connects and follows a value.
+**Both tables were measured with the bundled library at 0.4.0.** It is 0.5.0
+here, which changed how the tree is published and read; the benches have not
+been run on it yet, and the figures will be measured again before 0.1.0 is
+published. What has been measured on 0.5.0, in Live 12.4.7, 2026-11-17: the
+script loads, serves, publishes 21,928 properties of a saved set and rebuilds
+its tree over six starts of Live with no failure in the log; a Python client
+finds the device by name, connects and follows a value; and the OSCQuery
+Inspector finds it, connects and works.
 
 ## Limits
 
@@ -250,7 +255,7 @@ name, connects and follows a value.
 | :- | :- |
 | Ableton Live | 12.4.7 (its Python 3.11.6). Phases 1 to 3 were measured in 12.4.6 |
 | macOS | 15.7.7, Apple M1 Max |
-| Clients | prism-oscquery 0.5.0 (Python); the OSCQuery Inspector, by hand. Max with the prism.14 `ossia` objects and PRISM's TouchDesigner `oscquery` component: not checked on 0.5.0 |
+| Clients | a Python client, the bundled prism-oscquery 0.5.0: the phase 1 to 3 figures come from it. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects: not checked on 0.5.0 |
 
 Windows and Linux are not tested.
 
@@ -284,7 +289,7 @@ Not published:
 
 - Properties whose values have no OSC type here (references to other objects, vectors of strings, routing objects), and functions with object arguments or arguments of several types (counted in `tools/live.py stats`, `tree.unpublished`).
 
-Extensions served, from the core, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CONNECTIONS` and `PRISM_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`. See the core's README, Extensions.
+Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CONNECTIONS` and `PRISM_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`. They come from the bundled library, which documents them in `vendor/prism-oscquery/README.md`, Extensions. A client that uses none of them loses nothing but those.
 
 ## Status
 
@@ -308,8 +313,8 @@ Extensions served, from the core, declared in `HOST_INFO`: `PEERS` and `CLIENT_N
   [docs/properties-refused.md](docs/properties-refused.md).
 - Backlog, before 0.1.0 is published: run the phase 1, 2 and 3 benches on the
   0.5.0 core in Live and put their figures here; rebuild `app/lom_table.json`
-  in the Live that is tested; check Max and TouchDesigner on 0.5.0; run the
-  TouchDesigner check ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
+  in the Live that is tested; check a Max client and a TouchDesigner client on
+  0.5.0 ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
 
 ## Development
 
