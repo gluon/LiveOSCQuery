@@ -5,6 +5,8 @@ server, from a MIDI Remote Script. The set is discoverable by name over mDNS,
 readable and writable in both directions, and follows Live: a track you create
 appears in the address space, a track you delete disappears.
 
+By Julien Bayle ([Structure Void](https://structure-void.com)).
+
 - One component. The server runs inside Live, in the Remote Script. No helper
   process, no driver, nothing else to start.
 - Everything Live's Python API exposes, as addresses: `/tempo`,
@@ -368,4 +370,4 @@ The versions satisfy what prism-oscquery 0.5.1 requires: websockets 17 or later,
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The vendored packages keep their own licenses (above).
+MIT, Copyright (c) 2026 Julien Bayle, see [LICENSE](LICENSE). The vendored packages keep their own licenses (above).
