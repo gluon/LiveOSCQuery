@@ -5,7 +5,8 @@ each step, however Live's ticks cut what the core hands over at once.
 The device is app/server.py's LiveServer with the core; Live's side is
 app/live.py's LiveSide on a fake song of more properties than LOG_LINES, as
 any set in Live has. A and B listen to every leaf at connection, as the
-core's client does.
+core's client does; any other client of the steps listens to nothing until
+a step says so.
 
     .venv/bin/python -m unittest discover tests
 """
@@ -128,13 +129,15 @@ class ListenerSteps(unittest.TestCase):
                 for who in dict.fromkeys(who for _, who, *_ in phase1.LISTENER_STEPS):
                     d.connect(who, every_leaf=who in ("A", "B"))
                 d.ticks()
-                for what, who, command, expect, *_ in phase1.LISTENER_STEPS:
+                for what, who, command, expect, held in phase1.LISTENER_STEPS:
                     before = len(d.lines)
                     d.do(who, command)
                     d.ticks()
                     lines = phase1.tempo_listener_lines(d.lines[before:])
                     self.assertTrue(phase1.as_expected(expect, lines),
                                     f"{what}: {lines or 'no listener line'}; Log.txt: {d.lines[before:][:3]}")
+                    if held is not None:
+                        self.assertEqual(sorted(d.live.listeners) + sorted(d.live.polled), held, what)
                 self.assertEqual((d.live.listeners, d.live.polled), ([], []))
 
 
