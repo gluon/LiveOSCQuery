@@ -314,8 +314,10 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
 - Properties Live refuses, 2026-11-17: measured, decided and tested:
   [docs/properties-refused.md](docs/properties-refused.md).
 - Phase 4, publication of 0.1.0 (macOS, MIT): in progress; criteria in
-  [docs/DESIGN.md](docs/DESIGN.md). Checks by hand still to run: TouchDesigner,
-  a real network change, the install from the release archive.
+  [docs/DESIGN.md](docs/DESIGN.md), the checks by hand before a release in
+  [docs/acceptance.md](docs/acceptance.md). Checks by hand still to run:
+  TouchDesigner, a Max client, a real network change, the install from the
+  release archive.
 - Backlog, before 0.1.0 is published: run the phase 1, 2 and 3 benches on the
   0.5.1 core in Live and put their figures here; rebuild `app/lom_table.json`
   in the Live that is tested; check a Max client and a TouchDesigner client on

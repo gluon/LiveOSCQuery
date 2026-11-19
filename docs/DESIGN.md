@@ -5,6 +5,15 @@
 > bundled OSCQuery library is prism-oscquery 0.5.1, not 0.4.0, and since 0.5.0
 > the server takes the listeners, the writes and the echo rule from its
 > extension points. What changed with it is in [../CHANGELOG.md](../CHANGELOG.md).
+>
+> Phase 4 was written on 2026-11-13, before the decisions of 2026-11-17 in
+> [decisions.md](decisions.md), which change three of its criteria as they
+> read below: the Live tested is 12.4.7, not 12.4.6; the README names only
+> clients a public reader can get, so no TouchDesigner component is named
+> there; the bundled library is named by name, version and licence only, and
+> the root `LICENSE` lists each vendored package with its copyright holder,
+> without the credit to its author that the `LICENSE` criterion asks for. The
+> library itself is 0.5.1, not 0.4.0.
 
 ## Goal
 

@@ -6,7 +6,7 @@ Record for the run: the commit (`git rev-parse --short HEAD`), the Live version,
 
 ## 0. Ready
 
-Setup: Live 12.4.6 running on a new set (File, New Live Set, without saving the current one). LiveOSCQuery selected in Preferences, Link / Tempo / MIDI, Control Surface, with Input and Output set to None. No other OSCQuery client running: quit Max. A terminal in this repository.
+Setup: Live 12.4.7, the version tested, running on a new set (File, New Live Set, without saving the current one). LiveOSCQuery selected in Preferences, Link / Tempo / MIDI, Control Surface, with Input and Output set to None. No other OSCQuery client running: quit Max. A terminal in this repository.
 
 1. Reload the script and read its last lines:
    ```
@@ -37,7 +37,7 @@ Proves: the script loads, serves, and is announced by name.
 
 ## 1. TouchDesigner
 
-Setup: TouchDesigner on this Mac, with the `oscquery` component of prism-td-components.
+Setup: TouchDesigner on this Mac, with an OSCQuery client component that browses `_oscjson._tcp` and follows a device by name, whichever one is installed, as in [checks/touchdesigner.md](checks/touchdesigner.md). Note which one in the record.
 
 1. In the component, follow a device found over mDNS. Do not type an address. Choose `LiveOSCQuery`.
    Expected: the component connects and shows the set's address space: `/tempo`, `/tracks/0`, `/scenes/0` and the rest.
@@ -52,9 +52,9 @@ Setup: TouchDesigner on this Mac, with the `oscquery` component of prism-td-comp
 
 Proves: discovery by name, values both ways, no echo of the writer's own values, Live's bound sent back to the writer.
 
-## 2. Void OSCQ: what is published
+## 2. The OSCQuery Inspector: what is published
 
-Setup: Void OSCQ on this Mac. TouchDesigner may stay open.
+Setup: the [OSCQuery Inspector](https://github.com/gluon/oscq-inspector) on this Mac, named Void OSCQ up to its 0.2.3. TouchDesigner may stay open.
 
 1. Select `LiveOSCQuery` on the left.
    Expected: the tree loads; the status bar shows `live` and a node count.
@@ -67,10 +67,10 @@ Setup: Void OSCQ on this Mac. TouchDesigner may stay open.
 
 Proves: functions that only return a value are not published; functions with arguments carry a description written by the project; methods carry no text from Live.
 
-## 3. Void OSCQ: a living structure
+## 3. The OSCQuery Inspector: a living structure
 
 1. In Live, select the last track, then create a MIDI track (Create, Insert MIDI Track).
-   Expected: in Void OSCQ, without Refresh, a new `/tracks/N` appears with its content: `clip_slots`, `devices`, `mixer_device`.
+   Expected: in the Inspector, without Refresh, a new `/tracks/N` appears with its content: `clip_slots`, `devices`, `mixer_device`.
 2. Delete that track in Live.
    Expected: it disappears from the tree without Refresh.
 3. Click `send` on `/create_midi_track` at the root.
@@ -86,7 +86,7 @@ Proves: functions that only return a value are not published; functions with arg
 
 Proves: the address space follows Live's structure, and clients call Live functions.
 
-## 4. Void OSCQ: a preset recall calls no function
+## 4. The OSCQuery Inspector: a preset recall calls no function
 
 1. Capture preset 01.
 2. In Live, change the tempo, mute a track, move a volume fader. Then count the function calls applied since the start of the run:
@@ -103,9 +103,9 @@ Proves: a client's preset recall writes values and calls nothing.
 ## 5. Control surface off and on
 
 1. In Preferences, set the LiveOSCQuery row to None.
-   Expected: within a few seconds, TouchDesigner and Void OSCQ lose the device; `dns-sd -B _oscjson._tcp` shows `Rmv ... LiveOSCQuery`.
+   Expected: within a few seconds, TouchDesigner and the Inspector lose the device; `dns-sd -B _oscjson._tcp` shows `Rmv ... LiveOSCQuery`.
 2. Set the row back to LiveOSCQuery.
-   Expected: `Add ... LiveOSCQuery` within 10 s; TouchDesigner reconnects by itself; Void OSCQ reconnects when the device is clicked.
+   Expected: `Add ... LiveOSCQuery` within 10 s; TouchDesigner reconnects by itself; the Inspector reconnects when the device is clicked.
 3. No traceback.
 
 Proves: the script stops cleanly and starts again without restarting Live.
@@ -115,7 +115,7 @@ Proves: the script stops cleanly and starts again without restarting Live.
 Setup: a copy of one of your large sets, many tracks and devices. Open it without saving the current set.
 
 1. Wait for Live to load it.
-   Expected: `python3 tools/live.py log 4` shows a `tree:` line with the new counts; in Void OSCQ, the device shows the new set (click Refresh if needed).
+   Expected: `python3 tools/live.py log 4` shows a `tree:` line with the new counts; in the Inspector, the device shows the new set (click Refresh if needed).
 2. Read the full tree three times:
    ```
    curl -s -o /dev/null -w "%{http_code} %{size_download} %{time_total}\n" http://localhost:7120/
@@ -123,7 +123,7 @@ Setup: a copy of one of your large sets, many tracks and devices. Open it withou
    Expected: `200`, the size in bytes and the time in seconds; note them. Each read takes less than 10 s.
 3. Start playback in Live. While it plays, run the same command three times.
    Expected: no audible dropout, no peak on Live's CPU meter, Live's interface stays responsive.
-4. From Void OSCQ: mute, solo, a volume, a device parameter, fire a clip, fire a scene.
+4. From the Inspector: mute, solo, a volume, a device parameter, fire a clip, fire a scene.
    Expected: each acts in Live at once.
 5. No traceback.
 
@@ -134,13 +134,13 @@ Proves: real use on a real set, and audio while the tree is read. Cannot prove: 
 Setup: Max with a patch that holds an ossia OSCQuery client.
 
 1. On a new, small set, connect the client to `LiveOSCQuery`.
-   Expected: it connects, shows the tree, and follows values changed in Live.
+   Expected: it connects, shows the tree, and follows values changed in Live. `tools/step4_max_client.sh` watches this part from a terminal and records what the device saw.
 2. On the large set of section 6.
-   Expected, a known limit: the client rereads the tree after every structure change and may reconnect in a loop. Note what is seen, then quit Max.
+   Expected: note what is seen, then quit Max. On the 0.4.0 core this client read `/tracks` again at every structure change, and a full read of the load set was cut; since 0.5.0 a reading carries an `ETag` and the device answers 304 to a client that still holds the tree. Not checked with Max on 0.5.1 yet.
 
 ## 8. From another machine (optional)
 
-1. On another machine on the same network, open TouchDesigner or Void OSCQ.
+1. On another machine on the same network, open TouchDesigner or the Inspector.
    Expected: `LiveOSCQuery` found by name; the tempo changes Live.
 
 Proves: control over the network, open by default.
@@ -156,11 +156,11 @@ When the machine changes network, or by turning Wi-Fi off and on when nothing el
 
 ## 11. The release archive
 
-Once the archive of the release exists: follow `checks/install.md`.
+Once the archive of the release exists: follow `checks/install.md`, written with the packaging command (docs/DESIGN.md, Phase 4).
 
 ## Known limits
 
-- Reading the full tree of a very large set takes seconds; a client must receive it within 10 s.
+- Reading the full tree of a very large set takes seconds. A reply is cut only after seconds in which its reader took nothing, not after 10 s whatever it reads (since 0.5.0).
 - When a client listens to everything on a large set, properties that Live does not notify can take several seconds to report.
 - Reloading the script on a large set freezes Live for a few seconds.
 - Building and deleting many tracks makes Live's own memory grow until the set is closed.
