@@ -60,10 +60,12 @@ Every notable change of LiveOSCQuery. Format:
 
 - An argument whose class Live qualifies, as Live 12.4.16 writes its
   signatures (`(Device.Device)device`), is read. It was skipped: in the object
-  model table built in 12.4.16, 13 functions that take a Live object were
-  published as taking nothing or a number only (`Track.delete_clip`,
-  `Song.move_device`, `Clip.clear_envelope`, ...), to be called without the
-  object they need. The table's arguments are read again from its signatures.
+  model table built in 12.4.16, 10 functions that take a Live object were
+  published as taking nothing (`Track.delete_clip`, `Song.View.select_device`,
+  `Clip.clear_envelope`, ...), to be called without the object they need, and
+  3 were read as taking a number only and left out for want of a description
+  (`Song.move_device`). The table's arguments are read again from its
+  signatures.
 - `back_to_arranger` stays writable: Live takes a write of 0, which goes back
   to the Arranger playback. It had been reported as a property Live refuses.
 
