@@ -51,8 +51,9 @@ for app in /Applications/Ableton\ Live*.app; do
   mtime=$(stat -f %m "$log")
   [ "$mtime" -gt "$best" ] && { best=$mtime; APP=$app; LOG=$log; }
 done
-[ -n "$LOG" ] || die "no Live Log.txt showing LiveOSCQuery; select it once as a Control Surface"
 LOG=${LIVE_LOG:-$LOG}
+[ -n "$LOG" ] || die "no Live Log.txt showing LiveOSCQuery; select it once as a Control Surface,
+   or give the log with LIVE_LOG=..."
 
 peers() { curl -s -m 10 "http://$HOST:$PORT/?PEERS" 2>/dev/null; }
 
