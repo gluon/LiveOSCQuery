@@ -43,6 +43,29 @@ from prism_oscquery.session import SendText  # noqa: E402
 
 TEMPO = "/tempo"
 
+# Step 6, the Live listener of /tempo follows the count of the clients that listen to it:
+# (what, the client, what it does, the listener line Log.txt shows for /tempo, or None for none).
+# A and B are the core's client, which listens to every leaf at connection.
+# tests/test_listener_steps.py runs these steps outside Live.
+LISTENER_STEPS = (
+    ("B: IGNORE /tempo (A still listens)", "B", "IGNORE", None),
+    ("A: IGNORE /tempo (last listener)", "A", "IGNORE", "listener removed /tempo"),
+    ("A: LISTEN /tempo (first listener)", "A", "LISTEN", "listener added /tempo"),
+    ("B: LISTEN /tempo (second)", "B", "LISTEN", None),
+    ("B disconnects (A still listens)", "B", "close", None),
+    ("A disconnects (last listener)", "A", "close", "listener removed /tempo"),
+)
+
+
+def tempo_listener_lines(lines):
+    """The lines of a step that name the Live listener of /tempo."""
+    return [line for line in lines if "listener" in line and f" {TEMPO} (" in line]
+
+
+def as_expected(expect, lines):
+    """None: no line; else exactly one line, the one expected."""
+    return (expect is None and not lines) or (expect is not None and len(lines) == 1 and expect in lines[0])
+
 
 def f32(x):
     return struct.unpack(">f", struct.pack(">f", x))[0]
@@ -250,21 +273,18 @@ class Bench:
                       f"{len(changes_c[mark_c:])} changes (after the value read with the tree at connection), during the {len(expected)} changes B received"])
 
         # 6. The Live listener follows the count of listening clients
+        clients = {"A": A, "B": B}
         steps = []
-
-        def step(what, action, expect):
+        for what, who, command, expect in LISTENER_STEPS:
+            client = clients[who]
             before = len(tail.ours())
-            action()
+            if command == "close":
+                client.close()
+            else:
+                send_text(client, (listen if command == "LISTEN" else ignore)(TEMPO))
             time.sleep(0.6)
-            lines = [line for line in tail.ours()[before:] if "listener" in line and f" {TEMPO} (" in line]
-            ok = (expect is None and not lines) or (expect is not None and len(lines) == 1 and expect in lines[0])
-            steps.append((what, ok, lines))
-        step("B: IGNORE /tempo (A still listens)", lambda: send_text(B, ignore(TEMPO)), None)
-        step("A: IGNORE /tempo (last listener)", lambda: send_text(A, ignore(TEMPO)), "listener removed /tempo")
-        step("A: LISTEN /tempo (first listener)", lambda: send_text(A, listen(TEMPO)), "listener added /tempo")
-        step("B: LISTEN /tempo (second)", lambda: send_text(B, listen(TEMPO)), None)
-        step("B disconnects (A still listens)", B.close, None)
-        step("A disconnects (last listener)", A.close, "listener removed /tempo")
+            lines = tempo_listener_lines(tail.ours()[before:])
+            steps.append((what, as_expected(expect, lines), lines))
         state = self.live("result = sorted(app.live.listeners)")
         first = [line for line in tail.ours() if "listener added /tempo" in line][:1]
         self.verdict("Log.txt: tempo listener added on the first LISTEN, removed on the last IGNORE or disconnection",
