@@ -3,7 +3,8 @@
 Requests to the core, to be sent to prism-oscquery. Nothing here is patched
 into `vendor/`, which stays the released tree of its tag.
 
-Written against prism-oscquery 0.5.0. Each row says what this project does
+Written against prism-oscquery 0.5.0, and still open in 0.5.1, which changes
+nothing they concern. Each row says what this project does
 instead today, and what it would drop if the core offered the API. The
 internals these detours touch are listed and pinned in
 `tests/test_core_internals.py`.

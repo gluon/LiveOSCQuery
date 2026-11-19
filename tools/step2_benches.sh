@@ -1,5 +1,5 @@
 #!/bin/bash
-# Point 4, step 2: the phase 1, 2 and 3 benches on the 0.5.0 core, in the order
+# Point 4, step 2: the phase 1, 2 and 3 benches on the 0.5.1 core, in the order
 # and with the arguments the 0.4.0 figures were taken with, so the tables compare.
 #
 #   tools/step2_benches.sh              the whole run
@@ -200,5 +200,5 @@ say ""
 say "what the run was taken on: $SUMMARY"
 say ""
 say "step 2 done. The figures are the JSON files in bench/out; put them in the phase docs"
-say "and in the README's Performance, each saying it was measured on 0.5.0 in this Live."
+say "and in the README's Performance, each saying it was measured on $library in this Live."
 say "Then run step 3 (the cold start, which quits Live)."

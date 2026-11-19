@@ -1,10 +1,10 @@
 # LiveOSCQuery design
 
-> **Note, 2026-11-17.** The text below is the design as it was written, and is
-> kept as it was. One thing it states has since changed: the bundled OSCQuery
-> library is prism-oscquery 0.5.0, not 0.4.0, and the server now takes the
-> listeners, the writes and the echo rule from its extension points. What
-> changed with it is in [../CHANGELOG.md](../CHANGELOG.md).
+> **Note, 2026-11-17, updated 2026-11-19.** The text below is the design as it
+> was written, and is kept as it was. One thing it states has since changed: the
+> bundled OSCQuery library is prism-oscquery 0.5.1, not 0.4.0, and since 0.5.0
+> the server takes the listeners, the writes and the echo rule from its
+> extension points. What changed with it is in [../CHANGELOG.md](../CHANGELOG.md).
 
 ## Goal
 
