@@ -121,6 +121,39 @@ def test_pulses_go_both_ways(server, client):
     time.sleep(0.05)
     client.pulse("/a/go")
     assert until(lambda: device_side == [()])
+    for _ in range(20):
+        server.pulse("/a/go")
+    assert until(lambda: client_side == [()] * 20)
+    time.sleep(0.1)
+    assert client_side == [()] * 20 and client.get("/a/go") is None
+
+
+def test_the_pulses_of_one_tick_of_the_device_all_reach_the_client_in_order():
+    s = OscQueryServer("dev", http_port=0, osc_port=0, listen="localhost", announce=False)
+    s.add_pulse("/p/a")
+    s.add_pulse("/p/b")
+    s.add_int("/fire", 0, min=0, max=100)
+    order = ["/p/a" if i % 3 else "/p/b" for i in range(20)]
+
+    def fire(address, values):                  # on the device's thread: the 20 leave in the same tick
+        for a in order:
+            s.pulse(a)
+    s.on_change("/fire", fire)
+    with s.start():
+        c = OscQueryClient(host="127.0.0.1", port=s.http_port, name="py").start()
+        try:
+            assert c.wait_connected(4)
+            every, only_a = [], []
+            c.on_change(lambda address, values: every.append((address, values)))
+            c.on_change("/p/a", lambda address, values: only_a.append(values))
+            time.sleep(0.1)
+            c.set("/fire", 1)
+            assert until(lambda: len(every) >= 20)
+            time.sleep(0.1)
+            assert every == [(a, ()) for a in order]
+            assert only_a == [()] * order.count("/p/a")
+        finally:
+            c.close()
 
 
 def test_the_device_sees_the_name_of_the_client(server, client):

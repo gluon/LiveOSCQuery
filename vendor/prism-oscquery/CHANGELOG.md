@@ -12,6 +12,51 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-18
+
+The pulses of a device reach its clients, a network interface that goes away
+no longer writes a traceback, and a demo in two terminals. The API of
+`prism_oscquery.net` does not change; the core's `Session` gives one more
+action, `Pulsed`, which a host that drives it ignores until it handles it.
+
+### Fixed
+
+- Client: the pulses of the device were never reported. A pulse received was
+  kept as a value, one per address and per tick, then skipped when the tick
+  applied the values, so `on_change` never saw one. Every pulse received is
+  now reported to `on_change`, with `()`, once each and in the order received,
+  20 pulses in one tick giving 20 calls. Up to 4,096 pulses per tick
+  (`session.max_pending`); beyond, they are dropped and counted in
+  `session.stats["pulses_dropped"]`. The test `test_pulses_go_both_ways` only
+  checked the client towards the device; it now checks both ways, and
+  `test_the_pulses_of_one_tick_of_the_device_all_reach_the_client_in_order`
+  checks 20 pulses on two leaves, fired in one tick of the device. A host
+  that drives the core itself gets them as a new action of `Session`,
+  `Pulsed(addresses)`, after `SetValues`.
+- Server and client, mDNS: when an address of the machine goes away (Wi-Fi
+  off), python-zeroconf can no longer send from it and logged a WARNING with
+  the whole traceback (`[Errno 49] Can't assign requested address` on macOS),
+  with no other effect: the server is announced again on the addresses that
+  remain. That error, and those of a network gone (`ENETDOWN`, `ENETUNREACH`,
+  `EHOSTUNREACH`), are now one line, on the logger `zeroconf`, at the level
+  zeroconf gave it, saying the address went away. Any other error keeps its
+  traceback. Tested by making a real zeroconf on loopback send to another
+  network, which the system refuses with the same error, and by injecting
+  each error in zeroconf's own logging (`tests/test_announce_again.py`).
+
+### Added
+
+- `examples/demo/`: a demo in two scripts for two terminals. `demo_server.py`
+  is a device, `prism-demo`, with a tone and a colour (`/tone/frequency`,
+  `/tone/gain`, `/tone/on`, `/color/hue`) and a value that moves by itself
+  (`/lfo/value`); `demo_client.py` finds it by its name, or by `--host` and
+  `--port`, and plays with it from the keyboard or with `--sweep`. Both show
+  the values live in the terminal. The device starts silent, `--sound` starts
+  it with the tone on; the tone sounds with `numpy` and `sounddevice`, the
+  window takes the colour with `tkinter` (`--window`); without them the demo
+  runs and says so. Each demo is one file, public API only. Tested by
+  `tests/test_demo.py`, without any optional dependency.
+
 ## [0.5.0] - 2026-11-17
 
 A device the size of a Live set (342,992 leaves, 80.5 MB of tree) followed and
@@ -135,6 +180,7 @@ This release adds the repository, its documentation and two examples.
 - Tests: the addresses of `tests/test_peers.py` are in the documentation range
   `192.0.2.0/24`.
 
-[Unreleased]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/compare/v0.5.0...main
+[Unreleased]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/compare/v0.5.1...main
+[0.5.1]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.1
 [0.5.0]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.0
 [0.4.0]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.4.0

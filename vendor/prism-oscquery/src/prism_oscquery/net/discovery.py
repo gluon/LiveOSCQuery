@@ -14,6 +14,8 @@ queue, which the component drains at the start of a frame.
 
 import ipaddress
 
+from .mdns_log import quiet_gone_addresses
+
 SERVICE = "_oscjson._tcp.local."
 
 
@@ -135,6 +137,7 @@ class Discovery:
             interfaces = getattr(zeroconf_module, "local_interfaces", ())
             self.scope = scope_address(scope, getattr(zeroconf_module, "adapters", {}))
         self.interfaces = tuple(interfaces)
+        quiet_gone_addresses()
         self._zc = zeroconf_module.Zeroconf()
         self._browser = zeroconf_module.ServiceBrowser(self._zc, SERVICE, self)
 

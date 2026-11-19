@@ -42,8 +42,8 @@ from websockets.exceptions import ConnectionClosed
 from .. import jsonparts
 from ..names import NameTable
 from ..protocol import http_url, ws_url
-from ..session import (NOT_MODIFIED, CloseWs, Fetch, Log, OpenWs, Rebuild, SendBinary, SendText, SendUdp, Session,
-                       SetValues, Status)
+from ..session import (NOT_MODIFIED, CloseWs, Fetch, Log, OpenWs, Pulsed, Rebuild, SendBinary, SendText, SendUdp,
+                       Session, SetValues, Status)
 from ..values import clamp
 from . import discovery as discovery_mod
 from .host import RATE, Host, Outgoing, flat, log, zeroconf_installed
@@ -265,6 +265,9 @@ class OscQueryClient(Host):
                     if self._values.get(address) != values:
                         self._values[address] = values
                         self._changed(address, values)
+            elif isinstance(a, Pulsed):
+                for address in a.addresses:         # each one: never compared with the last
+                    self._changed(address, ())
             elif isinstance(a, Status):
                 self._set_status(a.state, a.message)
             elif isinstance(a, Log):

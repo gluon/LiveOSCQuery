@@ -178,6 +178,12 @@ class Rebuild:
 
 
 @dataclass(frozen=True)
+class Pulsed:
+    """Pulses from the device, in the order received, each one reported."""
+    addresses: tuple
+
+
+@dataclass(frozen=True)
 class SetValues:
     """Values from the device, to apply without sending them back."""
     updates: tuple          # (address, tuple of values)
@@ -241,8 +247,9 @@ class Session:
     write_udp: bool = False             # write over UDP to a server that also streams on the WebSocket
     max_pending: int = MAX_PENDING
     stats: dict = field(default_factory=lambda: dict.fromkeys(
-        ("received", "echoes", "unknown", "replaced", "applied", "sent", "packets", "held"), 0))
+        ("received", "echoes", "unknown", "replaced", "applied", "sent", "packets", "held", "pulses_dropped"), 0))
     _in: dict = field(default_factory=dict)         # address -> args, last received
+    _pulses_in: list = field(default_factory=list)  # addresses of the pulses received, every one
     _tree_ops: list = field(default_factory=list)   # ("node", path, Tree) or ("remove", path)
     _added: set = field(default_factory=set)        # leaves added by the tree changes waiting
     _attrs: dict = field(default_factory=dict)      # paths whose attributes changed, read at flush_in()
@@ -498,6 +505,14 @@ class Session:
             if m.address not in self.specs and m.address not in self._added:
                 self.stats["unknown"] += 1
                 continue
+            spec = self.specs.get(m.address)
+            if spec is not None and spec.style == "Pulse":
+                # an event, not a state: never replaced by the next one
+                if len(self._pulses_in) >= self.max_pending:
+                    self.stats["pulses_dropped"] += 1
+                else:
+                    self._pulses_in.append(m.address)
+                continue
             if m.address in self._in:
                 self.stats["replaced"] += 1
             self._in[m.address] = m.args
@@ -530,7 +545,8 @@ class Session:
 
     def flush_in(self, now: float) -> list:
         """Once per frame: the tree changes received since the last call as one
-        rebuild, then the last value of each address."""
+        rebuild, then the last value of each address, then every pulse
+        received, in order (Pulsed)."""
         actions = []
         self._added = set()
         attrs, self._attrs = list(self._attrs), {}
@@ -587,6 +603,9 @@ class Session:
             self.stats["applied"] += len(updates)
             if updates:
                 actions.append(SetValues(tuple(updates)))
+        if self._pulses_in:
+            pulses, self._pulses_in = self._pulses_in, []
+            actions.append(Pulsed(tuple(a for a in pulses if a in self.specs)))
         return actions
 
     # -- user ----------------------------------------------------------------
@@ -753,6 +772,7 @@ class Session:
     def _start(self, now: float) -> list:
         self.attempt += 1
         self._in, self._out, self._tree_ops, self._tree_overflow, self._added = {}, {}, [], False, set()
+        self._pulses_in = []
         self._attrs, self._echoes, self._to_listen, self._listened = {}, {}, collections.deque(), set()
         self._changes, self._changing = {}, None
         self._sent, self._touched, self._settle, self._settling, self._reads = {}, {}, {}, {}, {}

@@ -4,4 +4,4 @@
 """OSCQuery client and server core, pure Python: no TouchDesigner import anywhere in
 this package, so that it runs and is tested outside TouchDesigner."""
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"

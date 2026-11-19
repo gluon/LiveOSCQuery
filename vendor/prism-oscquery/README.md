@@ -20,8 +20,8 @@ turns them off with every other extension of the package (see
 
 Made at [PRISM](https://www.prism.cnrs.fr/) (CNRS). MIT licence.
 
-Version 0.5.0, 2026-11-17:
-[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.0).
+Version 0.5.1, 2026-11-18:
+[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.1).
 The same code is the core of the TouchDesigner component
 `oscquery` of [prism-td-components](https://gitlab.prism.cnrs.fr/labo/outils/prism-td-components),
 which embeds a frozen copy of a version of this package and is not where it is
@@ -49,12 +49,12 @@ token, as in the lab's GitLab onboarding guide). `pip` also needs PyPI, for
 `websockets`, `zeroconf` and the build backend `hatchling`. The package is not
 on PyPI.
 
-In a venv, at a version tag, here `v0.5.0` (the tags are listed on the
+In a venv, at a version tag, here `v0.5.1` (the tags are listed on the
 repository's GitLab page; `@main` takes the latest work, untagged):
 
 ```
 python3 -m venv .venv
-.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.5.0"
+.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.5.1"
 ```
 
 or from a clone:
@@ -134,7 +134,8 @@ if the two crossed.
 ## Examples
 
 Each one runs as it is, takes `--help`, and is run by a test of
-`tests/test_net_examples.py` (`async_host.py`: of `tests/test_async_host.py`).
+`tests/test_net_examples.py` (`async_host.py`: of `tests/test_async_host.py`;
+the demo: of `tests/test_demo.py`).
 
 | Example | What it shows | Page |
 |---|---|---|
@@ -143,6 +144,18 @@ Each one runs as it is, takes `--help`, and is run by a test of
 | [`examples/bridge.py`](examples/bridge.py) | a parameter of one device follows a parameter of another | [docs/examples/bridge.md](docs/examples/bridge.md) |
 | [`examples/peers.py`](examples/peers.py) | who follows a device and what each one listens to, read from `?PEERS` with urllib | [docs/examples/peers.md](docs/examples/peers.md) |
 | [`examples/async_host.py`](examples/async_host.py) | a host with a thread and a model of its own, with the public API only: what is listened to, writes applied later, the tree changed while serving | [docs/examples/async_host.md](docs/examples/async_host.md) |
+| [`examples/demo/`](examples/demo/) | a device with a tone and a colour, and a client that finds it by its name and plays with it; each shows the other's moves live | [examples/demo/README.md](examples/demo/README.md) |
+
+To see two programs follow each other in a minute: the demo of
+[`examples/demo/`](examples/demo/README.md). In a venv with the wheel of a
+Release installed, 0.5.0 or later
+([Releases](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases)), with the `mdns` extra, and `numpy` and `sounddevice` for the tone
+(each optional), run in one terminal `python demo_server.py --sound --window`,
+a device that sounds a tone and shows a colour, and in another
+`python demo_client.py --sweep`, which finds it by its name and sweeps its
+frequency and hue: you hear and see the device change, and the client shows the
+value the device moves by itself. Its README has the install step by step and
+the keys.
 
 ## Conformance to the OSCQuery proposal
 
@@ -245,6 +258,7 @@ which makes it a package, came with 0.4.0.
 | Server: the tree written a slice at a time, its ETag, a reply bounded by its reader's inactivity | `http_idle_timeout` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `test_the_server_and_its_host_keep_ticking_while_the_tree_is_read`, `test_a_slow_reader_gets_the_whole_tree_past_the_handshake_bound`, `test_the_server_tags_the_tree_and_answers_304_while_it_is_unchanged` |
 | Server: the proposal only, no extension of ours | `proposal_only` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `tests/test_proposal_only.py` |
 | Server: announced again when the machine's addresses change | `announce` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `tests/test_announce_again.py` |
+| Server and client: an address or a network gone is one line in the log of zeroconf, not a traceback | | 0.5.1 | [API](docs/api.md#logging) | `test_a_send_refused_because_the_address_went_away_is_one_line_without_traceback`, `test_every_error_of_a_gone_address_or_network_is_one_line`, `test_any_other_error_keeps_its_traceback`, `test_discovery_quiets_the_same_errors` |
 | Server: what clients write | `on_change` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_write_over_the_websocket_is_applied_relayed_and_not_echoed` |
 | Server: ports, 0 for a free one, a port taken raises | `http_port`, `osc_port`, `start` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_a_taken_port_raises_from_start`, `test_close_frees_the_ports_and_leaves_no_thread` |
 | Server: listen everywhere, on this machine or one interface; the announcement follows | `listen`, `interface` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_the_device_is_announced_where_it_listens_and_withdrawn_at_close` |
@@ -264,6 +278,7 @@ which makes it a package, came with 0.4.0.
 | Client: by name without zeroconf, says what to install | | 0.4.0 | [Troubleshooting](#troubleshooting) | `test_following_by_name_without_zeroconf_says_what_to_install` |
 | Client: the device's parameters, their values, its state | `parameters`, `get`, `state`, `wait_connected` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_connecting_reads_the_tree_and_the_values` |
 | Client: every type both ways | `set`, `pulse`, `on_change` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_every_type_goes_both_ways` |
+| Client: every pulse of the device reported, in order, several in one tick included | `on_change`, `Pulsed` | 0.5.1 | [API](docs/api.md#callbacks) | `test_pulses_go_both_ways`, `test_the_pulses_of_one_tick_of_the_device_all_reach_the_client_in_order`, `test_every_pulse_received_in_one_tick_is_reported_in_order`, `test_pulses_received_are_bounded_and_counted` |
 | Client: tree and status callbacks | `on_tree`, `on_status` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_parameter_added_on_the_device_appears`, `test_status_is_reported` |
 | Client: what it listens to, chosen and changed | `listen=`, `listen`, `ignore` | 0.5.0 | [API](docs/api.md#oscqueryclient) | `test_a_client_that_listens_to_nothing_sends_no_listen_until_asked`, `test_a_chosen_address_is_listened_to_when_it_appears`, `test_listening_to_all_but_some` |
 | Client: a device of 340,000 leaves followed: `LISTEN` in batches, a step timed out without a byte, a tree kept by its ETag, decoded without stalling its host | | 0.5.0 | [API](docs/api.md#oscqueryclient) | `tests/test_client_large_tree.py`, `tests/test_client_stall.py` |
@@ -316,6 +331,17 @@ which makes it a package, came with 0.4.0.
   far fewer objects and were not measured on their own. Python 3.11 to 3.14.
 - A client notices a device gone without closing only if it answered a ping
   before: a device that never answers is left alone.
+- A client does not read a value again after its `LISTEN`. A value the device
+  changes between the reading of the tree and the moment its `LISTEN` reaches
+  the device stays stale on the client until the device changes it again:
+  the device sends nothing for a leaf nobody listens to. It shows with
+  `listen=` and `listen()`, when a leaf is listened to long after the tree
+  was read, and for a moment at the connection on a large tree, whose `LISTEN` go
+  1,024 at a time. Planned for 0.6, weighed against what it costs on a large
+  tree (one reading per leaf listened to). Meanwhile, read `?VALUE` of that
+  address over HTTP if it matters.
+- A pulse of a leaf that the device adds and fires in the same tick, before
+  the client has read the new leaf, is not reported.
 - A server does not send values to a client's UDP port: values leave on the
   WebSocket.
 - A client writes on the WebSocket unless `session.write_udp` is set.

@@ -48,6 +48,8 @@ import re
 import socket
 import threading
 
+from .mdns_log import quiet_gone_addresses
+
 SERVICE = "_oscjson._tcp.local."
 TTL = 60
 WITHDRAW_WAIT = 3.0         # seconds a synchronous withdrawal may take
@@ -246,6 +248,7 @@ class Announcer:
                 return
 
     def _announce(self, name, port, interface):
+        quiet_gone_addresses()
         z = self._zeroconf
         if z is None:
             import zeroconf as z

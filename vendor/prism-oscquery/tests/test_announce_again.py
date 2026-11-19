@@ -5,6 +5,8 @@
 fake zeroconf: nothing goes on the network."""
 
 import asyncio
+import errno
+import logging
 import queue
 import threading
 import time
@@ -139,3 +141,78 @@ def test_an_interface_that_goes_away_and_comes_back(announced):
     ips["en0"] = ["192.0.2.10"]
     assert until(lambda: len(zc.of("register")) == 5)        # both again
     assert [e for e in events(inbox) if e[0] == "error"] == []
+
+
+def traceback_free(caplog, needle):
+    """The records of the logger zeroconf that mention `needle`, each checked
+    to be one line without a traceback."""
+    found = [r for r in caplog.records if r.name == "zeroconf" and needle in r.getMessage()]
+    for r in found:
+        assert r.exc_info is None and "\n" not in caplog.handler.format(r), caplog.text
+    return found
+
+
+def test_a_send_refused_because_the_address_went_away_is_one_line_without_traceback(announced, caplog):
+    # A real zeroconf on loopback is made to send to another network: the
+    # system refuses it at once, as it does from the address of an interface
+    # that went away (Errno 49 on macOS). Nothing is announced and nothing leaves.
+    zeroconf = pytest.importorskip("zeroconf")
+    caplog.set_level(logging.DEBUG, logger="zeroconf")
+    zc = zeroconf.Zeroconf(interfaces=["127.0.0.1"])
+    try:
+        out = zeroconf.DNSOutgoing(zeroconf.const._FLAGS_QR_QUERY)
+        out.add_question(zeroconf.DNSQuestion("x._oscjson._tcp.local.", zeroconf.const._TYPE_PTR,
+                                              zeroconf.const._CLASS_IN))
+
+        async def send():
+            zc.async_send(out, addr="192.0.2.1", port=5353)
+        asyncio.run_coroutine_threadsafe(send(), zc.loop).result(2)
+        assert until(lambda: any(r.name == "zeroconf" and "Error with socket" in r.getMessage()
+                                 for r in caplog.records), 2.0), caplog.text
+    finally:
+        zc.close()
+    refused = [r for r in caplog.records if r.name == "zeroconf" and "Error with socket" in r.getMessage()]
+    from prism_oscquery.net.mdns_log import GONE
+    if not any(f"[Errno {e}]" in refused[0].getMessage() for e in GONE):
+        pytest.skip(f"this system refuses that send with another error: {refused[0].getMessage()}")
+    assert traceback_free(caplog, "Error with socket")
+    assert "went away" in refused[0].getMessage() and "Traceback" not in caplog.text
+
+
+@pytest.mark.parametrize("code", ["EADDRNOTAVAIL", "ENETDOWN", "ENETUNREACH", "EHOSTUNREACH"])
+def test_every_error_of_a_gone_address_or_network_is_one_line(announced, caplog, code):
+    zeroconf = pytest.importorskip("zeroconf")
+    caplog.set_level(logging.DEBUG, logger="zeroconf")
+    exc = OSError(getattr(errno, code), f"injected {code}")
+    zeroconf._logger.QuietLogger.log_exception_once(exc, f"Error with socket {code}: %s", exc)
+    (record,) = traceback_free(caplog, f"Error with socket {code}")
+    assert record.levelno == logging.WARNING and "went away" in record.getMessage()
+
+
+@pytest.mark.parametrize("exc", [OSError(errno.EPERM, "injected"), OSError(errno.EINVAL, "injected"),
+                                 ValueError("injected")], ids=["EPERM", "EINVAL", "ValueError"])
+def test_any_other_error_keeps_its_traceback(announced, caplog, exc):
+    caplog.set_level(logging.DEBUG, logger="zeroconf")
+    logging.getLogger("zeroconf").warning("Error with socket other: %s", exc, exc_info=exc)
+    (record,) = [r for r in caplog.records if "Error with socket other" in r.getMessage()]
+    assert record.exc_info is not None and "went away" not in record.getMessage()
+    assert "\n" in caplog.handler.format(record)         # the message, then the exception
+
+
+def test_discovery_quiets_the_same_errors(caplog):
+    from prism_oscquery.net import discovery, mdns_log
+    logger = logging.getLogger("zeroconf")
+    for f in [f for f in logger.filters if isinstance(f, mdns_log.GoneAddressFilter)]:
+        logger.removeFilter(f)
+
+    class Fake:
+        def Zeroconf(self):
+            return self
+
+        def ServiceBrowser(self, zc, type_, listener):
+            return None
+    discovery.Discovery(queue.SimpleQueue(), zeroconf_module=Fake())
+    caplog.set_level(logging.DEBUG, logger="zeroconf")
+    exc = OSError(errno.EADDRNOTAVAIL, "injected")
+    logger.warning("Error with socket discovery: %s", exc, exc_info=exc)
+    assert traceback_free(caplog, "Error with socket discovery")

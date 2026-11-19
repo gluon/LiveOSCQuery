@@ -1,6 +1,6 @@
 # API reference
 
-Version 0.5.0. Two layers:
+Version 0.5.1. Two layers:
 
 - `prism_oscquery.net`: `OscQueryServer` and `OscQueryClient`, on real sockets.
   This is the API for a Python program.
@@ -191,7 +191,7 @@ device does not send it back its own writes.
 
 | Method | Called with |
 |---|---|
-| `on_change(callback)` | `callback(address, values)` for every value that came from the other side: a client's write on a server, a device's value on a client. `values` is a tuple, `()` for a pulse |
+| `on_change(callback)` | `callback(address, values)` for every value that came from the other side: a client's write on a server, a device's value on a client. `values` is a tuple, `()` for a pulse. Every pulse is a call of its own, in the order received: never compared with the previous one, nor merged with another of the same tick (a client reports the device's pulses since 0.5.1; up to 4,096 per tick, beyond, dropped and counted in `session.stats["pulses_dropped"]`) |
 | `on_change(address, callback)` | the same, for that address only |
 | `on_tree(callback)` (client) | `callback(parameters)`, the new `parameters`, when the device's parameters change |
 | `on_status(callback)` (client) | `callback(state, message)` at each change of state |
@@ -228,6 +228,16 @@ Everything goes to the logger `prism_oscquery`: a skipped leaf and a server not
 announced for lack of `zeroconf` at WARNING, the rest at INFO (states,
 connections, refused writes, the announcement, pings).
 
+python-zeroconf logs on its own logger, `zeroconf`. When an address of the
+machine goes away (Wi-Fi off), it can no longer send from it and logs, once
+per socket, a line such as `Error with socket 4 (('192.0.2.10', 5353))):
+[Errno 49] Can't assign requested address (an address of this machine went
+away; announced again on those that remain)`. Nothing is wrong: the server is
+announced again on the addresses that remain. A filter that the server and
+the client add to the logger `zeroconf` makes those lines, and those of a
+network gone (`ENETDOWN`, `ENETUNREACH`, `EHOSTUNREACH`), one line without
+the traceback (0.5.1); any other error of zeroconf keeps its traceback.
+
 ```python
 import logging
 logging.basicConfig(level=logging.INFO)
@@ -242,3 +252,8 @@ This is how PRISM's TouchDesigner component uses them, from its frames, with its
 own sockets. They import the standard library only, and importing
 `prism_oscquery` loads no network module. Their methods are documented in their
 docstrings; a Python program uses `prism_oscquery.net` instead.
+
+Since 0.5.1, `Session.flush_in()` returns, after `SetValues`, a
+`Pulsed(addresses)`: the device's pulses received since the last call, every
+one, in the order received. A host reports each address as a pulse of its
+own; a host that does not handle `Pulsed` loses them, as before 0.5.1.

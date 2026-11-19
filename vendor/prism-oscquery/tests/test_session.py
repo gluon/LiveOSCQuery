@@ -860,3 +860,27 @@ def test_a_loopback_osc_ip_says_nothing_about_a_device_on_the_network(demo_tree,
 
 def test_a_loopback_osc_ip_is_taken_from_a_device_on_this_machine(demo_tree, demo_host_info):
     assert udp_write_target(demo_tree, demo_host_info, host="127.0.0.1", OSC_IP="127.0.0.2") == "127.0.0.2"
+
+
+def test_every_pulse_received_in_one_tick_is_reported_in_order(connected, forms_tree):
+    connected.on_fetch("tree", True, forms_tree, now=2)
+    connected.flush_in(now=2)
+    order = ["/bench/bang" if i % 3 else "/bench/nil" for i in range(20)]
+    for address in order:
+        connected.on_ws_binary(encode_message(address, []), now=3)
+    connected.on_ws_binary(encode_message("/bench/int_norange", [5]), now=3)
+    a = connected.flush_in(now=3)
+    assert of(a, S.Pulsed) == [S.Pulsed(tuple(order))]
+    assert of(a, SetValues) == [SetValues((("/bench/int_norange", (5,)),))]
+    assert connected.stats["replaced"] == 0
+    assert not of(connected.flush_in(now=4), S.Pulsed)
+
+
+def test_pulses_received_are_bounded_and_counted(connected, forms_tree):
+    connected.on_fetch("tree", True, forms_tree, now=2)
+    connected.flush_in(now=2)
+    for _ in range(S.MAX_PENDING + 3):
+        connected.on_ws_binary(encode_message("/bench/bang", []), now=3)
+    (pulsed,) = of(connected.flush_in(now=3), S.Pulsed)
+    assert len(pulsed.addresses) == S.MAX_PENDING
+    assert connected.stats["pulses_dropped"] == 3
