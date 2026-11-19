@@ -157,7 +157,13 @@
     "show_message": {
      "signature": "show_message( (Application)arg1, (Base.Text)text [, (int)buttons=Application.MessageButtons.OK_BUTTON [, (bool)enable_markup=False [, (bool)show_success_icon=False]]]) -> int :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "Base.Text",
+        "text",
+        null
+       ]
+      ],
       "optional": [
        [
         "int",
@@ -1416,7 +1422,13 @@
     "automation_envelope": {
      "signature": "automation_envelope( (Clip)arg1, (DeviceParameter.DeviceParameter)arg2) -> Envelope.Envelope :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "DeviceParameter.DeviceParameter",
+        "arg2",
+        null
+       ]
+      ],
       "optional": [],
       "returns": "Envelope.Envelope"
      },
@@ -1449,7 +1461,13 @@
     "clear_envelope": {
      "signature": "clear_envelope( (Clip)arg1, (DeviceParameter.DeviceParameter)arg2) -> None :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "DeviceParameter.DeviceParameter",
+        "arg2",
+        null
+       ]
+      ],
       "optional": [],
       "returns": "None"
      },
@@ -1458,7 +1476,13 @@
     "create_automation_envelope": {
      "signature": "create_automation_envelope( (Clip)arg1, (DeviceParameter.DeviceParameter)arg2) -> Envelope.Envelope :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "DeviceParameter.DeviceParameter",
+        "arg2",
+        null
+       ]
+      ],
       "optional": [],
       "returns": "Envelope.Envelope"
      },
@@ -2173,7 +2197,13 @@
     "select_envelope_parameter": {
      "signature": "select_envelope_parameter( (Clip.View)arg1, (DeviceParameter.DeviceParameter)arg2) -> None :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "DeviceParameter.DeviceParameter",
+        "arg2",
+        null
+       ]
+      ],
       "optional": [],
       "returns": "None"
      },
@@ -4586,7 +4616,13 @@
     "export_to_clip_slot": {
      "signature": "export_to_clip_slot( (LooperDevice)arg1, (ClipSlot.ClipSlot)arg2) -> None :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "ClipSlot.ClipSlot",
+        "arg2",
+        null
+       ]
+      ],
       "optional": [],
       "returns": "None"
      },
@@ -4824,7 +4860,13 @@
     "get_value_item_icons": {
      "signature": "get_value_item_icons( (MaxDevice)arg1, (DeviceParameter.DeviceParameter)arg2) -> list :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "DeviceParameter.DeviceParameter",
+        "arg2",
+        null
+       ]
+      ],
       "optional": [],
       "returns": "list"
      },
@@ -7556,6 +7598,16 @@
      "parameters": {
       "required": [
        [
+        "Device.Device",
+        "device",
+        null
+       ],
+       [
+        "LomObject.LomObject",
+        "target",
+        null
+       ],
+       [
         "int",
         "target_position",
         null
@@ -7683,6 +7735,16 @@
      "signature": "move_device( (Song)arg1, (Device.Device)device, (LomObject.LomObject)target, (int)target_position) -> int :",
      "parameters": {
       "required": [
+       [
+        "Device.Device",
+        "device",
+        null
+       ],
+       [
+        "LomObject.LomObject",
+        "target",
+        null
+       ],
        [
         "int",
         "target_position",
@@ -8081,7 +8143,13 @@
     "select_device": {
      "signature": "select_device( (Song.View)arg1, (Device.Device)arg2 [, (bool)ShouldAppointDevice=True]) -> None :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "Device.Device",
+        "arg2",
+        null
+       ]
+      ],
       "optional": [
        [
         "bool",
@@ -8826,7 +8894,13 @@
     "delete_clip": {
      "signature": "delete_clip( (Track)arg1, (Clip.Clip)arg2) -> None :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "Clip.Clip",
+        "arg2",
+        null
+       ]
+      ],
       "optional": [],
       "returns": "None"
      },
@@ -8866,6 +8940,11 @@
      "signature": "duplicate_clip_to_arrangement( (Track)self, (Clip.Clip)clip, (float)destination_time) -> Clip.Clip :",
      "parameters": {
       "required": [
+       [
+        "Clip.Clip",
+        "clip",
+        null
+       ],
        [
         "float",
         "destination_time",
@@ -9465,7 +9544,13 @@
     "add_parameter_to_modulation_matrix": {
      "signature": "add_parameter_to_modulation_matrix( (WavetableDevice)self, (DeviceParameter.DeviceParameter)parameter) -> int :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "DeviceParameter.DeviceParameter",
+        "parameter",
+        null
+       ]
+      ],
       "optional": [],
       "returns": "int"
      },
@@ -9509,7 +9594,13 @@
     "is_parameter_modulatable": {
      "signature": "is_parameter_modulatable( (WavetableDevice)self, (DeviceParameter.DeviceParameter)parameter) -> bool :",
      "parameters": {
-      "required": [],
+      "required": [
+       [
+        "DeviceParameter.DeviceParameter",
+        "parameter",
+        null
+       ]
+      ],
       "optional": [],
       "returns": "bool"
      },

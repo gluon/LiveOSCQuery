@@ -28,7 +28,8 @@ import re
 
 TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lom_table.json")
 _SIGNATURE = re.compile(r"^\s*(\w+)\(\s*(.*)\)\s*->\s*([\w.]+)")
-_PARAM = re.compile(r"\((\w+)\)\s*(\w+)(?:=([^,\]]*))?")
+# a type may be qualified, (Device.Device)device: Live 12.4.16 writes its classes so
+_PARAM = re.compile(r"\(([\w.]+)\)\s*(\w+)(?:=([^,\]]*))?")
 MAX_INSTANCES = 4           # instances read per class while walking
 
 
