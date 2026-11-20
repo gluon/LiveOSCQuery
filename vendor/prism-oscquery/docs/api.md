@@ -1,6 +1,6 @@
 # API reference
 
-Version 0.5.1. Two layers:
+Version 0.5.3. Two layers:
 
 - `prism_oscquery.net`: `OscQueryServer` and `OscQueryClient`, on real sockets.
   This is the API for a Python program.
@@ -158,13 +158,17 @@ reconnects by itself. Give `host` and `port`, or `device`; anything else is
 | `get(address)` | the last values known, as a tuple, or `None` |
 | `set(address, *values)` | write a value, from any thread, in the same forms as the server's `set()`. Bounded as the device's `CLIPMODE` says; a write to a read-only leaf, or one that does not fit, is refused and logged |
 | `pulse(address)` | fire a pulse of the device |
-| `listen(*addresses)`, `ignore(*addresses)` | receive the values of these addresses too, or stop, from any thread (0.5.0) |
-| `start()`, `close()`, `with client:` | as for the server |
+| `listen(*addresses)`, `ignore(*addresses)` | receive the values of these addresses too, or stop, from any thread (0.5.0). `IGNORE` goes in batches, as `LISTEN` (0.5.2) |
+| `start()`, `close()`, `with client:` | as for the server. `close()` is not held by what the client still has to send: frames still waiting 0.25 s after it are dropped, and its thread ends, about 0.1 s after the call on this machine, 1.5 s at most in the tests (0.5.2); what the device sends meanwhile is read and dropped, so that its closing frame is not left behind it (0.5.3) |
 
 A host name is reached at its first IPv4 address; an IPv6 address given as such
 stays IPv6 (0.5.0). `LISTEN` goes 1,024 addresses at a time, while fewer than
 4,096 frames wait for the WebSocket, so that a device of 340,000 leaves is
-listened to in a few seconds (0.5.0). A step of the connection fails after 5 s
+listened to in a few seconds (0.5.0); `IGNORE` too, in the same batches of
+1,024 per tick at most, `IGNORE` first (0.5.2). A frame that waits for the
+WebSocket is written by a task that sends the queue whole, as in 0.5.1, and
+stops by itself when `close()` is called (0.5.3; 0.5.2 let the loop run every
+64 frames, which halved `LISTEN` on a busy machine). A step of the connection fails after 5 s
 without a byte from the device, not 5 s in all (0.5.0). A large tree is
 decoded on a thread of its own, a node at a time, with the garbage collector
 paused meanwhile (0.5.0; README, Limits).

@@ -411,14 +411,16 @@ class OscQueryClient(Host):
             await ws.close()
             return
         # its own frames never close the connection: LISTEN waits for room (Session.flush_out)
-        peer = self._ws = Outgoing(ws, lambda: None, limit=None)
+        peer = self._ws = Outgoing(ws, lambda: None, limit=None, stopping=self._stop.is_set)
         writer = asyncio.create_task(peer.run())
         keepalive = asyncio.create_task(self._keepalive(ws))
         self._do(self.session.on_ws_open(now()))
         try:
             async for message in ws:
                 if generation != self._generation:
-                    break
+                    # closing: what the device still sends is read and dropped, or its closing
+                    # frame, behind it, would wait for room and the handshake for close_timeout
+                    continue
                 if isinstance(message, str):
                     self._do(self.session.on_ws_text(message, now()))
                 else:

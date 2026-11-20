@@ -20,8 +20,8 @@ turns them off with every other extension of the package (see
 
 Made at [PRISM](https://www.prism.cnrs.fr/) (CNRS). MIT licence.
 
-Version 0.5.1, 2026-11-18:
-[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.1).
+Version 0.5.3, 2026-11-20:
+[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.3).
 The same code is the core of the TouchDesigner component
 `oscquery` of [prism-td-components](https://gitlab.prism.cnrs.fr/labo/outils/prism-td-components),
 which embeds a frozen copy of a version of this package and is not where it is
@@ -49,12 +49,12 @@ token, as in the lab's GitLab onboarding guide). `pip` also needs PyPI, for
 `websockets`, `zeroconf` and the build backend `hatchling`. The package is not
 on PyPI.
 
-In a venv, at a version tag, here `v0.5.1` (the tags are listed on the
+In a venv, at a version tag, here `v0.5.3` (the tags are listed on the
 repository's GitLab page; `@main` takes the latest work, untagged):
 
 ```
 python3 -m venv .venv
-.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.5.1"
+.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.5.3"
 ```
 
 or from a clone:
@@ -282,6 +282,8 @@ which makes it a package, came with 0.4.0.
 | Client: tree and status callbacks | `on_tree`, `on_status` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_parameter_added_on_the_device_appears`, `test_status_is_reported` |
 | Client: what it listens to, chosen and changed | `listen=`, `listen`, `ignore` | 0.5.0 | [API](docs/api.md#oscqueryclient) | `test_a_client_that_listens_to_nothing_sends_no_listen_until_asked`, `test_a_chosen_address_is_listened_to_when_it_appears`, `test_listening_to_all_but_some` |
 | Client: a device of 340,000 leaves followed: `LISTEN` in batches, a step timed out without a byte, a tree kept by its ETag, decoded without stalling its host | | 0.5.0 | [API](docs/api.md#oscqueryclient) | `tests/test_client_large_tree.py`, `tests/test_client_stall.py` |
+| Client: `IGNORE` in batches as `LISTEN`; `close()` not held by what waits to be sent, the thread ended and the client freed without the garbage collector | `ignore`, `close` | 0.5.2 | [API](docs/api.md#oscqueryclient) | `tests/test_client_close.py`, `test_ignore_goes_in_batches_as_listen`, `test_ignore_waits_while_the_websocket_has_frames_waiting`, `test_one_address_at_a_time_still_goes_one_batch_per_frame`, `test_listening_again_before_the_ignore_left_sends_neither` |
+| Client: `LISTEN` as fast on a machine whose cores are busy; `close()` not held by what the device still sends; a request left at `close()` does not hold the client | `listen`, `close` | 0.5.3 | [Limits](#limits) | `test_listen_is_not_slowed_by_busy_cores`, `test_close_is_not_held_by_the_closing_handshake_while_the_device_sends`, `test_a_request_left_at_close_does_not_hold_the_client` |
 | Client: a name reached over IPv4 | | 0.5.0 | [API](docs/api.md#oscqueryclient) | `test_localhost_is_reached_over_ipv4_on_a_dual_stack_server` |
 | Client: a `PATH_CHANGED` reads its path only, one reading at a time; a `PATH_RENAMED` read nothing | `PATH_CHANGED`, `PATH_RENAMED` | 0.5.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `tests/test_client_changes.py` |
 | Client: a leaf becomes a parameter of its type, or is skipped and logged | `ParSpec` | 0.1.0 | [API](docs/api.md#parspec) | `test_every_type_case`, `test_demo_specs` |
@@ -342,6 +344,29 @@ which makes it a package, came with 0.4.0.
   address over HTTP if it matters.
 - A pulse of a leaf that the device adds and fires in the same tick, before
   the client has read the new leaf, is not reported.
+- `close()` sends what still waits for the WebSocket for 0.25 s at most, then
+  drops the rest and logs how many frames it dropped: a write queued behind
+  more than 0.25 s of frames does not leave. Measured on 342,992 leaves, a
+  client that has just ignored 337,948 of them: `close()` returns, its thread
+  ends and the client is freed without a full collection in 0.13 s (load 18
+  to 23 on 10 cores), and in 0.17 s with a thread of the host busy 10 ms of
+  every 16.7 ms (load 4.3); Apple M1 Max, Python 3.11, on mains, other
+  programs running. In TouchDesigner 2025.33230, at the reconnection of a
+  follower of `/` on that device, Ableton Live running: 0.09 to 0.34 s
+  (load 2.6 to 3.5).
+- A request made from another thread (`listen()`, `ignore()`, a write) after
+  `close()` has returned, and before a new `start()`, waits for that
+  `start()`: until then it holds the client, or the server, which is freed
+  only by a full collection of Python's garbage collector if it is dropped
+  meanwhile.
+- While the client sends what waits for its WebSocket, its loop does not run:
+  its ticks and its reading of the device wait. The batches of `LISTEN` and
+  `IGNORE` bound that wait (1,024 per tick, while fewer than 4,096 frames
+  wait): in TouchDesigner, while a device of 342,992 leaves is listened to,
+  the client ticks 1.2 to 1.6 times per second instead of 60, and a value the
+  device sends meanwhile may wait as long as between two ticks, 0.6 to 0.8 s
+  (deduced from the ticks, not measured as such). Letting the loop
+  run in between (0.5.2) halved the rate of `LISTEN` on a busy machine.
 - A server does not send values to a client's UDP port: values leave on the
   WebSocket.
 - A client writes on the WebSocket unless `session.write_udp` is set.

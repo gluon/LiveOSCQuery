@@ -52,11 +52,13 @@ What is listened to is the host's choice: `listening` is "all" (as before),
 connected, and an address chosen before it exists is listened to when it
 appears. Under "all", ignore() leaves an address out.
 
-LISTEN goes LISTEN_BATCH addresses at a time: the first batch when the
-WebSocket opens, the next ones at flush_out(), each while the host has fewer
-than LISTEN_ROOM frames waiting for the WebSocket (the backlog it passes). A
-device of 340,000 leaves is listened to in a few seconds, without a queue
-that the host would have to cut.
+LISTEN and IGNORE go LISTEN_BATCH addresses per frame at most, IGNORE
+first: the first batch when the WebSocket opens or when listen() or ignore()
+is called, the next ones at flush_out(), each while the host has fewer than
+LISTEN_ROOM frames waiting for the WebSocket (the backlog it passes to
+flush_out()). A device of 340,000 leaves is listened to, or ignored, in a few
+seconds, without a queue that the host would have to cut or wait for when it
+closes.
 
 A PATH_CHANGED (proposal, l. 158 to 160) reads the path it names, not the
 tree; so does a PATH_ADDED that names an address without its node. Readings
@@ -271,6 +273,9 @@ class Session:
     listen_batch: int = LISTEN_BATCH
     listening: object = "all"           # "all", "none", or the addresses to listen to
     _to_listen: collections.deque = field(default_factory=collections.deque)    # addresses to LISTEN to
+    _to_ignore: dict = field(default_factory=dict)  # addresses to IGNORE, in order (the values unused)
+    _budget: int = LISTEN_BATCH                     # LISTEN and IGNORE that may still go in this frame
+    _backlog: int = 0                               # frames waiting for the WebSocket, as last counted
     _etag: str | None = None                        # ETag of the tree held, from the last reading of it
     _changes: dict = field(default_factory=dict)    # paths to read, in the order announced
     _changing: str | None = None                    # the path being read
@@ -439,8 +444,9 @@ class Session:
                 actions.append(SendText(prism_name(self.client_name)))
         actions += self._declare_udp()
         self._to_listen = collections.deque(a for a in sorted(self.specs) if self.wants(a))
-        self._listened = set()
-        actions += self._listens(0)
+        self._listened, self._to_ignore = set(), {}
+        self._budget, self._backlog = self.listen_batch, 0
+        actions += self._listens()
         return actions + [Status("connected", self._summary())]
 
     def on_ws_close(self, now: float) -> list:
@@ -624,13 +630,15 @@ class Session:
                 self._left_out.discard(a)
             else:
                 self.listening.add(a)
-            if self.ws_open and a not in self._listened:
+            if a in self._to_ignore:            # its IGNORE has not left: the device still listens
+                del self._to_ignore[a]
+                self._listened.add(a)
+            elif self.ws_open and a not in self._listened:
                 self._to_listen.append(a)
-        return self._listens(0)
+        return self._listens()
 
     def ignore(self, addresses) -> list:
-        """Stop listening to these addresses."""
-        out = []
+        """Stop listening to these addresses: IGNORE goes in batches, as LISTEN."""
         for a in addresses:
             if self.listening == "all":
                 self._left_out.add(a)
@@ -639,8 +647,8 @@ class Session:
             if a in self._listened:
                 self._listened.discard(a)
                 if self.ws_open:
-                    out.append(SendText(ignore(a)))
-        return out
+                    self._to_ignore[a] = None
+        return self._listens()
 
     def incoming(self):
         """The addresses flush_in() will apply a value to."""
@@ -671,7 +679,8 @@ class Session:
         counts them), then the user changes held since the last call, as one
         bundle on the WebSocket, or as bundles under 1400 bytes over UDP. A
         single change goes as a plain message."""
-        listens = self._listens(backlog)
+        self._budget, self._backlog = self.listen_batch, backlog
+        listens = self._listens()
         if not self._out:
             return listens
         sent, self._out = self._out, {}
@@ -702,16 +711,24 @@ class Session:
                 self._reads.pop(key, None)
         return listens + out
 
-    def _listens(self, backlog: int) -> list:
-        """The next batch of LISTEN, for addresses still in the tree."""
-        if not self.ws_open or backlog >= LISTEN_ROOM:
+    def _listens(self) -> list:
+        """The next IGNORE, then LISTEN, within what this frame may still send
+        (`_budget`) and while fewer than LISTEN_ROOM frames wait."""
+        if not self.ws_open or self._backlog >= LISTEN_ROOM:
             return []
         out = []
-        while self._to_listen and len(out) < self.listen_batch:
+        while self._to_ignore and self._budget > 0:
+            address = next(iter(self._to_ignore))
+            del self._to_ignore[address]
+            self._budget -= 1
+            out.append(SendText(ignore(address)))
+        while self._to_listen and self._budget > 0:
             address = self._to_listen.popleft()
             if address in self.specs and address not in self._listened and self.wants(address):
                 self._listened.add(address)
+                self._budget -= 1
                 out.append(SendText(listen(address)))
+        self._backlog += len(out)
         return out
 
     # -- internals -----------------------------------------------------------
@@ -774,6 +791,7 @@ class Session:
         self._in, self._out, self._tree_ops, self._tree_overflow, self._added = {}, {}, [], False, set()
         self._pulses_in = []
         self._attrs, self._echoes, self._to_listen, self._listened = {}, {}, collections.deque(), set()
+        self._to_ignore = {}
         self._changes, self._changing = {}, None
         self._sent, self._touched, self._settle, self._settling, self._reads = {}, {}, {}, {}, {}
         self._gesture, self._held = {}, set()
@@ -822,9 +840,15 @@ class Session:
                     chosen.add(n)
         self._listened.difference_update(removed + changed)    # a leaf gone, or new: no longer listened to
         self._listened.update(listened_moved)                   # the device keeps the LISTEN (l. 165)
+        for o, n in renamed:            # an IGNORE not sent yet goes to the new address
+            if o in self._to_ignore:
+                del self._to_ignore[o]
+                self._to_ignore[n] = None
+        for a in removed + changed:     # nothing to ignore: the device forgot the leaf
+            self._to_ignore.pop(a, None)
         if self.state == "connected":
             self._to_listen.extend(a for a in added + changed if a not in moved and self.wants(a))
-            actions += self._listens(0)
+            actions += self._listens()
         return actions
 
     def _summary(self) -> str:

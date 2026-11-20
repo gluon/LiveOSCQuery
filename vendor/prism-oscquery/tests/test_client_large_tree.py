@@ -352,3 +352,59 @@ def test_a_tree_not_modified_keeps_the_parameters():
     a = s2.on_fetch("tree", True, S.NOT_MODIFIED, now=5.2, attempt=s2.attempt, etag='"x-1"')
     assert not [x for x in a if isinstance(x, S.Rebuild)]
     assert s2.state == "opening" and len(s2.specs) == 10
+
+
+def ignores(actions):
+    return [json.loads(a.text)["DATA"] for a in actions
+            if isinstance(a, SendText) and json.loads(a.text)["COMMAND"] == "IGNORE"]
+
+
+def listened_to_all(n):
+    s, first = opened(n)
+    frames = 0
+    while s._to_listen and frames < 100:
+        s.flush_out(now=0.3 + frames / 60, backlog=0)
+        frames += 1
+    assert not s._to_listen
+    return s
+
+
+def test_ignore_goes_in_batches_as_listen():
+    s = listened_to_all(LEAVES)
+    everything = [f"/p/{i}" for i in range(LEAVES)]
+    sent = ignores(s.ignore(everything))
+    assert 0 < len(sent) <= S.LISTEN_BATCH
+    frames = 0
+    while len(sent) < LEAVES and frames < 100:
+        batch = ignores(s.flush_out(now=1 + frames / 60, backlog=0))
+        assert len(batch) <= S.LISTEN_BATCH
+        sent += batch
+        frames += 1
+    assert sent == everything               # each once, in the order asked
+
+
+def test_ignore_waits_while_the_websocket_has_frames_waiting():
+    s = listened_to_all(LEAVES)
+    s.flush_out(now=1, backlog=S.LISTEN_ROOM)       # the host counts LISTEN_ROOM frames waiting
+    assert ignores(s.ignore([f"/p/{i}" for i in range(LEAVES)])) == []
+    assert ignores(s.flush_out(now=1.1, backlog=S.LISTEN_ROOM)) == []
+    assert len(ignores(s.flush_out(now=1.2, backlog=S.LISTEN_ROOM - 1))) > 0
+
+
+def test_one_address_at_a_time_still_goes_one_batch_per_frame():
+    s = listened_to_all(LEAVES)
+    s.flush_out(now=1, backlog=0)
+    sent = []
+    for i in range(LEAVES):                 # a host that ignores its leaves one call each, in one frame
+        sent += ignores(s.ignore([f"/p/{i}"]))
+    assert len(sent) == S.LISTEN_BATCH
+
+
+def test_listening_again_before_the_ignore_left_sends_neither():
+    s = listened_to_all(LEAVES)
+    s.flush_out(now=1, backlog=S.LISTEN_ROOM)       # nothing may go in this frame
+    s.ignore(["/p/1", "/p/2"])
+    s.listen(["/p/1"])
+    a = s.flush_out(now=1.1, backlog=0)
+    assert ignores(a) == ["/p/2"] and listens(a) == []
+    assert "/p/1" in s._listened and "/p/2" not in s._listened

@@ -36,7 +36,7 @@ from prism_oscquery.server import Server, _command  # noqa: E402
 
 from app.server import CountingServer, LiveServer  # noqa: E402
 
-VERSION = "0.5.1"
+VERSION = "0.5.3"
 
 # the core's own tables, written by CountingServer.restructure() and read by its flush_in()
 # and frame_values(): name -> what it holds

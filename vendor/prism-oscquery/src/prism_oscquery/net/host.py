@@ -25,6 +25,7 @@ import time
 RATE = 60.0
 MAX_QUEUED = 65536          # frames waiting for one WebSocket peer; past it, the peer is closed
 CLOSE_WAIT = 5.0            # seconds close() waits for the thread
+CLOSE_FLUSH = 0.25          # seconds a writer told to close keeps sending its queue; the rest is dropped
 PING = object()             # queued in the place of a frame
 log = logging.getLogger("prism_oscquery")
 
@@ -44,13 +45,26 @@ class Outgoing:
     """The frames for one WebSocket peer, in order, written by a task of their
     own so that a tick never waits for a peer. Past `limit` frames waiting
     (MAX_QUEUED unless given; None: no limit) the peer is closed: a server
-    does not keep encoding for a client that does not read."""
+    does not keep encoding for a client that does not read.
 
-    def __init__(self, ws, on_pong, limit=...):
+    websockets' send() waits only when the socket's buffer is full, which a
+    peer on this machine almost never makes it: the writer sends its queue
+    whole, and the loop runs once it is empty. It does not let the loop run
+    in between: on a machine whose cores are busy, each time this thread
+    gives up the GIL it may wait long to get it back, and a writer that let
+    the loop run every 64 frames (0.5.2) sent half as fast in TouchDesigner.
+    Told to close, by close() or by `stopping()` (the host's close(), read
+    from the writer itself, which the loop may not reach while the queue
+    goes), it sends what is queued for CLOSE_FLUSH seconds at most, drops the
+    rest (counted in `dropped`) and lets the loop run."""
+
+    def __init__(self, ws, on_pong, limit=..., stopping=None):
         self.ws, self.on_pong, self.limit = ws, on_pong, limit
+        self.stopping = stopping or (lambda: False)
         self.items = collections.deque()
         self.wake = asyncio.Event()
         self.overflowed = self.closing = False
+        self.dropped = 0
         self._pings = 0
 
     def put(self, item) -> None:
@@ -70,7 +84,15 @@ class Outgoing:
             while True:
                 await self.wake.wait()
                 self.wake.clear()
+                until = None
                 while self.items and not self.overflowed:
+                    if self.closing or self.stopping():
+                        until = until or time.monotonic() + CLOSE_FLUSH
+                        if time.monotonic() >= until:
+                            self.dropped += len(self.items)
+                            log.info("WebSocket closing: %d frames not sent", len(self.items))
+                            self.items.clear()
+                            break
                     item = self.items.popleft()
                     if item is PING:
                         await self._ping()
@@ -101,6 +123,7 @@ class Host:
         self._ops = queue.SimpleQueue()     # what other threads ask of the owner
         self._thread: threading.Thread | None = None
         self._closing = False
+        self._stop = threading.Event()      # close() asked: read by the writers (Outgoing.stopping), which hold no host
         self._change = []                   # (address or None, callback)
         self._tasks = set()
 
@@ -112,6 +135,7 @@ class Host:
             raise RuntimeError("already started")
         ready = concurrent.futures.Future()
         self._closing = False
+        self._stop.clear()
         self._thread = threading.Thread(target=self._run, args=(ready,), daemon=True,
                                         name=f"oscquery {type(self).__name__}")
         self._thread.start()
@@ -127,6 +151,7 @@ class Host:
         """Stop, close the sockets, withdraw the announcement. No callback runs
         once it has returned, unless it is called from one."""
         thread, self._closing = self._thread, True
+        self._stop.set()
         if thread is None or thread is threading.current_thread():
             return
         thread.join(CLOSE_WAIT)
@@ -160,6 +185,18 @@ class Host:
         except BaseException as e:
             if not ready.done():
                 ready.set_exception(e)
+        finally:
+            self._forget()
+
+    def _forget(self) -> None:
+        """What other threads asked and the loop, ended, will not do: dropped.
+        A request (listen() and the others) holds the object; left in the
+        queue, it would hold it until a full collection."""
+        while True:
+            try:
+                self._ops.get_nowait()
+            except queue.Empty:
+                return
 
     async def _main(self, ready) -> None:
         self._loop = asyncio.get_running_loop()

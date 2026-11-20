@@ -12,6 +12,72 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-11-20
+
+LISTEN as fast as in 0.5.1 again, on a busy machine too. No change of API.
+
+### Fixed
+
+- Client: 0.5.2 sent its `LISTEN` half as fast in TouchDesigner while other
+  programs ran. Cause: the task that writes to the WebSocket let the loop run
+  every 64 frames, so the client's thread gave the GIL up that often; with
+  the host's main thread holding it most of each frame and other programs
+  busy on the cores, it waited long each time to get it back, and the ticks
+  that hand out `LISTEN` ran half as often. Measured in TouchDesigner
+  2025.33230 on 342,992 leaves, a follower of `/`, with Ableton Live running
+  (about 60 % of a core), five passes of each alternated: 0.5.2 sent 614
+  `LISTEN` per second in four passes of five (486 to 519 s for the whole
+  tree), 0.5.3 sends 1,225 to 1,633 per second in five of five (238 to
+  300 s), as 0.5.1 did. Without other programs, 0.5.2 was fast in three
+  passes of three. The writer sends its queue whole again, as in 0.5.1;
+  the batches of `LISTEN` and `IGNORE` (1,024 per tick, while fewer than
+  4,096 frames wait) bound that queue. `close()` no longer needs the loop to
+  run: the writer reads a flag that `close()` sets, then sends for 0.25 s at
+  most as in 0.5.2. A test makes the same contention with processes that
+  spin on every core: 0.5.2 went 0.68 times as fast with them, 0.5.3 1.01 to
+  1.05 times.
+- Client: `close()` took about 1.3 s while the device was sending values.
+  Once `close()` began the client stopped reading, websockets' queue of
+  received frames filled, and the device's closing frame, behind them, was
+  read only when the closing handshake gave up after 1 s. What the device
+  sends while the client closes is now read and dropped. In TouchDesigner, at
+  the reconnection of the bench above: 1.28 to 1.33 s with 0.5.2, 0.09 to
+  0.34 s with 0.5.3; outside it, 50 values every millisecond: 1.26 s, 0.25 s.
+- Client and server: a request made from another thread (`listen()`,
+  `ignore()`, a write) that the loop had not run when its thread ended stayed
+  in its queue and held the object until a full collection of Python's
+  garbage collector. Such requests are now dropped when the thread ends. In
+  TouchDesigner the old client of a reconnection, held 18 to 20 s by such a
+  request in five passes of five with the two fixes above alone, is freed
+  when its thread ends in five of five.
+
+## [0.5.2] - 2026-11-19
+
+A client closed on a large device ends at once and is freed. No change of API.
+
+### Fixed
+
+- Client: `close()` could return after its 5 s wait with the client's thread
+  still running, sending, and holding the whole tree, until a full collection
+  of Python's garbage collector freed it. The task that writes to the
+  WebSocket sent its whole queue without letting the loop run, because
+  websockets' `send()` waits only when the socket's buffer is full, which a
+  device on the same machine almost never makes it; the ticks and `close()`
+  waited behind it. It now lets the loop run every 64 frames; told to close,
+  it sends what is queued for 0.25 s at most, then drops the rest, logs how
+  many frames it dropped, and closes. Measured on 342,992 leaves, with a
+  thread of the host busy 10 ms of every 16.7 ms, right after ignoring
+  337,948 leaves: `close()` took 5.1 s, it takes 0.17 s, and the client is
+  freed by then without the garbage collector. The writer of the server,
+  the same code, lets its loop run in the same way.
+- Client: `ignore()` sent its `IGNORE` all at once, one frame per address
+  (337,948 in one tick when a follower's root moves on that device). They now
+  go as `LISTEN` does, `IGNORE` first, 1,024 per tick at most and only while
+  fewer than 4,096 frames wait for the WebSocket. Many calls in one tick share
+  that budget. An address listened to again before its `IGNORE` left keeps
+  its `LISTEN` and sends neither. A host that drives the core's `Session`
+  itself gets them from `flush_out()`, as it gets `LISTEN`.
+
 ## [0.5.1] - 2026-11-18
 
 The pulses of a device reach its clients, a network interface that goes away
@@ -180,7 +246,9 @@ This release adds the repository, its documentation and two examples.
 - Tests: the addresses of `tests/test_peers.py` are in the documentation range
   `192.0.2.0/24`.
 
-[Unreleased]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/compare/v0.5.1...main
+[Unreleased]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/compare/v0.5.3...main
+[0.5.3]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.3
+[0.5.2]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.2
 [0.5.1]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.1
 [0.5.0]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.0
 [0.4.0]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.4.0

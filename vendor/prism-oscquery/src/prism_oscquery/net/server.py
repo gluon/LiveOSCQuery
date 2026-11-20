@@ -589,7 +589,8 @@ class OscQueryServer(Host):
     async def _client(self, ws) -> None:
         host, port = ws.remote_address[:2]
         client = f"{host}:{port}"
-        peer = self._peers[client] = Outgoing(ws, lambda: self._do(self.core.ws_pong(client, time.monotonic())))
+        peer = self._peers[client] = Outgoing(ws, lambda: self._do(self.core.ws_pong(client, time.monotonic())),
+                                              stopping=self._stop.is_set)
         self._do(self.core.ws_open(client, time.monotonic(), host, port))
         writer = asyncio.create_task(peer.run())
         try:
