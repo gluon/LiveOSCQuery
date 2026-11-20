@@ -126,7 +126,7 @@ the device works.
 
 ### Python
 
-With prism-oscquery 0.5.1 (MIT), the OSCQuery library bundled under
+With prism-oscquery 0.5.3 (MIT), the OSCQuery library bundled under
 `vendor/prism-oscquery`:
 
 ```python
@@ -159,7 +159,7 @@ import sys; sys.path.insert(0, "/path/to/LiveOSCQuery/tools")
 import live; live.vendor_paths()         # prism-oscquery, websockets, zeroconf, ifaddr
 ```
 
-Or install prism-oscquery 0.5.1 with its `mdns` extra from its own project.
+Or install prism-oscquery 0.5.3 with its `mdns` extra from its own project.
 
 Without a client library, the device speaks plain HTTP and OSC:
 
@@ -211,16 +211,18 @@ A set of 64 tracks of 8 devices, 2,433 containers and 34,248 leaves, Live
 | One round of polling 139,758 properties Live cannot observe | 9.1 s |
 | Every Live listener removed after the client closed | 3.6 s |
 
-**Both tables were measured with the bundled library at 0.4.0.** It is 0.5.1
-here. 0.5.0 changed how the tree is published and read; 0.5.1 changes, on the
-server's side, only how a network error of zeroconf is logged. The benches have
-not been run on either yet: the figures are pending, and will be measured
-again before 0.1.0 is published. What has been measured on 0.5.0, in Live
-12.4.7, 2026-11-17: the script loads, serves, publishes 21,928 properties of a
-saved set and rebuilds its tree over six starts of Live with no failure in the
-log; a Python client finds the device by name, connects and follows a value;
-and the OSCQuery Inspector finds it, connects and works. Nothing has been
-measured in Live on 0.5.1 yet.
+**Both tables were measured with the bundled library at 0.4.0.** It is 0.5.3
+here. 0.5.0 changed how the tree is published and read; 0.5.1 changed, on the
+server's side, only how a network error of zeroconf is logged; 0.5.3 changes
+only what a WebSocket writer does with the frames still waiting when the
+device closes, and what a request left on the server's queue holds. The
+benches have not been run on 0.5.3: the figures are pending, and will be
+measured again before 0.1.0 is published. What has been measured on 0.5.0, in
+Live 12.4.7, 2026-11-17: the script loads, serves, publishes 21,928 properties
+of a saved set and rebuilds its tree over six starts of Live with no failure
+in the log; a Python client finds the device by name, connects and follows a
+value; and the OSCQuery Inspector finds it, connects and works. Nothing has
+been measured in Live on 0.5.3 yet.
 
 ## Limits
 
@@ -259,7 +261,7 @@ measured in Live on 0.5.1 yet.
 | :- | :- |
 | Ableton Live | 12.4.7 (its Python 3.11.6). Phases 1 to 3 were measured in 12.4.6 |
 | macOS | 15.7.7, Apple M1 Max |
-| Clients | a Python client, the bundled prism-oscquery: the phase 1 to 3 figures come from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects: not checked on 0.5.0 or 0.5.1 |
+| Clients | a Python client, the bundled prism-oscquery: the phase 1 to 3 figures come from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects: not checked on 0.5.0, 0.5.1 or 0.5.3 |
 
 Windows and Linux are not tested.
 
@@ -297,7 +299,7 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
 
 ## Status
 
-- Core: prism-oscquery 0.5.1 (MIT), bundled under `vendor/prism-oscquery`. The
+- Core: prism-oscquery 0.5.3 (MIT), bundled under `vendor/prism-oscquery`. The
   server takes the listeners, the writes and the echo rule from its extension
   points; the tree goes through the core's own tables, not `change()`, which
   would need an object per leaf. What the core is asked for next:
@@ -321,9 +323,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
   TouchDesigner, a Max client, a real network change, the install from the
   release archive.
 - Backlog, before 0.1.0 is published: run the phase 1, 2 and 3 benches on the
-  0.5.1 core in Live and put their figures here; rebuild `app/lom_table.json`
+  0.5.3 core in Live and put their figures here; rebuild `app/lom_table.json`
   in the Live that is tested; check a Max client and a TouchDesigner client on
-  0.5.1 ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
+  0.5.3 ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
 
 ## Development
 
@@ -360,13 +362,13 @@ Live, since a reload imports `app/` again and nothing else.
 
 Copied unmodified under `vendor/`, each with its own license:
 
-- `vendor/prism-oscquery`: prism-oscquery 0.5.1 (MIT).
+- `vendor/prism-oscquery`: prism-oscquery 0.5.3 (MIT).
 - `vendor/websockets`: websockets 17.4 (BSD-3-Clause), pure Python, built with `BUILD_EXTENSION=no`.
 - `vendor/zeroconf`: zeroconf 0.154.0 (LGPL-2.1-or-later), pure Python, built with `SKIP_CYTHON=1`.
 - `vendor/ifaddr`: ifaddr 0.2.0 (MIT).
 - `vendor/cpython-ctypes`: the `ctypes` package of CPython 3.11.14 (PSF-2.0), used only by a Python that lacks it, as Live's does.
 
-The versions satisfy what prism-oscquery 0.5.1 requires: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
+The versions satisfy what prism-oscquery 0.5.3 requires: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
 
 ## License
 

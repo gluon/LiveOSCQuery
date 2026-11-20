@@ -41,7 +41,7 @@ class Logs(unittest.TestCase):
         self.assertIn("Errno 49", self.lines[0])
 
     def test_with_the_core_s_filter_an_address_gone_is_still_one_line(self):
-        # prism-oscquery 0.5.1: the server's announcer puts this filter on the logger zeroconf, which drops
+        # since prism-oscquery 0.5.1: the server's announcer puts this filter on the logger zeroconf, which drops
         # the traceback before the Bridge formats the record
         zeroconf = logging.getLogger("zeroconf")
         self.addCleanup(lambda: [zeroconf.removeFilter(f) for f in list(zeroconf.filters)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Point 4, step 2: the phase 1, 2 and 3 benches on the 0.5.1 core, in the order
+# Point 4, step 2: the phase 1, 2 and 3 benches on the 0.5.3 core, in the order
 # and with the arguments the 0.4.0 figures were taken with, so the tables compare.
 #
 #   tools/step2_benches.sh              the whole run

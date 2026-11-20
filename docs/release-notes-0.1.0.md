@@ -50,7 +50,7 @@ README lists all of it.
 
 ## Built on
 
-prism-oscquery 0.5.1 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
+prism-oscquery 0.5.3 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
 0.154.0 (LGPL-2.1-or-later) and ifaddr 0.2.0 (MIT), each bundled unmodified
 under `vendor/` with its own licence file. LiveOSCQuery itself is MIT, see
 `LICENSE`.
@@ -64,9 +64,9 @@ Windows and Linux are not tested.
 
 This release cannot go out until:
 
-- the phase 1, 2 and 3 benches have run on the 0.5.1 core in Live, and their
+- the phase 1, 2 and 3 benches have run on the 0.5.3 core in Live, and their
   figures are in the README in place of the 0.4.0 ones;
 - `app/lom_table.json` is rebuilt in the Live that is tested (it was built in
   12.4.6), which is also what lets `scale_name` publish Live's scale names;
 - a Max client with the `ossia` objects and a TouchDesigner client are checked
-  against 0.5.1 (`docs/checks/touchdesigner.md`).
+  against 0.5.3 (`docs/checks/touchdesigner.md`).

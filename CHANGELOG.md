@@ -8,12 +8,12 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Added
 
-- The bundled OSCQuery library moves to prism-oscquery 0.5.1 (MIT), by way of
-  0.5.0. Since 0.5.0 the server takes the listeners (`on_listen()`), the
-  writes (`on_write(defer=True)` and `applied()`) and the echo rule from its
-  extension points; about 300 lines, four method overrides and two tables
-  written here for 0.4.0 are gone, and the echo rule of phase 3 is now the
-  library's own.
+- The bundled OSCQuery library moves to prism-oscquery 0.5.3 (MIT), by way of
+  0.5.0 and 0.5.1. Since 0.5.0 the server takes the listeners
+  (`on_listen()`), the writes (`on_write(defer=True)` and `applied()`) and the
+  echo rule from its extension points; about 300 lines, four method overrides
+  and two tables written here for 0.4.0 are gone, and the echo rule of phase 3
+  is now the library's own.
 - A reading of a container carries an `ETag`, and the device answers 304 to a
   client that still holds the tree. Max's client reads a container again at
   every change of the structure, and 304 answers it without the tree.
@@ -33,11 +33,18 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Changed
 
-- With prism-oscquery 0.5.1, a network error of zeroconf saying an address of
+- Since prism-oscquery 0.5.1, a network error of zeroconf saying an address of
   this machine went away is written to Log.txt as zeroconf's message followed
   by `(an address of this machine went away; announced again on those that
   remain)`, the core's text, in place of the exception's type and text this
   project appended. It was already one line, and still is.
+- With prism-oscquery 0.5.3, a WebSocket writer of the device told to close
+  sends what is still queued for 0.25 s at most, then drops the rest and
+  writes one line to Log.txt saying how many frames it did not send. A request
+  this project queues from Live's thread (a value Live holds, a write applied,
+  a tree batch) that the server's loop has not run when its thread ends is
+  dropped, where it held what it carried until a full collection of Python's
+  garbage collector.
 - A property Live refuses to set is published read-only, so that a client is
   not offered a write Live throws away: `is_showing_chains` where the track
   holds no rack able to show its chains, `name` on the main track. The guard
