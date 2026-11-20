@@ -3,7 +3,9 @@
 Live 12.4.6 (build 2026-09-10_0de5c8fa9a), its Python 3.11.6, macOS 15.7.7,
 Apple M1 Max. The bench is `bench/phase1.py`, run from the repository's venv
 (Python 3.11.14) with the vendored prism-oscquery 0.4.0 client, on the same
-machine, 2026-11-12. Every client follows the device by its mDNS name.
+machine, 2026-11-12. Every client follows the device by its mDNS name. The
+figures below are that run's and keep it; the same bench was run again in Live
+12.4.16 on the 0.5.1 core, which the last section of this file records.
 
 ## Criteria
 
@@ -92,3 +94,54 @@ Each point checked by introspection on Live's thread (`tools/live.py exec`):
 Two reloads in a row: each closed the server (280 and 285 ms), opened port
 7120 again, announced `LiveOSCQuery` again within 2 s, with the same set of
 threads; a client found the device by name afterwards.
+
+## Run again in Live 12.4.16, 2026-11-19, on the 0.5.1 core
+
+The same bench, on the base set of the phase 3 figures
+(`~/Music/Ableton/LiveOSCQuery-benches/phase3-base-set.als`, 29,054 leaves
+published that day), in Live 12.4.16 with the vendored prism-oscquery 0.5.1
+client, as the first run of point 4's step 2 (`tools/step2_benches.sh`), from
+14:32:57 to 14:33:40. Nothing above is replaced: those figures are the 0.4.0
+ones, taken in Live 12.4.6 on Live's default set with an instrument rack, a
+drum kit, five audio effects and a clip, and a run on the base set does not
+compare with them.
+
+Seven criteria of eight proven. The eighth, "Log.txt: tempo listener added on
+the first `LISTEN`, removed on the last `IGNORE` or disconnection", was not
+proven, and step 2 stopped there: the last client to leave `/tempo` was A,
+which listens to every leaf, and its departure removed at once the 22,569 Live
+listeners it held, a burst Log.txt sums up by decision, so `/tempo` was never
+named. The criterion is unchanged; its steps were rewritten the same day
+(`LISTENER_STEPS` in `bench/phase1.py`, the 2026-11-19 row of
+[decisions.md](decisions.md)), so that the last client to leave `/tempo`
+listens to `/tempo` alone, and `tests/test_listener_steps.py` runs those steps
+outside Live.
+
+What the run measured, 200 writes from one client at 20 Hz:
+
+| Stage | p50 | p95 | max |
+| :- | -: | -: | -: |
+| Reception by the server to `song.tempo` set | 5.4 ms | 21.1 ms | 29.9 ms |
+| One client's write to another client's reception | 63.7 ms | 88.7 ms | 112.4 ms |
+| Live's `update_display` period | 100.2 ms | 108.7 ms | 111.4 ms |
+| Server tick interval, with the pump | 19.4 ms | 30.1 ms | 47.4 ms |
+
+Found by name and connected in 1.11 s, the machine's address having changed
+twice while Live was up, the announcement redone seven times. No error line
+from LiveOSCQuery in Log.txt. There is no figure for a writer's own echo: a
+client's write no longer comes back to it, which is the core's echo rule since
+0.5.0. In the 60 Hz drag that follows, 300 writes: Live's tick 100.1 ms p50
+and 111.0 ms at most, the work of this project per tick 4.3 ms p50 and 6.7 ms
+at most, the writer received nothing back, the second client 88 values with
+none going backwards, and Live ended on the last value written.
+
+After the steps were rewritten, `bench/phase1.py` was run again in Live
+12.4.16 on the base set and reported its eight criteria proven, three runs out
+of three (commit `8d8d420`). `bench/out` is not versioned and holds no file of
+those three runs, so that commit is the only source for them here.
+
+The published figures of phase 1 are to be those of step 2 on the 0.5.3 core,
+which is still to be run. The same set publishes 31,265 leaves on 2026-11-20
+against 29,054 on 2026-11-19; the object model table changed in between
+(`35c8c60`, the qualified classes of 12.4.16's signatures). Whether that
+accounts for the whole difference is not checked here.
