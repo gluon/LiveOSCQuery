@@ -361,3 +361,200 @@ cut, as other work depended on it. The check by hand is
 cut when nothing else runs. The simulation does not cover what zeroconf does
 with a socket whose address is gone, nor the delay of the system before the
 new address exists.
+
+## Run on the 0.5.3 core, Live 12.4.16, 2026-11-21
+
+`tools/step2_benches.sh`, from 11:24 to 12:11, on commit `6f63d7b`, with the
+vendored prism-oscquery 0.5.3 as server and client, in Live 12.4.16 (its
+Python 3.11.6), macOS 15.7.7, Apple M1 Max, on mains power, no other client
+connected, on the saved base set
+(`~/Music/Ableton/LiveOSCQuery-benches/phase3-base-set Project/phase3-base-set.als`,
+31,265 leaves by `tools/count_published.py`). The results are the files of
+that run in `bench/out` (not versioned), `step2-20261121-121124.json` naming
+the set and the time of each run. A first run, at 11:20, stopped in
+`phase2.py properties` on a defect of `scale_name`, corrected by `6f63d7b`;
+the whole step was then run again, so every figure here is from one commit.
+Before failing, that first run had written 200 properties and set them back
+with its own restore; nothing checks that afterwards, so the second run
+started from the set as that restore left it.
+
+Nothing above is replaced: the figures above are the 0.4.0 ones, taken in
+Live 12.4.6 on 2026-11-13, on a base set that was never saved.
+
+The benches report 32,806 leaves for the base set where
+`tools/count_published.py` reports 31,265; which leaves the two counts
+differ by is not checked here.
+
+### Criteria, on 0.5.3
+
+| Criterion | Result | Evidence |
+| :- | :- | :- |
+| Echo: dragging `/tempo` at 60 Hz, the writer receives no value older than its last write | proven | 0 values received by the writer over 300 writes; 0 over 100 at 20 Hz |
+| Echo: a second listening client receives every change, in order | **not proven** | in order, the last one the last written, but 96 values for the 203 server ticks that forwarded a write at 60 Hz, 97 for 99 at 20 Hz; 0.4.0 gave 226 of 226 and 100 of 100. Below |
+| Echo: a write of 1200 brings 999 back to the writer | proven | the writer receives 999, the other client 999, Live holds 999 |
+| Functions that only return a value answer 404 | proven | 404 on an object of each class present: Clip (7), Song (5), MaxDevice (3), Sample (3), DeviceParameter (1), SimplerDevice (1); no PluginDevice or WavetableDevice in the base set |
+| Every published function with required arguments has a `DESCRIPTION` written here | proven on the base set | 378 of 378; the load set was not checked in this run |
+| No method carries a Live docstring | proven | 0; no property carries a `DESCRIPTION` |
+| Stall: Live's tick at or under 150 ms during a full read of the load set | measured over 1 read, not 10 | 126 ms at most, in `phase2.py load`; `phase3.py tree --label load` read the base set (below) |
+| Memory: four operations, three cycles each | measured, two of them on the base set | below |
+| No listener left after `LISTEN` then `IGNORE` of everything, after the last client's disconnection, after a reload | proven on the base set | 0 of 12,653 value listeners still attached in each case; not run on the load set |
+| Polling: delay with 1,000 polled properties listened, at most 300 ms at p95 | proven on the base set | 228 ms at p95 (0.4.0, on the load set: 238 ms) |
+| Polling: delay with all of them | measured on the base set | 899 ms p50, 1,116 ms p95, for 12,873 |
+| Network change: announced again in less than 10 s, one line per event in Log.txt | proven by simulation inside Live; not proven on a real change | 2.49 to 4.21 s over 3 runs; no traceback |
+| The phase 1 and phase 2 benches pass on this code | proven | [phase1.md](phase1.md) and [phase2.md](phase2.md), their last sections |
+
+### Echo
+
+`bench/phase3.py echo` (`phase3-echo-20261121-115331.json`), the two clients
+prism-oscquery's, found by name.
+
+| Check | Result |
+| :- | :- |
+| The writer drags `/tempo` at 60 Hz, 300 values | it receives 0 values for `/tempo` |
+| The other client, same drag | 96 values for the 203 server ticks that forwarded a write, in order, the last one the last written; the server dropped 216 values reported by Live while a newer write was on its way |
+| The same at 20 Hz, 100 values | writer 0; other client 97 for 99, in order, the last one the last written |
+| A raw client writes 1200 to `/tempo` | it receives 999, the other client 999; Live's tempo is 999 |
+| A raw client writes 5 to `/signature_denominator` | Live holds 8; the writer receives 8 |
+
+The bench counts what the other client's session receives before the client
+keeps the last value of its own tick. Whether the missing changes were never
+sent, or were sent together and counted as one, is not established: nothing
+was changed or traced to find out. In the 60 Hz drag of phase 1, the second
+client received 99 values for 300 writes.
+
+### Tree size and stall
+
+The base set, `bench/phase3.py tree --label base`
+(`phase3-tree-base-20261121-115821.json`), three reads:
+
+| Measure | Result |
+| :- | :- |
+| Leaves | 32,806 |
+| `GET /`, bytes | 5.4 MB, of which 22 kB of `DESCRIPTION` text (378 leaves) |
+| `GET /`, seconds | 0.43 to 0.44 |
+| Live's tick during the read, at most | 103 to 117 ms |
+| The server's tick during the read, at most | 58 to 71 ms |
+| Live's thread reading the 25,534 values | 97 to 109 ms, over 11 to 12 ticks |
+
+The load set: one read, in `phase2.py load`, of 48.5 MB in 2.94 s, Live's tick
+126 ms at most ([phase2.md](phase2.md)). `bench/phase3.py tree --label load`,
+which made the 10 reads of 0.4.0, read the base set in this run (32,806
+leaves, 0.42 to 0.49 s): `bench/phase2.py load` deletes its 64 tracks at the
+end, as it already did on 0.4.0, and `tools/step2_benches.sh` runs the tree
+bench after it as if the tracks were kept. Its figures are not load-set
+figures and are not used here.
+
+### Memory
+
+`bench/phase3.py memory --ops reload,listen,read,build`
+(`phase3-memory-20261121-121123.json`), each operation three times; in this
+run every operation starts from the base set, the build making the load set
+and deleting it. On 0.4.0, `LISTEN` and the full read were on the load set.
+
+| Operation × 3 | Python blocks | Tracked objects | Frozen | Footprint | RSS | Freed but resident |
+| :- | :- | :- | -: | :- | :- | :- |
+| Reloading the app | 515,150 → 507,920 | 130,629 → 130,515 | 0 | 1,738 → 1,701 MB | 6,440 → 6,370 MB | 4,632 → 4,599 MB |
+| `LISTEN` on every leaf, then `IGNORE` | 507,936 → 509,435 | 130,513 → 130,532 | 0 | 1,701 → 1,681 MB | 6,370 → 6,354 MB | 4,599 → 4,602 MB |
+| A full read | 509,446 → 510,053 | 130,532 → 130,699 | 0 | 1,681 → 1,677 MB | 6,354 → 6,354 MB | 4,602 → 4,606 MB |
+| Building then deleting the load set, through the address space | 510,025 → 512,210 | 130,693 → 130,722 | 0 | 1,677 → 1,630 MB | 6,354 → 6,952 MB | 4,606 → 5,252 MB |
+
+As on 0.4.0: what the script holds is flat, nothing is frozen, the footprint
+does not grow; Live's resident memory rises by 598 MB over three builds and
+deletions, and malloc's memory freed but resident by 646 MB.
+
+### Listeners left
+
+`bench/phase3.py listeners` (`phase3-listeners-20261121-115748.json`), on the
+base set, a raw client listening to each of its 32,806 leaves:
+
+| After | Value listeners added | Still attached | Structure listeners of that app |
+| :- | -: | -: | :- |
+| (while listened) | 12,653 | 12,653 | 460 |
+| `IGNORE` of every leaf | 12,653 | 0 | 460 attached |
+| the last client's disconnection | 12,653 | 0 | 460 attached |
+| a reload | 12,653 | 0 | 460 of the old app, 0 attached; the new app has its own 459 |
+
+12,873 more properties were polled while listened, and none after.
+
+### Polling
+
+`bench/phase3.py polling` (`phase3-polling-20261121-115721.json`), the same
+target, a clip view's `grid_is_triplet`, on the base set, 12,873 polled
+properties:
+
+| Polled properties listened | Delay p50 | p95 | max | One round of polling |
+| :- | -: | -: | -: | -: |
+| 1,000 | 120 ms | 228 ms | 236 ms | 4.1 ms p50 |
+| all 12,873 | 899 ms | 1,116 ms | 1,200 ms | 1,332 ms p50 |
+
+On 0.4.0, all 10,382 of that day's base set gave 316 ms p50, 515 ms p95 and a
+round of 403 ms p50. With a quarter more polled properties, the round takes
+three times as long here; the cause is not looked for.
+
+### Connections a client leaves
+
+`bench/phase3.py connections` (`phase3-connections-20261121-115507.json`),
+base set:
+
+| Case | Closed by the server after | 0.4.0 |
+| :- | -: | -: |
+| TCP connection opened, nothing sent | 10.1 s | 10.1 s |
+| HTTP query answered and read, socket never closed | 30.3 s | 1.3 s |
+| HTTP query for the full tree (5.4 MB), answer never read | 30.3 s | 10.1 s |
+| WebSocket opened, then silent (no pong, nothing read) | 16.1 s | 16.3 s |
+
+A client reading the full tree at about 1 MB/s received all of it, 5.4 MB in
+5.7 s; on 0.4.0 the tree read that way was 46.6 MB and was cut at 10.3 MB, so
+the two do not compare. Since 0.5.0 an answer is cut only after seconds in
+which its reader took nothing ([acceptance.md](acceptance.md), Known limits);
+where the 30 s of the two
+HTTP cases is set is not checked here.
+
+### A client that reads `/tracks` again at every `PATH_CHANGED`
+
+`bench/phase3.py build --reader` (`phase3-build-20261121-120400.json`),
+building the load set with that client; its own timeout is 30 s per reading:
+
+| Measure | Result | 0.4.0 |
+| :- | :- | :- |
+| `PATH_CHANGED` received, readings of `/tracks` asked | 72, 72 | 69, 69 |
+| Readings answered 200 | 34; the other 38 timed out on the client's side | not counted; 2 cut by the 10 s bound |
+| Readings under way at once, at most | 23 | 9 |
+| TCP connections the server held at once, at most | 24 | 10 |
+| Seconds per answered reading | 9.3 p50, 27.8 p95, 29.6 at most; up to 48 MB each | 3.0 p50, 6.1 p95, 8.7 at most; up to 23 MB each |
+| Readings of Live's values on the server, and those that took the 5 s bound | 26, 0 | 25 took the bound |
+| The build, 64 tracks | 86.6 s | |
+
+The client asks more than the server answers within its 30 s, and the
+readings pile up further than on 0.4.0. Each answer is twice as large (48 MB
+against 23 MB at most); whether that accounts for it is not established.
+
+`bench/phase3.py delete`: the load set deleted in 67.5 s, the tracks left
+the base set's.
+
+### Network change
+
+`bench/phase3.py network --simulate` (`phase3-network-20261121-115814.json`),
+three runs:
+
+| Measure | Result |
+| :- | :- |
+| From the change to `announcement: announced LiveOSCQuery` in Log.txt | 2.49 to 4.21 s |
+| Announcements per run | 1 |
+| Lines added to Log.txt per run | 2: `announcement: interfaces simulated none -> <address>`, `announcement: announced LiveOSCQuery`; no traceback |
+| Found over mDNS by a zeroconf browser afterwards | yes |
+
+On 0.4.0 each run counted two announcements and six lines, one set for the
+change and one for the way back. The two lines of this run are the core's
+(`prism_oscquery`); whether the way back is announced again without a line, or
+not at all, is not checked here. A real change of network is still not
+proven.
+
+### Not proven on 0.5.3
+
+- A second listening client receiving every change of the server (Echo).
+- On the load set: the 10 reads under Live's 150 ms, the listeners left,
+  polling, `LISTEN` and the full read in the memory bench, and the
+  descriptions of its functions. Step 2 ran them on the base set.
+- The rereading client: 38 readings of 72 not answered within its 30 s.
+- A real change of network.

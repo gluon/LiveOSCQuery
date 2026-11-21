@@ -39,7 +39,7 @@ WebSocket on port 7120 and OSC over UDP on port 7121.
 
 ## Known limits
 
-macOS only. Reading the whole tree of a large set is expensive (47 MB and
+macOS only. Reading the whole tree of a large set is expensive (48 MB and
 about 3 s on a set of 64 tracks of 8 devices): read the subtree you need and
 keep what you read, since a reading carries an `ETag` and the device answers
 304. `LISTEN` on everything of such a set costs seconds and memory. A client
@@ -57,16 +57,12 @@ under `vendor/` with its own licence file. LiveOSCQuery itself is MIT, see
 
 ## Tested
 
-Ableton Live 12.4.7 and its Python 3.11.6, macOS 15.7.7, Apple M1 Max.
+Ableton Live 12.4.16 and its Python 3.11.6, macOS 15.7.7, Apple M1 Max.
 Windows and Linux are not tested.
 
 ## Not ready yet
 
 This release cannot go out until:
 
-- the phase 1, 2 and 3 benches have run on the 0.5.3 core in Live, and their
-  figures are in the README in place of the 0.4.0 ones;
-- `app/lom_table.json` is rebuilt in the Live that is tested (it was built in
-  12.4.6), which is also what lets `scale_name` publish Live's scale names;
 - a Max client with the `ossia` objects and a TouchDesigner client are checked
   against 0.5.3 (`docs/checks/touchdesigner.md`).

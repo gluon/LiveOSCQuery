@@ -1,6 +1,6 @@
 # LiveOSCQuery design
 
-> **Note, 2026-11-17, updated 2026-11-20.** The text below is the design as it
+> **Note, 2026-11-17, updated 2026-11-21.** The text below is the design as it
 > was written, and is kept as it was. One thing it states has since changed: the
 > bundled OSCQuery library is prism-oscquery 0.5.3, not 0.4.0, and since 0.5.0
 > the server takes the listeners, the writes and the echo rule from its
@@ -8,7 +8,7 @@
 >
 > Phase 4 was written on 2026-11-13, before the decisions of 2026-11-17 in
 > [decisions.md](decisions.md), which change three of its criteria as they
-> read below: the Live tested is 12.4.7, not 12.4.6; the README names only
+> read below: the Live tested is 12.4.16, not 12.4.6; the README names only
 > clients a public reader can get, so no TouchDesigner component is named
 > there; the bundled library is named by name, version and licence only, and
 > the root `LICENSE` lists each vendored package with its copyright holder,

@@ -14,7 +14,7 @@ By Julien Bayle ([Structure Void](https://structure-void.com)).
 - A client sees the whole tree; it receives only what it asked for with
   `LISTEN`.
 
-Version 0.1.0, macOS, MIT. Tested in Ableton Live 12.4.7.
+Version 0.1.0, macOS, MIT. Tested in Ableton Live 12.4.16.
 
 ## Install
 
@@ -184,45 +184,45 @@ and extensions; a client that uses none of them loses nothing but those.
 
 ## Performance
 
-Measured inside Live, on an Apple M1 Max, macOS 15.7.7, with the device served
-from the Remote Script and a **Python client** on the same machine. Each figure
-says where it comes from; the full method is in `docs/phase1.md`,
-`docs/phase2.md` and `docs/phase3.md`.
+Measured inside Live 12.4.16, on an Apple M1 Max, macOS 15.7.7, on mains
+power, with the bundled library at 0.5.3 as server and client: the device
+served from the Remote Script and a **Python client** on the same machine,
+no other client connected, 2026-11-21. Each figure says where it comes from;
+the full method, the 0.4.0 figures and what was not proven are in
+`docs/phase1.md`, `docs/phase2.md` and `docs/phase3.md`, in their last
+sections.
 
-A default Live set, with the bundled library at 0.4.0, Live 12.4.6, 2026-11-12
-(`docs/phase1.md`):
-
-| | |
-| :- | -: |
-| Found by name and connected | 0.27 s |
-| A client's write to the value set in Live | 1.2 ms p50, 21.5 ms p95, 29.2 ms at most |
-| Live's own tick while the device is served | 100 ms p50, 110.6 ms at most |
-| The server's tick | 19.2 ms p50, 30.6 ms p95 |
-
-A set of 64 tracks of 8 devices, 2,433 containers and 34,248 leaves, Live
-12.4.6, 2026-11-13 (`docs/phase2.md`, `docs/phase3.md`):
+The saved base set of the benches, a default set with an instrument rack, a
+drum kit, five audio effects and a clip, 31,265 leaves (`docs/phase1.md`,
+`docs/phase3.md`):
 
 | | |
 | :- | -: |
-| `GET /`, the whole tree | 47.4 MB in 2.82 to 3.06 s |
-| Live's tick during that read | 110 to 127 ms at most |
-| `LISTEN` on every leaf, from the first one | 12.2 s, 128,253 Live listeners |
-| Live's CPU, idle, nothing listened, then everything | 102 %, then 105 % |
-| One round of polling 139,758 properties Live cannot observe | 9.1 s |
-| Every Live listener removed after the client closed | 3.6 s |
+| Found by name and connected | 1.26 s |
+| A client's write to the value set in Live | 1.4 ms p50, 21.2 ms p95, 37.0 ms at most |
+| Live's own tick while the device is served | 100.4 ms p50, 111.6 ms at most |
+| The server's tick | 19.3 ms p50, 30.7 ms p95 |
+| `GET /`, the whole tree | 5.4 MB in 0.43 to 0.44 s |
 
-**Both tables were measured with the bundled library at 0.4.0.** It is 0.5.3
-here. 0.5.0 changed how the tree is published and read; 0.5.1 changed, on the
-server's side, only how a network error of zeroconf is logged; 0.5.3 changes
-only what a WebSocket writer does with the frames still waiting when the
-device closes, and what a request left on the server's queue holds. The
-benches have not been run on 0.5.3: the figures are pending, and will be
-measured again before 0.1.0 is published. What has been measured on 0.5.0, in
-Live 12.4.7, 2026-11-17: the script loads, serves, publishes 21,928 properties
-of a saved set and rebuilds its tree over six starts of Live with no failure
-in the log; a Python client finds the device by name, connects and follows a
-value; and the OSCQuery Inspector finds it, connects and works. Nothing has
-been measured in Live on 0.5.3 yet.
+The base set plus 64 tracks of 8 devices, 25,975 containers and 346,276
+leaves (`docs/phase2.md`):
+
+| | |
+| :- | -: |
+| `GET /`, the whole tree | 48.5 MB in 2.94 s, then 2.90 s |
+| Live's tick during that read | 102 ms p50, 126 ms at most |
+| `LISTEN` on every leaf, from the Python client | connected in 11.3 s, everything listened 24.5 s from the start: 128,875 Live listeners, 140,617 properties polled |
+| Live's CPU, idle, before, then everything listened | 113 %, then 119 % |
+| Every Live listener removed after the client closed | 3.4 s |
+
+Not proven on 0.5.3: a second listening client receiving every change of a
+client's drag (96 values for 203 changes at 60 Hz, where 0.4.0 gave all of
+them); a client that reads `/tracks` again at every structure change while
+the 64 tracks are built (38 readings of 72 not answered within its 30 s, where
+0.4.0 had 2 readings of 69 cut). Not measured on the 64-track set in this run: one
+round of polling, the listeners left after a client goes, and 10 reads in a
+row under Live's 150 ms (one read: 126 ms at most). On 0.4.0, in Live 12.4.6,
+a round of polling 139,758 properties of that set took 9.1 s.
 
 ## Limits
 
@@ -231,13 +231,14 @@ been measured in Live on 0.5.3 yet.
   macOS.
 - **One Live set at a time**, the one open in the Live that runs the script.
 - **Reading the whole tree of a large set is expensive.** On the 64-track set
-  above, `GET /` is 47 MB and takes about 3 s. Read the subtree you need
+  above, `GET /` is 48 MB and takes about 3 s. Read the subtree you need
   (`GET /tracks/0`), not the root, and keep the tree you read: a reading
   carries an `ETag`, and the device answers 304 to a client that still holds
   it.
 - **`LISTEN` on everything of a large set costs seconds and memory**, and some
   properties Live cannot observe are then polled at Live's tick, round robin:
-  one round over 139,758 properties takes about 9 s. Listen to what you need.
+  one round over 139,758 properties took about 9 s on 0.4.0. Listen to what
+  you need.
 - **A property Live cannot observe is polled, not pushed**, and only while a
   client listens to it. Its changes arrive at the speed of the round, not at
   once.
@@ -259,9 +260,9 @@ been measured in Live on 0.5.3 yet.
 
 | | |
 | :- | :- |
-| Ableton Live | 12.4.7 (its Python 3.11.6). Phases 1 to 3 were measured in 12.4.6 |
+| Ableton Live | 12.4.16 (its Python 3.11.6). The figures above were measured in it, on 0.5.3; those of 0.4.0, in `docs/`, in 12.4.6 |
 | macOS | 15.7.7, Apple M1 Max |
-| Clients | a Python client, the bundled prism-oscquery: the phase 1 to 3 figures come from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects: not checked on 0.5.0, 0.5.1 or 0.5.3 |
+| Clients | a Python client, the bundled prism-oscquery: the figures above come from its 0.5.3 client, those of 0.4.0 in `docs/` from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects: not checked on 0.5.0, 0.5.1 or 0.5.3 |
 
 Windows and Linux are not tested.
 
@@ -305,12 +306,16 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
   would need an object per leaf. What the core is asked for next:
   [docs/core-requests.md](docs/core-requests.md).
 - Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's
-  Python client, 2026-11-12, with the server inside Live:
-  [docs/phase1.md](docs/phase1.md).
+  Python client, 2026-11-12, with the server inside Live, and again in Live
+  12.4.16 on 0.5.3, 2026-11-21: [docs/phase1.md](docs/phase1.md).
 - Phase 2, full object model: the six steps tested; the load set of 64 tracks
-  of 8 devices built, read and listened to: [docs/phase2.md](docs/phase2.md).
+  of 8 devices built, read and listened to; structure, properties and load
+  again in Live 12.4.16 on 0.5.3, 2026-11-21: [docs/phase2.md](docs/phase2.md).
 - Phase 3, hardening: proven in Live 12.4.6, 2026-11-13, but for what
-  [docs/phase3.md](docs/phase3.md) lists as not proven.
+  [docs/phase3.md](docs/phase3.md) lists as not proven. Run again in Live
+  12.4.16 on 0.5.3, 2026-11-21: the echo to a second client and the client
+  that reads `/tracks` again are not proven there, and four checks of the
+  64-track set ran on the base set; its last section says which.
 - Cold start, 2026-11-17: an incomplete tree until the control surface was
   reselected **did not reproduce** with 0.5.0, 6 runs of 6 and a check by hand
   in the Inspector. Nothing was changed to correct it; the build-before-load
@@ -322,10 +327,10 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
   [docs/acceptance.md](docs/acceptance.md). Checks by hand still to run:
   TouchDesigner, a Max client, a real network change, the install from the
   release archive.
-- Backlog, before 0.1.0 is published: run the phase 1, 2 and 3 benches on the
-  0.5.3 core in Live and put their figures here; rebuild `app/lom_table.json`
-  in the Live that is tested; check a Max client and a TouchDesigner client on
-  0.5.3 ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
+- Backlog, before 0.1.0 is published: check a Max client and a TouchDesigner
+  client on 0.5.3 ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
+  Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
+  their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19.
 
 ## Development
 

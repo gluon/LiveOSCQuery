@@ -60,8 +60,9 @@ Every notable change of LiveOSCQuery. Format:
   Live that is running.
 - An attribute the device does not know is answered 400, as the proposal says,
   where 0.4.0 answered 204.
-- The versions tested are Live 12.4.7 and its Python 3.11.6; the figures of
-  phases 1 to 3 were measured in Live 12.4.6 and say so.
+- The versions tested are Live 12.4.16 and its Python 3.11.6. The figures of
+  phases 1 to 3 in the README were measured in it on prism-oscquery 0.5.3,
+  2026-11-21; those of 0.4.0, in Live 12.4.6, stay in `docs/` and say so.
 
 ### Fixed
 

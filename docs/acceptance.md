@@ -6,7 +6,7 @@ Record for the run: the commit (`git rev-parse --short HEAD`), the Live version,
 
 ## 0. Ready
 
-Setup: Live 12.4.7, the version tested, running on a new set (File, New Live Set, without saving the current one). LiveOSCQuery selected in Preferences, Link / Tempo / MIDI, Control Surface, with Input and Output set to None. No other OSCQuery client running: quit Max. A terminal in this repository.
+Setup: Live 12.4.16, the version tested, running on a new set (File, New Live Set, without saving the current one). LiveOSCQuery selected in Preferences, Link / Tempo / MIDI, Control Surface, with Input and Output set to None. No other OSCQuery client running: quit Max. A terminal in this repository.
 
 1. Reload the script and read its last lines:
    ```
