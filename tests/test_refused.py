@@ -202,6 +202,15 @@ class ScaleName(unittest.TestCase):
         self.assertEqual(leaf[1], "Str")
         self.assertIsNone(leaf[9])
 
+    def test_a_menu_property_reads_as_its_name(self):
+        """What Live reports for a Menu is the name itself: a listener's
+        report, the answer to a write and a read all go through read()."""
+        model = Model(lambda: self.song(), lambda *a: None, table=TABLE, live="12.4.6")
+        model.build()
+        prop = model.props["/scale_name"]
+        self.assertEqual(prop.kind, "Menu")
+        self.assertEqual(prop.get(), ("Major",))
+
     def test_a_menu_leaf_publishes_its_values_as_a_range(self):
         s = LiveServer("test", queue.SimpleQueue(), announce=False)
         s._apply_tree(Model(lambda: self.song(), lambda *a: None, table=TABLE, live="12.4.6").build())

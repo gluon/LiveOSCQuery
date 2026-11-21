@@ -177,7 +177,9 @@ class Func:
 
 def read(node, name, kind):
     value = getattr(node.obj, name)
-    return value if kind == "Toggle" or kind == "Str" else (int(value) if kind == "Int" else float(value))
+    if kind in ("Toggle", "Str", "Menu"):       # a Menu reads as the name Live reports
+        return value
+    return int(value) if kind == "Int" else float(value)
 
 
 class Node:

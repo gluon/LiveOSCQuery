@@ -75,6 +75,11 @@ Every notable change of LiveOSCQuery. Format:
   signatures.
 - `back_to_arranger` stays writable: Live takes a write of 0, which goes back
   to the Arranger playback. It had been reported as a property Live refuses.
+- `scale_name`, once published with its names (a table built in the Live that
+  is running, as 12.4.16's is), is read as the name Live reports. It was read
+  as a number and failed: a change in Live never reached a listening client,
+  a client's write had no answer, and the properties bench of phase 2 stopped
+  on it. The HTTP reading was not affected.
 
 ## [0.1.0] - not released yet
 
