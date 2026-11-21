@@ -321,8 +321,7 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
   reselected **did not reproduce** with 0.5.0, 6 runs of 6 and a check by hand
   in the Inspector. Nothing was changed to correct it; the build-before-load
   race is still there. Again with 0.5.3 in Live 12.4.16, 2026-11-21: not
-  reproduced in the 4 runs made of 6, the check stopped when Live did not
-  quit: [docs/cold-start.md](docs/cold-start.md).
+  reproduced, 6 runs of 6: [docs/cold-start.md](docs/cold-start.md).
 - Properties Live refuses, 2026-11-17: measured, decided and tested:
   [docs/properties-refused.md](docs/properties-refused.md).
 - Phase 4, publication of 0.1.0 (macOS, MIT): in progress; criteria in

@@ -5,7 +5,7 @@ hand by Julien Bayle in the OSCQuery Inspector: after a start of Live,
 LiveOSCQuery is listed, connects and works, with no reselection. Checked by
 `tools/check_cold_start.sh`, 6 runs of 6. The build-before-load race is still
 there, and nothing was changed to correct it. **2026-11-21, with 0.5.3 in
-Live 12.4.16: not reproduced in the 4 runs made of 6** (below).
+Live 12.4.16: not reproduced, 6 runs of 6** (below).
 
 
 The defect as reported: with LiveOSCQuery selected as a control surface, Live
@@ -46,31 +46,51 @@ nothing was changed to correct it.
 
 ## Point 4, step 3, 2026-11-21: Live 12.4.16, prism-oscquery 0.5.3
 
-`DISCOVERY=1 tools/check_cold_start.sh`, from 15:24, on `6c26c2a`, in Live
-12.4.16 (its Python 3.11.6), macOS 15.7.7, Apple M1 Max. The console is
-`bench/out/step3-console-20261121-152407.log` (not versioned); the script
-writes its JSON only when every run is made, so there is none for this one.
+`DISCOVERY=1 tools/check_cold_start.sh` in Live 12.4.16 (its Python 3.11.6),
+macOS 15.7.7, Apple M1 Max, on `6c26c2a` then `9c357e5` (documents only
+between the two), in two parts:
 
-| Case | Document | Cold start | After `tools/live.py reload` | Found by name, followed | Verdict |
-| :- | :- | -: | -: | :- | :- |
-| new | `DefaultLiveSet.als` | 1,831 properties | 1,831 | yes, 3 of 3 | pass, 3 of 3 |
-| saved | `point9-base-set.als` | 21,928 properties | 21,928 | yes, 1 of 1 | pass, 1 of 1; runs 2 and 3 not made |
+- from 15:24, the whole check: the new case 3 of 3, the saved case 1 run,
+  then a stop at step 1 of its second run, Live not quitting within the
+  script's 120 s (console `bench/out/step3-console-20261121-152407.log`; no
+  JSON, which the script writes only when every run is made);
+- from 15:51, the two saved runs that were missing,
+  `CASES=saved RUNS=2 DISCOVERY=1 tools/check_cold_start.sh`, with Julien
+  Bayle at the Mac to answer Don't Save at each quit
+  (`bench/out/cold-start-20261121-155112.json`, console
+  `bench/out/step3b-console-20261121-155112.log`).
 
-Serving 8 to 12 s after the start. With `DISCOVERY=1`, each run found the
-device by name over mDNS from a process of its own, connected, listened to
-`/tempo` and saw a value change. No failure on Live's side.
+| Case, run | Time | Document | Cold start | After `tools/live.py reload` | Found by name, followed | Serving after | Load (1, 5 min) | Verdict |
+| :- | :- | :- | -: | -: | :- | -: | :- | :- |
+| new 1 | 15:24:07 to 15:24:48 | `DefaultLiveSet.als` | 1,831 properties | 1,831 | yes | 12 s | not recorded | pass |
+| new 2 | 15:24:48 to 15:25:50 | `DefaultLiveSet.als` | 1,831 | 1,831 | yes | 8 s | not recorded | pass |
+| new 3 | 15:25:50 to 15:30:01 | `DefaultLiveSet.als` | 1,831 | 1,831 | yes | 8 s | not recorded | pass |
+| saved 1 | 15:30:01 to 15:31:38 | `point9-base-set.als` | 21,928 | 21,928 | yes | 8 s | not recorded | pass |
+| saved 2 | 15:51:12 to 15:51:53 | `point9-base-set.als` | 21,928 | 21,928 | yes | 10 s | not recorded; before a libossia build that started on this Mac at about 15:53 | pass |
+| saved 3 | 15:51:53 to 15:55:39 | `point9-base-set.als` | 21,928 | 21,928 | yes | 8 s | 8.81 to 10.54, 5.56 to 6.10, sampled every 5 s from 15:54:46; 12.71, 5.83 at 15:54:36; during that build, which stopped soon after | pass |
 
-The run stopped at step 1 of the saved case's second run: Live, asked to quit
-at 15:31:38, was still running at 15:35 (the script waits 120 s). The script
-names a dialog asking to save as the likely cause; nobody looked at the
-screen, so it is not seen. A cause consistent with it: `tools/check_discovery.py`
-writes `/tempo` over OSC to see a change, so after step 5b the set Live holds
-differs from the file. The four quits that completed took 14, 15, 229 and
-44 s; the 229 s one (15:25:50 to 15:29:39, the new case's third run) is not
-explained here.
+Saved 2 and 3 are runs 1 and 2 of the second part. Nothing recorded the load
+before 15:54:36: neither the script nor macOS keeps it, so the first four runs
+and saved 2 have none.
 
-**The defect did not reproduce in the 4 runs made.** The saved case has 1 run
-of 3.
+With `DISCOVERY=1`, each run found the device by name over mDNS from a
+process of its own, connected, listened to `/tempo` and saw a value change.
+No failure on Live's side, no reselection of the control surface.
+
+The quits of Live, each asked with AppleScript `quit`: 14, 15, 229 and 44 s
+for the four of the first part that completed; then, at 15:31:38, one that
+had not completed after the script's 120 s, the stop; in the second part,
+179 s before saved 3, Julien Bayle answering at the Mac; and 4 s for the
+quit asked at 15:55:52, after the check. Live was started again at 15:56:10
+on `phase3-base-set.als`, not by this check. The stop has a cause
+written in [../PITFALLS.md](../PITFALLS.md): `DISCOVERY=1` writes `/tempo`, so
+the set is left modified and the quit asks to save. **The 229 s quit of the
+new case's third run (15:25:50 to 15:29:39) is not explained**: nobody
+looked at the screen then, and nothing in Log.txt says what Live waited on.
+
+**The defect did not reproduce: 6 of 6**, the new case 3 of 3 and the saved
+case 3 of 3, on 0.5.3 in Live 12.4.16. It is not corrected either, since
+nothing was changed to correct it.
 
 ## What is settled, and what is not
 
