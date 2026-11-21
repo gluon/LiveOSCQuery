@@ -379,11 +379,17 @@ with its own restore; nothing checks that afterwards, so the second run
 started from the set as that restore left it.
 
 Nothing above is replaced: the figures above are the 0.4.0 ones, taken in
-Live 12.4.6 on 2026-11-13, on a base set that was never saved.
+Live 12.4.6 on 2026-11-13, on a base set that was never saved. Between the 0.4.0 series and this one, both the core (0.4.0 to 0.5.3) and
+Live (12.4.6 to 12.4.16) changed, and the set too: a difference between the two
+is not attributable to any one of them.
 
-The benches report 32,806 leaves for the base set where
-`tools/count_published.py` reports 31,265; which leaves the two counts
-differ by is not checked here.
+The set published 31,265 leaves when step 2 started and through
+`phase2.py properties`, and 32,806 from `phase3.py echo` on, the count
+`tools/count_published.py` still gave at 15:23 (25,534 properties, 7,272
+functions, against 24,346 and 6,919). `phase2.py properties`, which writes
+every writable property and sets it back, is the run in between; which
+leaves it added is not checked here. Every phase 3 figure below is on the set
+of 32,806 leaves.
 
 ### Criteria, on 0.5.3
 

@@ -190,7 +190,8 @@ served from the Remote Script and a **Python client** on the same machine,
 no other client connected, 2026-11-21. Each figure says where it comes from;
 the full method, the 0.4.0 figures and what was not proven are in
 `docs/phase1.md`, `docs/phase2.md` and `docs/phase3.md`, in their last
-sections.
+sections. The 0.4.0 figures were taken in Live 12.4.6: between the two series
+both the core and Live changed, so a difference is not the core's alone.
 
 The saved base set of the benches, a default set with an instrument rack, a
 drum kit, five audio effects and a clip, 31,265 leaves (`docs/phase1.md`,
@@ -319,7 +320,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
 - Cold start, 2026-11-17: an incomplete tree until the control surface was
   reselected **did not reproduce** with 0.5.0, 6 runs of 6 and a check by hand
   in the Inspector. Nothing was changed to correct it; the build-before-load
-  race is still there: [docs/cold-start.md](docs/cold-start.md).
+  race is still there. Again with 0.5.3 in Live 12.4.16, 2026-11-21: not
+  reproduced in the 4 runs made of 6, the check stopped when Live did not
+  quit: [docs/cold-start.md](docs/cold-start.md).
 - Properties Live refuses, 2026-11-17: measured, decided and tested:
   [docs/properties-refused.md](docs/properties-refused.md).
 - Phase 4, publication of 0.1.0 (macOS, MIT): in progress; criteria in

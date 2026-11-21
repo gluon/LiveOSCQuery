@@ -194,6 +194,8 @@ most, the work of this project per tick 4.4 ms p50, 6.1 ms p95 and 12.2 ms at
 most. No error line from LiveOSCQuery in Log.txt.
 
 These figures are on the base set, the 0.4.0 ones above on Live's default
-set: the two runs do not compare line for line. The client to client time is
+set: the two runs do not compare line for line. Between the 0.4.0 series and this one, both the core (0.4.0 to 0.5.3) and
+Live (12.4.6 to 12.4.16) changed, and the set too: a difference between the two
+is not attributable to any one of them. The client to client time is
 longer than in 0.4.0 (65.0 against 41.5 ms p50), on another set; the cause is
 not looked for here.

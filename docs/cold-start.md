@@ -4,7 +4,8 @@
 hand by Julien Bayle in the OSCQuery Inspector: after a start of Live,
 LiveOSCQuery is listed, connects and works, with no reselection. Checked by
 `tools/check_cold_start.sh`, 6 runs of 6. The build-before-load race is still
-there, and nothing was changed to correct it.
+there, and nothing was changed to correct it. **2026-11-21, with 0.5.3 in
+Live 12.4.16: not reproduced in the 4 runs made of 6** (below).
 
 
 The defect as reported: with LiveOSCQuery selected as a control surface, Live
@@ -42,6 +43,34 @@ and 124 to 152 ms on the saved set. No failure, no traceback.
 
 **The defect did not reproduce: 6 of 6.** It is not corrected either, since
 nothing was changed to correct it.
+
+## Point 4, step 3, 2026-11-21: Live 12.4.16, prism-oscquery 0.5.3
+
+`DISCOVERY=1 tools/check_cold_start.sh`, from 15:24, on `6c26c2a`, in Live
+12.4.16 (its Python 3.11.6), macOS 15.7.7, Apple M1 Max. The console is
+`bench/out/step3-console-20261121-152407.log` (not versioned); the script
+writes its JSON only when every run is made, so there is none for this one.
+
+| Case | Document | Cold start | After `tools/live.py reload` | Found by name, followed | Verdict |
+| :- | :- | -: | -: | :- | :- |
+| new | `DefaultLiveSet.als` | 1,831 properties | 1,831 | yes, 3 of 3 | pass, 3 of 3 |
+| saved | `point9-base-set.als` | 21,928 properties | 21,928 | yes, 1 of 1 | pass, 1 of 1; runs 2 and 3 not made |
+
+Serving 8 to 12 s after the start. With `DISCOVERY=1`, each run found the
+device by name over mDNS from a process of its own, connected, listened to
+`/tempo` and saw a value change. No failure on Live's side.
+
+The run stopped at step 1 of the saved case's second run: Live, asked to quit
+at 15:31:38, was still running at 15:35 (the script waits 120 s). The script
+names a dialog asking to save as the likely cause; nobody looked at the
+screen, so it is not seen. A cause consistent with it: `tools/check_discovery.py`
+writes `/tempo` over OSC to see a change, so after step 5b the set Live holds
+differs from the file. The four quits that completed took 14, 15, 229 and
+44 s; the 229 s one (15:25:50 to 15:29:39, the new case's third run) is not
+explained here.
+
+**The defect did not reproduce in the 4 runs made.** The saved case has 1 run
+of 3.
 
 ## What is settled, and what is not
 

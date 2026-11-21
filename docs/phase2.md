@@ -173,7 +173,9 @@ with its own restore; nothing checks that afterwards, so the second run
 started from the set as that restore left it.
 
 Nothing above is replaced: the figures above are the 0.4.0 ones, taken in
-Live 12.4.6 on Live's default set with devices added, unsaved.
+Live 12.4.6 on Live's default set with devices added, unsaved. Between the 0.4.0 series and this one, both the core (0.4.0 to 0.5.3) and
+Live (12.4.6 to 12.4.16) changed, and the set too: a difference between the two
+is not attributable to any one of them.
 
 ### Structure
 
