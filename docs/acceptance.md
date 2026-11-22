@@ -134,7 +134,7 @@ Proves: real use on a real set, and audio while the tree is read. Cannot prove: 
 Setup: Max with a patch that holds an ossia OSCQuery client.
 
 1. On a new, small set, connect the client to `LiveOSCQuery`.
-   Expected: it connects, shows the tree, and follows values changed in Live. `tools/step4_max_client.sh` watches this part from a terminal and records what the device saw. Run 2026-11-22 on 0.5.3, on the base set: listened and wrote, found by name not proven: [checks/max.md](checks/max.md).
+   Expected: it connects, shows the tree, and follows values changed in Live. `tools/step4_max_client.sh` watches this part from a terminal and records what the device saw. 2026-11-22 on 0.5.3, on the base set: by hand, listened and wrote, found by name not proven; automated (`tools/step4_max_auto.py`), passed: found by name, listened, wrote, followed Live: [checks/max.md](checks/max.md).
 2. On the large set of section 6.
    Expected: note what is seen, then quit Max. On the 0.4.0 core this client read `/tracks` again at every structure change, and a full read of the load set was cut; since 0.5.0 a reading carries an `ETag` and the device answers 304 to a client that still holds the tree. Not checked with Max on 0.5.3 yet.
 

@@ -61,11 +61,11 @@ build had stopped before the watch.
 ### Still to check
 
 - A Max client in a fresh Max finding the device by name and connecting
-  during a watch.
+  during a watch: done by the automated run below, 2026-11-22 16:09.
 - Section 7, step 2 of [../acceptance.md](../acceptance.md): the large set.
 - On a new, small set, as section 7, step 1 asks: this run used the base set.
 
-## Automated: `tools/step4_max_auto.py`, prepared 2026-11-22, not run yet
+## Automated: `tools/step4_max_auto.py`
 
 Nobody in Max. The script copies `tools/step4/step4.maxpat` and its recorder
 `step4_record.js` into `bench/out/step4-auto-<stamp>/` and opens that patch in
@@ -88,5 +88,43 @@ The script passes when, during the run:
 
 It then sets the tempo back to the value it found, turns tracing off and
 leaves the new Max open. `--dry-run` checks the device, the patch and Max,
-opens nothing and changes nothing. Not tried yet: whether a second Max opens
-beside a running one without a dialog, and the recorder in Max's `js`.
+opens nothing and changes nothing.
+
+### 2026-11-22: passed, on the third run
+
+Live 12.4.16, prism-oscquery 0.5.3, `phase3-base-set.als`. Each run opened a
+new Max beside those running, with no dialog: the new Max showed only the
+`step4` window. Load average about 2.3 to 4.0 (1 min).
+
+| Run | New Max | Connected | Listened | Wrote | Followed | Verdict |
+| :- | :- | :- | :- | :- | :- | :- |
+| 16:02:59 | pid 48172 | yes, 16:03:04 | yes | no | not tried | NOT PASSED: the patch's fault |
+| 16:06:10 | pid 51025 | yes, 16:06:14 | yes, judged no | 101, 133 | not tried | NOT PASSED: the script's fault |
+| 16:09:43 | pid 51452 | yes | yes | 101, 133 | 144 | PASSED in 11.5 s |
+
+- 16:02:59: the patch's `onebang` had no argument, which blocks the first
+  bang, so the writes never started. Now `onebang 1`, and a test.
+- 16:06:10: the patch did everything (connected, received 188, wrote 101 then
+  133). The script also required `listener added /tempo` in Log.txt, which
+  Live's side writes only for the first client to listen; the 16:02:59 Max
+  was listening already. Now `?PEERS` decides, and Log.txt is reported.
+  Live's tempo was left at 133.
+- 16:09:43, the patch's record, `received.txt`, in order: `loaded`; `connect 0
+  LiveOSCQuery` (not found yet), `connect 1 LiveOSCQuery` 0.6 s later; the
+  value 133, Live's tempo; `sent 101`, `sent 133`; then 144, set by the
+  script from Live's side, which the patch never sends; then 133, the script
+  setting the tempo back. Its client, `max_client_51452`, connected during the
+  run, listened to `/tempo`, and Live applied 101 and 133 from its address.
+  No failure in Log.txt.
+
+Proven by the third run: a Max `ossia.client` sent `connect LiveOSCQuery`, in
+a Max opened for it, finds the device by name and connects; an
+`ossia.remote /tempo` listens, its writes are applied in Live, and a change
+made in Live reaches it. What the hand run of 12:34 left unproven is proven.
+Still not checked: section 7, step 2, the large set, and a new small set as
+section 7, step 1 asks; all three runs used the base set.
+
+After the runs Live's tempo was set back to 188, its value before them. The
+three Max opened by the runs are left open (pids 48172, 51025, 51452), each
+with its client connected and listening to `/tempo`; the Max that was running
+before them, pid 36330, was not touched.

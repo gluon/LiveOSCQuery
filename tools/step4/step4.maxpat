@@ -177,10 +177,10 @@
     "box": {
      "id": "obj-8",
      "maxclass": "newobj",
-     "numinlets": 2,
+     "numinlets": 1,
      "numoutlets": 2,
      "outlettype": [
-      "",
+      "int",
       ""
      ],
      "patching_rect": [
@@ -189,17 +189,18 @@
       60,
       22.0
      ],
-     "text": "route 1"
+     "text": "unpack 0 s"
     }
    },
    {
     "box": {
      "id": "obj-9",
      "maxclass": "newobj",
-     "numinlets": 1,
-     "numoutlets": 1,
+     "numinlets": 2,
+     "numoutlets": 2,
      "outlettype": [
-      "bang"
+      "bang",
+      ""
      ],
      "patching_rect": [
       20,
@@ -207,7 +208,7 @@
       40,
       22.0
      ],
-     "text": "t b"
+     "text": "sel 1"
     }
    },
    {
@@ -226,7 +227,7 @@
       60,
       22.0
      ],
-     "text": "onebang"
+     "text": "onebang 1"
     }
    },
    {

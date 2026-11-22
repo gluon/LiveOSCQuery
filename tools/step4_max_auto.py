@@ -10,8 +10,9 @@ beside any Max already running), and watches the device:
 
   1. connected  a client connects during the run, and ?PEERS shows it under
                 the new Max's name (`max_client_<pid>`).
-  2. listened   that client listens to /tempo (?PEERS) and Log.txt shows
-                `listener added /tempo`.
+  2. listened   ?PEERS shows that client listening to /tempo. Log.txt shows
+                `listener added /tempo` only when no client listened before;
+                the JSON reports whether it did.
   3. wrote      Live applies the patch's two writes, 101 then 133, from that
                 client's address.
   4. followed   this script sets Live's tempo to 144 from Live's side (a
@@ -141,10 +142,13 @@ def verdict(events, client, record, changed_ms):
     written = [w["value"] for w in mine]
     steps = {
         "connected": endpoint is not None and endpoint in events["connected"],
-        "listened": bool(client) and ADDRESS in client.get("LISTEN", []) and ADDRESS in events["listeners"],
+        # ?PEERS says who listens; Log.txt says `listener added` only for the
+        # first client to listen, so it is reported, not required
+        "listened": bool(client) and ADDRESS in client.get("LISTEN", []),
         "wrote": in_order(written, WRITES),
         "followed": changed_ms is not None and LIVE_VALUE in values_after(record, changed_ms),
     }
+    steps["listener_added_in_log"] = ADDRESS in events["listeners"]
     steps["writes_applied"] = sum(w["count"] for w in mine)
     steps["failures_in_log"] = events["failures"]
     return steps
@@ -287,7 +291,7 @@ def main():
         "max_already_running": running, "max_pid": pid,
         "client": client, "client_found_by": how,
         "tempo_before": tempo, "writes_expected": list(WRITES), "live_value": LIVE_VALUE,
-        "tempo_restored": restored,
+        "tempo_restored": restored, "changed_ms": changed_ms,
         "steps": steps, "received_lines": len(read_record(record_text)),
         "writes_seen": events["writes"], "peers_end": final_peers,
     }

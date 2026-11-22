@@ -265,7 +265,7 @@ a round of polling 139,758 properties of that set took 9.1 s.
 | :- | :- |
 | Ableton Live | 12.4.16 (its Python 3.11.6). The figures above were measured in it, on 0.5.3; those of 0.4.0, in `docs/`, in 12.4.6 |
 | macOS | 15.7.7, Apple M1 Max |
-| Clients | a Python client, the bundled prism-oscquery: the figures above come from its 0.5.3 client, those of 0.4.0 in `docs/` from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects, on 0.5.3, 2026-11-22: listened to `/tempo` and wrote it, by hand; finding the device by name not proven in that run ([docs/checks/max.md](docs/checks/max.md)) |
+| Clients | a Python client, the bundled prism-oscquery: the figures above come from its 0.5.3 client, those of 0.4.0 in `docs/` from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects, on 0.5.3, 2026-11-22: found by name, connected, listened to `/tempo`, wrote it and followed a change made in Live, in a run with nobody in Max; not checked on the load set ([docs/checks/max.md](docs/checks/max.md)) |
 
 Windows and Linux are not tested.
 
@@ -332,9 +332,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
   TouchDesigner, a Max client, a real network change, the install from the
   release archive.
 - Backlog, before 0.1.0 is published: check a TouchDesigner client on 0.5.3
-  ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)); for a Max
-  client, what point 4's step 4 left unproven, 2026-11-22: found by name in a
-  watched run, and the large set ([docs/checks/max.md](docs/checks/max.md)).
+  ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)); a Max
+  client on the load set (point 4's step 4 passed on the base set,
+  2026-11-22: [docs/checks/max.md](docs/checks/max.md)).
   Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
   their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19.
 

@@ -66,5 +66,6 @@ This release cannot go out until:
 
 - a TouchDesigner client is checked against 0.5.3
   (`docs/checks/touchdesigner.md`), and a Max client with the `ossia` objects
-  is seen finding the device by name and on the large set: on 0.5.3 it
-  listened to `/tempo` and wrote it, 2026-11-22 (`docs/checks/max.md`).
+  on the large set: on 0.5.3 and the base set it found the device by name,
+  listened to `/tempo`, wrote it and followed Live, 2026-11-22
+  (`docs/checks/max.md`).

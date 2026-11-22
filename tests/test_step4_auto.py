@@ -64,6 +64,13 @@ class Patch(unittest.TestCase):
         self.assertIn((by_text["ossia.remote /tempo"], 1, by_text["prepend value"]), pairs)
         self.assertIn((by_text["prepend value"], 0, by_text["js step4_record.js"]), pairs)
 
+    def test_the_first_connection_gets_through_the_gate(self):
+        # onebang with no argument blocks the first bang: the run of
+        # 2026-11-22 16:02 connected, listened, and never wrote
+        gates = [t for t in self.texts if t.split()[:1] == ["onebang"]]
+        self.assertEqual(len(gates), 1)
+        self.assertNotEqual(float(gates[0].split()[1]), 0.0)
+
     def test_the_recorder_is_beside_the_patch(self):
         for name in step4.PATCH_FILES:
             self.assertTrue(os.path.isfile(os.path.join(step4.PATCH_DIR, name)), name)
@@ -100,6 +107,17 @@ class Verdict(unittest.TestCase):
         steps = step4.verdict(step4.log_events(LOG), CLIENT, record, 8000)
         self.assertTrue(all(steps[k] for k in ("connected", "listened", "wrote", "followed")), steps)
         self.assertEqual(steps["writes_applied"], 27)     # the other client's write is not counted
+
+    def test_it_listens_when_another_client_listened_first(self):
+        # the run of 2026-11-22 16:06: Log.txt said nothing, ?PEERS did
+        log = [line for line in LOG if "listener added" not in line]
+        steps = step4.verdict(step4.log_events(log), CLIENT, [], None)
+        self.assertTrue(steps["listened"])
+        self.assertFalse(steps["listener_added_in_log"])
+
+    def test_not_listening_in_peers_is_not_listening(self):
+        client = dict(CLIENT, LISTEN=[])
+        self.assertFalse(step4.verdict(step4.log_events(LOG), client, [], None)["listened"])
 
     def test_a_connection_from_before_the_run_does_not_count(self):
         steps = step4.verdict(step4.log_events(LOG[1:]), CLIENT, [], None)
