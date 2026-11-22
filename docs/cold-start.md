@@ -82,7 +82,7 @@ for the four of the first part that completed; then, at 15:31:38, one that
 had not completed after the script's 120 s, the stop; in the second part,
 179 s before saved 3, Julien Bayle answering at the Mac; and 4 s for the
 quit asked at 15:55:52, after the check. Live was started again at 15:56:10
-on `phase3-base-set.als`, not by this check. The stop has a cause
+on `phase3-base-set.als` by Julien Bayle, for a TouchDesigner load bench, not by this check. The stop has a cause
 written in [../PITFALLS.md](../PITFALLS.md): `DISCOVERY=1` writes `/tempo`, so
 the set is left modified and the quit asks to save. **The 229 s quit of the
 new case's third run (15:25:50 to 15:29:39) is not explained**: nobody

@@ -170,9 +170,11 @@ oscsend 127.0.0.1 7121 /tempo f 128.0              # a write, over OSC
 
 ### Max
 
-With the `ossia` objects of the Max `ossia` package: an `ossia.device` set to
-follow `LiveOSCQuery`, then `ossia.parameter` or `ossia.remote` objects on the
-addresses you want. The device is found by name; nothing to type but the name.
+With the `ossia` objects of the Max `ossia` package: an `ossia.client` with
+`connect LiveOSCQuery`, then `ossia.remote` objects on the addresses you want.
+Not an `ossia.device`: that object is a device of its own, and one named
+`LiveOSCQuery` announces a second device under the same name. Checked with
+`ossia.remote /tempo`, 2026-11-22: [docs/checks/max.md](docs/checks/max.md).
 
 ### Any OSCQuery client
 
@@ -263,7 +265,7 @@ a round of polling 139,758 properties of that set took 9.1 s.
 | :- | :- |
 | Ableton Live | 12.4.16 (its Python 3.11.6). The figures above were measured in it, on 0.5.3; those of 0.4.0, in `docs/`, in 12.4.6 |
 | macOS | 15.7.7, Apple M1 Max |
-| Clients | a Python client, the bundled prism-oscquery: the figures above come from its 0.5.3 client, those of 0.4.0 in `docs/` from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects: not checked on 0.5.0, 0.5.1 or 0.5.3 |
+| Clients | a Python client, the bundled prism-oscquery: the figures above come from its 0.5.3 client, those of 0.4.0 in `docs/` from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects, on 0.5.3, 2026-11-22: listened to `/tempo` and wrote it, by hand; finding the device by name not proven in that run ([docs/checks/max.md](docs/checks/max.md)) |
 
 Windows and Linux are not tested.
 
@@ -329,8 +331,10 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
   [docs/acceptance.md](docs/acceptance.md). Checks by hand still to run:
   TouchDesigner, a Max client, a real network change, the install from the
   release archive.
-- Backlog, before 0.1.0 is published: check a Max client and a TouchDesigner
-  client on 0.5.3 ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
+- Backlog, before 0.1.0 is published: check a TouchDesigner client on 0.5.3
+  ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)); for a Max
+  client, what point 4's step 4 left unproven, 2026-11-22: found by name in a
+  watched run, and the large set ([docs/checks/max.md](docs/checks/max.md)).
   Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
   their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19.
 

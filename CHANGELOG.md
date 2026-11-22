@@ -66,6 +66,10 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Fixed
 
+- The README's Max quick start names `ossia.client` with `connect
+  LiveOSCQuery` and `ossia.remote`. It named an `ossia.device` set to follow
+  the device, which in Max is a device of its own: one named `LiveOSCQuery`
+  announces a second device under that name.
 - An argument whose class Live qualifies, as Live 12.4.16 writes its
   signatures (`(Device.Device)device`), is read. It was skipped: in the object
   model table built in 12.4.16, 10 functions that take a Live object were
