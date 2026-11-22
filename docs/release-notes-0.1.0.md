@@ -62,10 +62,61 @@ Windows and Linux are not tested.
 
 ## Not ready yet
 
-This release cannot go out until:
+This release cannot go out until what follows is done. Each item says where
+it stands on 2026-11-22; none of it is proven by this draft. Julien Bayle
+then makes the repository public and publishes the release himself.
 
-- a TouchDesigner client is checked against 0.5.3
-  (`docs/checks/touchdesigner.md`), and a Max client with the `ossia` objects
-  on the large set: on 0.5.3 and the base set it found the device by name,
-  listened to `/tempo`, wrote it and followed Live, 2026-11-22
-  (`docs/checks/max.md`).
+### Checks by hand, in Live
+
+From [acceptance.md](acceptance.md). Its record table is empty: no full run
+is recorded, on any core.
+
+- Section 1, TouchDesigner: not checked on 0.5.3
+  ([checks/touchdesigner.md](checks/touchdesigner.md)).
+- Section 7, Max with the `ossia` objects. Step 1 asks for a new, small set:
+  on 0.5.3 and the base set, a Max client found the device by name, listened
+  to `/tempo`, wrote it and followed a change made in Live, 2026-11-22
+  ([checks/max.md](checks/max.md)). Step 2, the large set: not checked.
+- Section 10, a real network change: proven by a simulation inside Live, on
+  0.5.3 (announced again in 2.49 to 4.21 s, [phase3.md](phase3.md)); not on a
+  real change ([checks/network.md](checks/network.md)).
+- Section 11, the install from the release archive: needs the archive and
+  `checks/install.md`, neither of which exists yet (below).
+- Sections 0, 2 to 6, 8 and 9: no run recorded. What comes closest, by
+  script: cold starts of Live on 0.5.3, 6 of 6 with a complete tree
+  ([cold-start.md](cold-start.md)), for section 9.
+
+### Work not done yet
+
+From [DESIGN.md](DESIGN.md), Phase 4. Most of it is code and text, with
+no bench; the settings then need a check in Live to be proven, and tracing
+the late values needs a run in Live.
+
+- Settings without editing Python, in one documented file that an update
+  does not overwrite: the device name, the ports, and network access, open by
+  default, with a setting for this machine only. Not written: the name and
+  the ports are constants in `app/main.py`.
+- The version defined once in the code and written to Log.txt at load: not
+  done. `CHANGELOG.md` has no 0.1.0 section yet, only Unreleased.
+- A packaging command that builds `LiveOSCQuery-0.1.0.zip`, with a test that
+  lists the archive and fails on anything Live does not need: not written.
+- `checks/install.md`, the check by hand of that archive: not written.
+- The README's install: the macOS firewall prompt, updating, uninstalling,
+  troubleshooting. Not written.
+- The development documentation in `docs/DEVELOPMENT.md`: still in the
+  README, Development.
+- The writer's late own values seen in the properties bench, traced to their
+  source: not traced ([phase3.md](phase3.md), Phase 1 and phase 2 benches,
+  on the final code).
+- [checks/touchdesigner.md](checks/touchdesigner.md) to cover the full
+  address space: it covers the tempo only.
+- The grep of the whole history for machine identifiers and assistance
+  traces: no run recorded.
+
+### Not proven on 0.5.3, and not a criterion
+
+Listed in the README, Performance: a second listening client receiving every
+change of a client's drag, and a client that reads `/tracks` again at every
+structure change while the 64 tracks are built. Neither is a criterion of
+Phase 4. On 0.4.0, in Live 12.4.6, the second client received every change,
+and 2 readings of `/tracks` of 69 were cut.

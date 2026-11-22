@@ -328,15 +328,17 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
   [docs/properties-refused.md](docs/properties-refused.md).
 - Phase 4, publication of 0.1.0 (macOS, MIT): in progress; criteria in
   [docs/DESIGN.md](docs/DESIGN.md), the checks by hand before a release in
-  [docs/acceptance.md](docs/acceptance.md). Checks by hand still to run:
-  TouchDesigner, a Max client, a real network change, the install from the
-  release archive.
-- Backlog, before 0.1.0 is published: check a TouchDesigner client on 0.5.3
-  ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)); a Max
-  client on the load set (point 4's step 4 passed on the base set,
-  2026-11-22: [docs/checks/max.md](docs/checks/max.md)).
+  [docs/acceptance.md](docs/acceptance.md). What is left before it is
+  published, checks by hand and work not done, one list:
+  [docs/release-notes-0.1.0.md](docs/release-notes-0.1.0.md), Not ready yet.
+  In short: TouchDesigner on 0.5.3, Max on the large set, a real network
+  change and the install from the archive are not checked; the settings
+  file, the version at load, the packaging command and `checks/install.md`
+  are not written.
   Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
-  their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19.
+  their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19;
+  a Max client on 0.5.3 and the base set, found by name, 2026-11-22
+  ([docs/checks/max.md](docs/checks/max.md)).
 
 ## Development
 

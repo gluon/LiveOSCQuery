@@ -12,7 +12,7 @@ session of the machine.
 
 ## Before
 
-- Live 12.4.6 runs, with LiveOSCQuery selected. `python3 tools/live.py log`
+- Live runs, with LiveOSCQuery selected. `python3 tools/live.py log`
   shows `announcement: announced LiveOSCQuery`.
 - Three terminals, in this repository.
 
