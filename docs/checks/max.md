@@ -64,3 +64,29 @@ build had stopped before the watch.
   during a watch.
 - Section 7, step 2 of [../acceptance.md](../acceptance.md): the large set.
 - On a new, small set, as section 7, step 1 asks: this run used the base set.
+
+## Automated: `tools/step4_max_auto.py`, prepared 2026-11-22, not run yet
+
+Nobody in Max. The script copies `tools/step4/step4.maxpat` and its recorder
+`step4_record.js` into `bench/out/step4-auto-<stamp>/` and opens that patch in
+a new Max (`open -n`), beside any Max already running; it quits nothing. The
+patch holds an `ossia.client`, sent `connect LiveOSCQuery` at load, and an
+`ossia.remote /tempo`, and no other `ossia` object. Two seconds after the
+client says `connect 1`, it asks the remote for its value, writes 101, then
+133. Every value the remote gives out goes to `received.txt` beside the patch,
+with the time.
+
+The script passes when, during the run:
+
+1. a client connects and `?PEERS` shows it under the new Max's name,
+   `max_client_<pid>` (else as the only client not there at the start);
+2. that client listens to `/tempo`;
+3. Live applies 101 then 133 from that client's address;
+4. after the script sets the tempo to 144 from Live's side (a command on
+   Live's thread, not a client), `received.txt` holds 144 within 10 s. The
+   patch never sends 144.
+
+It then sets the tempo back to the value it found, turns tracing off and
+leaves the new Max open. `--dry-run` checks the device, the patch and Max,
+opens nothing and changes nothing. Not tried yet: whether a second Max opens
+beside a running one without a dialog, and the recorder in Max's `js`.

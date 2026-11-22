@@ -26,6 +26,12 @@ Every notable change of LiveOSCQuery. Format:
   sees it. `tools/check_cold_start.sh`: cold starts of Live with the tree
   counted before and after a rebuild. `tools/check_discovery.py`: found by
   name over mDNS, connected, `LISTEN`, one value change.
+- `tools/step4_max_auto.py` and `tools/step4/step4.maxpat`: point 4's step 4
+  with nobody in Max. A new Max opens the patch, which connects to
+  `LiveOSCQuery` by name with `ossia.client`, follows `/tempo` with
+  `ossia.remote`, writes 101 then 133 and writes every value it receives to a
+  file; the script then sets the tempo from Live's side and checks the file.
+  It quits nothing. `tests/test_step4_auto.py`.
 - `tests/test_core_internals.py`: every internal of the core this project
   touches, each pinned so that a core update names the work instead of
   breaking inside Live. What the core is asked for so the detours can go:
@@ -66,6 +72,9 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Fixed
 
+- `tools/step4_max_client.sh` tells to make an `ossia.client` sent
+  `connect LiveOSCQuery` and an `ossia.remote /tempo`, and no other `ossia`
+  object.
 - The README's Max quick start names `ossia.client` with `connect
   LiveOSCQuery` and `ossia.remote`. It named an `ossia.device` set to follow
   the device, which in Max is a device of its own: one named `LiveOSCQuery`

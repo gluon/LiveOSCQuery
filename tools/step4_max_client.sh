@@ -80,9 +80,10 @@ cat <<WHAT
 What JB does, while this watches:
 
   1. Open Max. Leave this running.
-  2. In a new patch, make an ossia device that follows a device by name, with
-     the name LiveOSCQuery. Do not type an address.
-  3. Put a parameter or remote object on /tempo, so the patch follows it, and
+  2. In a new patch, make an ossia.client without argument and send it the
+     message connect LiveOSCQuery. Do not type an address. No other ossia
+     object than ossia.client and ossia.remote.
+  3. Put an ossia.remote /tempo beside it, so the patch follows the tempo, and
      check it shows Live's tempo.
   4. Change the tempo from the patch, twice, to two different values.
      Then change it in Live and see the patch follow.
