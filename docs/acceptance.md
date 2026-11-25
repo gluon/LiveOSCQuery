@@ -40,8 +40,8 @@ Proves: the script loads, serves, and is announced by name.
 Setup: TouchDesigner on this Mac, with an OSCQuery client component that browses `_oscjson._tcp` and follows a device by name, whichever one is installed, as in [checks/touchdesigner.md](checks/touchdesigner.md). Note which one in the record.
 
 1. In the component, follow a device found over mDNS. Do not type an address. Choose `LiveOSCQuery`.
-   Expected: the component connects and shows the set's address space: `/tempo`, `/tracks/0`, `/scenes/0` and the rest.
-2. Follow `/tempo` in the component. In Live, type 128 in the tempo field.
+   Expected: the component connects and shows the set's address space: `/transport`, `/tracks/1`, `/master`, and `/live` with `/live/tempo`, `/live/tracks/0`, `/live/scenes/0` and the rest.
+2. Follow `/live/tempo` in the component. In Live, type 128 in the tempo field.
    Expected: TouchDesigner shows 128 within about 100 ms.
 3. In TouchDesigner, type 90.
    Expected: Live shows 90 within about 100 ms.
@@ -60,9 +60,9 @@ Setup: the [OSCQuery Inspector](https://github.com/gluon/oscq-inspector) on this
    Expected: the tree loads; the status bar shows `live` and a node count.
 2. Look at the root of the tree.
    Expected: none of `get_beats_loop_length`, `get_beats_loop_start`, `get_current_beats_song_time`, `get_current_smpte_song_time`, `is_cue_point_selected`. Functions such as `create_midi_track`, `tap_tempo`, `undo` are there.
-3. Select `/tracks/0/clip_slots/0/create_clip` and open the JSON tab.
+3. Select `/live/tracks/0/clip_slots/0/create_clip` and open the JSON tab.
    Expected: `"TYPE": "f"`, `"ACCESS": 2`, and a `DESCRIPTION` that names the argument as a length in beats.
-4. Select `/tempo` and open the JSON tab.
+4. Select `/live/tempo` and open the JSON tab.
    Expected: `"TYPE": "f"`, `"ACCESS": 3`, a `RANGE` from 20 to 999, and no `DESCRIPTION`.
 
 Proves: functions that only return a value are not published; functions with arguments carry a description written by the project; methods carry no text from Live.
@@ -70,16 +70,16 @@ Proves: functions that only return a value are not published; functions with arg
 ## 3. The OSCQuery Inspector: a living structure
 
 1. In Live, select the last track, then create a MIDI track (Create, Insert MIDI Track).
-   Expected: in the Inspector, without Refresh, a new `/tracks/N` appears with its content: `clip_slots`, `devices`, `mixer_device`.
+   Expected: in the Inspector, without Refresh, a new `/live/tracks/N` appears with its content: `clip_slots`, `devices`, `mixer_device`.
 2. Delete that track in Live.
    Expected: it disappears from the tree without Refresh.
-3. Click `send` on `/create_midi_track` at the root.
+3. Click `send` on `/live/create_midi_track`.
    Expected: Live creates a MIDI track after the selected one, and it appears in the tree.
-4. On that new track, set `/tracks/N/clip_slots/0/create_clip` to 4.
+4. On that new track, set `/live/tracks/N/clip_slots/0/create_clip` to 4.
    Expected: a clip of 4 beats in its first slot.
-5. Click `send` on `/tracks/N/clip_slots/0/fire`, then on `/scenes/0/fire`, then on `/stop_all_clips`.
+5. Click `send` on `/live/tracks/N/clip_slots/0/fire`, then on `/live/scenes/0/fire`, then on `/live/stop_all_clips`.
    Expected: the clip plays, then the scene launches, then the clips stop.
-6. Pin `/tracks/1/mute` (right click). In Live, drag track 1 below track 2. Toggle that track's mute in Live.
+6. Pin `/live/tracks/1/mute` (right click). In Live, drag track 1 below track 2. Toggle that track's mute in Live.
    Expected: the pinned row follows the moved track and shows the new mute state. If it does not, note it: the server sends the renames (proven by `bench/phase2.py`), so the difference is in the client.
 7. Delete the tracks created in this section.
 8. No traceback.
@@ -138,6 +138,28 @@ Setup: Max with a patch that holds an ossia OSCQuery client.
 2. On the large set of section 6.
    Expected: note what is seen, then quit Max. On the 0.4.0 core this client read `/tracks` again at every structure change, and a full read of the load set was cut; since 0.5.0 a reading carries an `ETag` and the device answers 304 to a client that still holds the tree. Not checked with Max on 0.5.3 yet.
 
+## 7b. The common schema
+
+Setup: the Inspector, as in section 2. Live on a set with at least one track holding an audio effect.
+
+1. Pin `/tracks/1/volume` and `/live/tracks/0/mixer_device/volume/display_value`. Move track 1's fader in Live.
+   Expected: both rows follow, with the same value, in dB.
+2. Write -6 on `/tracks/1/volume`.
+   Expected: Live's fader shows -6.0 dB; both rows show -6.
+3. Pin `/tracks/1/fx/1/params/1`; move that knob in Live, then write 0.5 on it.
+   Expected: the row follows from 0 to 1 over the knob's range; at 0.5 the knob is halfway in Live's own value.
+4. Write true on `/transport/play`, then true on `/transport/stop`.
+   Expected: Live plays, then stops; `/live/is_playing` follows.
+5. Select `/tracks/1/guid` and read its value (JSON tab, or `curl -s http://localhost:7120/tracks/1/guid?VALUE`).
+   Expected: 32 hexadecimal characters. Save the set, close it, open it again: the same value.
+6. Open a set and browse its whole tree in the Inspector without pinning anything, then close the set.
+   Expected: Live does not ask to save. If it does, note it: something wrote into the set ([schema.md](schema.md), the track's identity).
+7. Duplicate track 1 in Live, then read `/tracks/2/guid`.
+   Expected: a value other than track 1's.
+8. No traceback.
+
+Proves: the schema's aliases in Live, the dB of `display_value` read and written, the guid stored in the set and nothing written by browsing. The table is [schema.md](schema.md).
+
 ## 8. From another machine (optional)
 
 1. On another machine on the same network, open TouchDesigner or the Inspector.
@@ -179,6 +201,7 @@ Build the archive with `python3 tools/package.py`, then follow [checks/install.m
 | 5. Off and on | | |
 | 6. A large real set | | |
 | 7. Max with ossia | | |
+| 7b. Common schema | | |
 | 8. Another machine | | |
 | 9. Restart Live | | |
 | 10. Network change | | |

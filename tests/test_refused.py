@@ -113,9 +113,9 @@ class ReadOnlyWhereLiveRefuses(unittest.TestCase):
         song.master_track = Track(song, name="Main", mute=False, is_showing_chains=False, can_show_chains=False)
         song.scenes = []
         m = model(song)
-        self.assertFalse(m.nodes["/tracks/0"].props["is_showing_chains"][1],
+        self.assertFalse(m.nodes["/live/tracks/0"].props["is_showing_chains"][1],
                          "can_show_chains False: Live refuses the write, so it is read-only")
-        self.assertTrue(m.nodes["/tracks/1"].props["is_showing_chains"][1],
+        self.assertTrue(m.nodes["/live/tracks/1"].props["is_showing_chains"][1],
                         "can_show_chains True: the track holds a rack, the write works")
 
     def test_the_master_track_s_name_is_read_only_and_the_others_are_not(self):
@@ -124,8 +124,8 @@ class ReadOnlyWhereLiveRefuses(unittest.TestCase):
         song.master_track = Track(song, name="Main", mute=False, is_showing_chains=False, can_show_chains=False)
         song.scenes = []
         m = model(song)
-        self.assertFalse(m.nodes["/master_track"].props["name"][1], "Live refuses to rename the main track")
-        self.assertTrue(m.nodes["/tracks/0"].props["name"][1], "every other track can be renamed")
+        self.assertFalse(m.nodes["/live/master_track"].props["name"][1], "Live refuses to rename the main track")
+        self.assertTrue(m.nodes["/live/tracks/0"].props["name"][1], "every other track can be renamed")
 
     def test_back_to_arranger_stays_writable(self):
         """Live's own doc: setting 0 goes back to the Arranger playback. The
@@ -134,7 +134,7 @@ class ReadOnlyWhereLiveRefuses(unittest.TestCase):
         song.tracks, song.scenes = [], []
         song.master_track = Track(song, name="Main", mute=False, is_showing_chains=False, can_show_chains=False)
         m = model(song)
-        self.assertTrue(m.nodes["/"].props["back_to_arranger"][1])
+        self.assertTrue(m.nodes["/live"].props["back_to_arranger"][1])
 
 
 class SceneTempo(unittest.TestCase):
@@ -149,7 +149,7 @@ class SceneTempo(unittest.TestCase):
 
     def test_the_range_live_states_is_published(self):
         batch = Model(lambda: self.song(), lambda *a: None, table=TABLE).build()
-        leaf = leaf_of(batch, "/scenes/0/tempo")
+        leaf = leaf_of(batch, "/live/scenes/0/tempo")
         self.assertIsNotNone(leaf)
         self.assertEqual((leaf[5], leaf[6]), (20.0, 999.0), "the range Live takes, as for the song's tempo")
 
@@ -160,7 +160,7 @@ class SceneTempo(unittest.TestCase):
         batch = Model(lambda: song, lambda *a: None, table=TABLE).build()
         s = LiveServer("test", queue.SimpleQueue(), announce=False)
         s._apply_tree(batch)
-        tree = json.loads(asyncio.run(s._container("/scenes")))
+        tree = json.loads(asyncio.run(s._container("/live/scenes")))
         self.assertEqual(tree["CONTENTS"]["0"]["CONTENTS"]["tempo"]["VALUE"], [-1.0])
         self.assertEqual(tree["CONTENTS"]["1"]["CONTENTS"]["tempo"]["VALUE"], [128.0])
 
@@ -168,9 +168,9 @@ class SceneTempo(unittest.TestCase):
         song = self.song()
         s = LiveServer("test", queue.SimpleQueue(), announce=False)
         s._apply_tree(Model(lambda: song, lambda *a: None, table=TABLE).build())
-        s.from_live("/scenes/1/tempo", (-1.0,))     # the scene's tempo was switched off
+        s.from_live("/live/scenes/1/tempo", (-1.0,))     # the scene's tempo was switched off
         s._step(1.0)
-        self.assertEqual(s.core.values["/scenes/1/tempo"], (-1.0,))
+        self.assertEqual(s.core.values["/live/scenes/1/tempo"], (-1.0,))
 
 
 class ScaleName(unittest.TestCase):
@@ -190,7 +190,7 @@ class ScaleName(unittest.TestCase):
 
     def test_the_names_are_published_when_the_table_matches_the_running_live(self):
         batch = Model(lambda: self.song(), lambda *a: None, table=TABLE, live="12.4.6").build()
-        leaf = leaf_of(batch, "/scale_name")
+        leaf = leaf_of(batch, "/live/scale_name")
         self.assertEqual(leaf[1], "Menu")
         self.assertEqual(leaf[9], ("Major", "Minor", "Dorian"))
 
@@ -198,7 +198,7 @@ class ScaleName(unittest.TestCase):
         """The table here was built in 12.4.6; under another Live its list of
         scales cannot be trusted, so the property stays a plain string."""
         batch = Model(lambda: self.song(), lambda *a: None, table=TABLE, live="12.4.7").build()
-        leaf = leaf_of(batch, "/scale_name")
+        leaf = leaf_of(batch, "/live/scale_name")
         self.assertEqual(leaf[1], "Str")
         self.assertIsNone(leaf[9])
 
@@ -207,16 +207,16 @@ class ScaleName(unittest.TestCase):
         report, the answer to a write and a read all go through read()."""
         model = Model(lambda: self.song(), lambda *a: None, table=TABLE, live="12.4.6")
         model.build()
-        prop = model.props["/scale_name"]
+        prop = model.props["/live/scale_name"]
         self.assertEqual(prop.kind, "Menu")
         self.assertEqual(prop.get(), ("Major",))
 
     def test_a_menu_leaf_publishes_its_values_as_a_range(self):
         s = LiveServer("test", queue.SimpleQueue(), announce=False)
         s._apply_tree(Model(lambda: self.song(), lambda *a: None, table=TABLE, live="12.4.6").build())
-        node = json.loads(s.core.http("/scale_name", {"VALUE": ""}).body)
+        node = json.loads(s.core.http("/live/scale_name", {"VALUE": ""}).body)
         self.assertEqual(node["VALUE"], ["Major"])
-        tree = json.loads(asyncio.run(s._container("/")))
+        tree = json.loads(asyncio.run(s._container("/live")))
         self.assertEqual(tree["CONTENTS"]["scale_name"]["RANGE"], [{"VALS": ["Major", "Minor", "Dorian"]}])
 
 

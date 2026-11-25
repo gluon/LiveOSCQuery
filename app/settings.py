@@ -9,12 +9,15 @@ the folder with a new release keeps them:
       "name": "LiveOSCQuery",
       "http_port": 7120,
       "osc_port": 7121,
-      "network": "all"
+      "network": "all",
+      "track_guid": true
     }
 
 Every key may be left out; a key left out keeps its default. "network" is
 "all", the default (any machine on the network reaches the device and finds it
-by name), or "this machine" (only clients on this Mac). The file is read when
+by name), or "this machine" (only clients on this Mac). "track_guid": true,
+the default, stores a track's identity in the set the first time a client
+asks for /tracks/<n>/guid; false stores nothing, and the guid is not served. The file is read when
 the script starts: at Live's start, when LiveOSCQuery is selected again in
 Live's settings, or at a reload. A file that cannot be read, a key that is not
 known and a value that is not valid are each logged, and the default is used:
@@ -31,7 +34,7 @@ VERSION = "0.1.0"
 PATH = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "LiveOSCQuery",
                     "settings.json")
 
-DEFAULTS = {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "network": "all"}
+DEFAULTS = {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "network": "all", "track_guid": True}
 
 NETWORK = {"all": "", "this machine": "localhost"}     # the value, and the core's `listen`
 
@@ -53,10 +56,15 @@ def _network(value):
     return value if value in NETWORK else None
 
 
-CHECKS = {"name": _name, "http_port": _port, "osc_port": _port, "network": _network}
+def _flag(value):
+    return value if isinstance(value, bool) else None
+
+
+CHECKS = {"name": _name, "http_port": _port, "osc_port": _port, "network": _network, "track_guid": _flag}
 
 WHY = {"name": "a name of 1 to 63 bytes, without a dot", "http_port": "a whole number from 1024 to 65535",
-       "osc_port": "a whole number from 1024 to 65535", "network": '"all" or "this machine"'}
+       "osc_port": "a whole number from 1024 to 65535", "network": '"all" or "this machine"',
+       "track_guid": "true or false"}
 
 
 def shown(path):
@@ -103,4 +111,5 @@ def read(path=PATH):
 def options(settings):
     """The keyword arguments of App for these settings."""
     return {"name": settings["name"], "http_port": settings["http_port"],
-            "osc_port": settings["osc_port"], "listen": NETWORK[settings["network"]]}
+            "osc_port": settings["osc_port"], "listen": NETWORK[settings["network"]],
+            "track_guid": settings["track_guid"]}

@@ -51,7 +51,7 @@ def http_json(host, port, path, timeout=30.0):
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--name", default="LiveOSCQuery", help="the device name announced over mDNS")
-    p.add_argument("--address", default="/tempo", help="the address to listen to and change")
+    p.add_argument("--address", default="/live/tempo", help="the address to listen to and change")
     p.add_argument("--delta", type=float, default=3.0)
     p.add_argument("--timeout", type=float, default=30.0, help="seconds to find and connect")
     p.add_argument("--wait", type=float, default=10.0, help="seconds to wait for the change")

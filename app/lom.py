@@ -2,7 +2,8 @@
 table of app/lom_table.json.
 
 Every Live object is a container, at a path made of property names and list
-indices from the song: /tracks/0/mixer_device/volume. Its leaves are:
+indices from the song, under /live: /live/tracks/0/mixer_device/volume. Its
+leaves are:
 
 - its properties whose value is a bool, an int, a float or a string: ACCESS 3
   if the table says they can be set, else 1. Floats and ints have no RANGE,
@@ -35,6 +36,10 @@ hundreds of thousands of leaves then gives Python's garbage collector tens
 of thousands of objects to walk, not a million: a full collection, which
 holds the GIL and Live with it, stays short.
 
+Beside it, at the root, the common schema of the DAW servers (app/schema.py):
+each batch carries the schema's leaves, containers and renames of the objects
+it has, derived from the object model's.
+
 Everything here runs on Live's thread.
 """
 
@@ -45,6 +50,7 @@ import re
 import time
 import traceback
 
+from . import schema
 from .descriptions import describe, return_only
 from .introspect import class_name, is_lom, load, same
 
@@ -68,7 +74,7 @@ REFUSED = {
          lambda path, obj: bool(getattr(obj, "can_show_chains", False))),
     ("Track.Track", "name"):
         ("the main track cannot be renamed",
-         lambda path, obj: path != "/master_track"),
+         lambda path, obj: path != f"{schema.LIVE}/master_track"),
 }
 
 # A property Live takes only one of a list of values. Live states the list nowhere a program
@@ -188,7 +194,7 @@ class Node:
     nodes have stays None until it is needed."""
 
     __slots__ = ("path", "base", "obj", "ptr", "cls", "props", "children", "lists", "watchers", "description",
-                 "listening", "polled", "applied")
+                 "listening", "polled", "applied", "wanted", "written")
 
     def __init__(self, path, obj, cls):
         self.path, self.obj, self.cls = path, obj, cls
@@ -202,6 +208,8 @@ class Node:
         self.listening = None       # name -> callback added to Live, while a client listens
         self.polled = None          # name -> last value read, for what Live cannot observe
         self.applied = None         # name -> number of the last write applied
+        self.wanted = None          # name -> {"lom", or the key of an alias of the schema}: who listens
+        self.written = None         # name -> {key of an alias: the value of the schema written last}
 
 
 class Views:
@@ -244,8 +252,9 @@ class Views:
 
 
 class Model:
-    def __init__(self, song, log, step=6, table=None, live=None):
+    def __init__(self, song, log, step=6, table=None, live=None, guids=None):
         self.song = song            # callable giving the song
+        self.guids = guids          # schema.Guids, or None: no /tracks/<n>/guid
         self.log = log
         self.relations = STEPS[step]
         self.step = step
@@ -297,6 +306,14 @@ class Model:
         spec = self.functions_of(node.cls).get(name)
         return None if spec is None else (node, name, spec)
 
+    def resolve(self, address):
+        """(node, name, spec, alias) of a property of the object model (alias
+        None) or of an alias of the schema, or None."""
+        if address.startswith(schema.LIVE + "/"):
+            found = self.find(address)
+            return None if found is None else found + (None,)
+        return schema.alias_at(self, address)
+
     def functions_of(self, cls):
         return self._functions(cls)[0]
 
@@ -330,7 +347,7 @@ class Model:
         """The whole tree, as one batch."""
         start = time.perf_counter()
         added = []
-        self.root = self._node("/", self.song(), added)
+        self.root = self._node(schema.LIVE, self.song(), added)
         batch = self._batch([], [], added)
         self.build_seconds = time.perf_counter() - start
         return batch
@@ -577,6 +594,8 @@ class Model:
             n.watchers = None
             if self.on_remove is not None:
                 self.on_remove(n)
+            if self.guids is not None and n.cls == "Track.Track":
+                self.guids.gone(n)
             self.property_count -= len(n.props)
             self.function_count -= len(self.functions_of(n.cls))
             if self.nodes.get(n.path) is n:
@@ -603,9 +622,12 @@ class Model:
     def _batch(self, removed, renames, added):
         """What the server needs: containers removed, renamed and added, the
         leaves of the added containers with their values, and the highest
-        common path for PATH_CHANGED."""
+        common path for PATH_CHANGED; the object model's and the schema's."""
         self.generation += 1
-        self.history.append((self.generation, tuple(removed), tuple(renames)))
+        removed_s = _roots([p for p in map(schema.container_in_schema, removed) if p])
+        renames_s = [(a, b) for a, b in ((schema.container_in_schema(o), schema.container_in_schema(n))
+                                         for o, n in renames) if a and b]
+        self.history.append((self.generation, tuple(removed) + tuple(removed_s), tuple(renames) + tuple(renames_s)))
         made, self._made = self._made, []
         leaves, descriptions = [], {}
         for node, values, ranged in made:
@@ -613,18 +635,39 @@ class Model:
                 continue            # made in this batch, and dropped by a later relation of it
             base = node.base
             descriptions[node.path] = node.description
+            in_schema = schema.container_in_schema(node.path)
+            if in_schema is not None and "/params/" not in in_schema and not in_schema.endswith("/enabled"):
+                descriptions[in_schema] = node.description
             for (name, (kind, settable, _)), value in zip(node.props.items(), values):
                 lo, hi = ranged[1:] if ranged is not None and ranged[0] == name else (None, None)
-                # address, kind, read-only, function, size, min, max, description, value, values
+                # address, kind, read-only, function, size, min, max, description, value, values, unit
                 leaves.append((f"{base}/{name}", kind, not settable, False, 1, lo, hi, "", value,
-                               self.enums.get((node.cls, name))))
+                               self.enums.get((node.cls, name)), ""))
+                for alias in schema.aliases(node, name):
+                    try:
+                        shown = alias.conv.read(node, value)
+                    except Exception:
+                        shown = None
+                    leaves.append((alias.address, alias.kind, alias.readonly or not settable, False, 1,
+                                   alias.lo, alias.hi, alias.description, shown, None, alias.unit))
             for name, (kind, size, _, description) in self.functions_of(node.cls).items():
-                leaves.append((f"{base}/{name}", kind, False, True, size or 1, None, None, description, None, None))
-        roots = _roots([p for p in added if p in self.nodes])
+                leaves.append((f"{base}/{name}", kind, False, True, size or 1, None, None, description, None, None, ""))
+            if node.cls == "Track.Track":
+                guid = schema.guid_leaf(node, self.guids)
+                if guid is not None:
+                    leaves.append(guid)
+        present = [p for p in added if p in self.nodes]
+        roots = _roots(present)
+        roots_s = [p for p in map(schema.container_in_schema, present) if p]
+        if schema.LIVE in present:
+            roots_s.append("/transport")
+        roots_s = _roots(roots_s)
         changed = [p for p in removed] + [p for pair in renames for p in pair] + roots
-        return {"generation": self.generation, "removed": _roots(removed), "renamed": renames,
-                "added": roots, "leaves": leaves, "descriptions": descriptions,
-                "changed": _common(changed) if changed else None}
+        changed_s = removed_s + [p for pair in renames_s for p in pair] + roots_s
+        return {"generation": self.generation, "removed": _roots(removed) + removed_s,
+                "renamed": list(renames) + renames_s, "added": roots + roots_s, "leaves": leaves,
+                "descriptions": descriptions,
+                "changed": [_common(c) for c in (changed, changed_s) if c]}
 
     def translate(self, address, generation):
         """`address` as of `generation`, in the current tree; None if it was removed."""

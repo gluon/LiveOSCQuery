@@ -43,7 +43,7 @@
       640,
       50.0
      ],
-     "text": "Point 4, step 4, automated: tools/step4_max_auto.py opens this patch in a fresh Max. ossia.client connects to LiveOSCQuery by name, ossia.remote /tempo follows the tempo; 2 s after the connection the patch writes 101 then 133; every value received goes to received.txt beside this patch."
+     "text": "Point 4, step 4, automated: tools/step4_max_auto.py opens this patch in a fresh Max. ossia.client connects to LiveOSCQuery by name, ossia.remote /live/tempo follows the tempo; 2 s after the connection the patch writes 101 then 133; every value received goes to received.txt beside this patch."
     }
    },
    {
@@ -450,7 +450,7 @@
       130,
       22.0
      ],
-     "text": "ossia.remote /tempo"
+     "text": "ossia.remote /live/tempo"
     }
    },
    {

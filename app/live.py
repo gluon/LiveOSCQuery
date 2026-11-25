@@ -15,6 +15,13 @@ model translates them to the current tree.
 What is listened or polled is kept on the model's nodes, by property name:
 a node that moves in the tree carries it along, and nothing is kept per
 address.
+
+An address of the schema (app/schema.py) is an alias of a property: it shares
+the property's Live listener with the object model's address, which stays
+while a client listens to either (Node.wanted), and every value read of the
+property goes to both, converted for the schema. A value the schema wrote is
+answered as it was written when Live reads it back that close (Node.written):
+a dB written comes back as the dB written, not as Live's float32 of it.
 """
 
 from __future__ import annotations
@@ -24,6 +31,7 @@ import functools
 import queue
 import time
 
+from . import schema
 from .lom import Func, read
 
 SAMPLES = 4096
@@ -63,6 +71,7 @@ class LiveSide:
         self._poll_iter = None
         self._poll_started = 0.0
         self.poll_cycles = collections.deque(maxlen=SAMPLES)    # seconds to poll everything once
+        self._aliases = {}                      # (node, path, name) -> the schema's aliases of the property
 
     @property
     def listeners(self):
@@ -156,15 +165,42 @@ class LiveSide:
         elif self._burst_quiet:
             self._quiet += 1
 
-    def _listen(self, address, on, count, why):
-        found = self.model.find(address)
+    def aliases(self, node, name):
+        """The schema's aliases of a property, kept while the node keeps its path."""
+        key = (node, node.path, name)
+        found = self._aliases.get(key)
         if found is None:
+            if len(self._aliases) > 65536:
+                self._aliases.clear()
+            found = self._aliases[key] = schema.aliases(node, name)
+        return found
+
+    def _addresses(self, node, name):
+        return [f"{node.base}/{name}"] + [a.address for a in self.aliases(node, name)]
+
+    def _listen(self, address, on, count, why):
+        found = self.model.resolve(address)
+        if found is None:
+            self._listen_guid(address, on)
             return                  # a container, a function, or an address Live has no property for
-        node, name, (kind, _, observable) = found
+        node, name, (kind, _, observable), alias = found
+        token = "lom" if alias is None else alias.key
+        wanted = node.wanted.get(name) if node.wanted else None
         if not on:
+            if wanted is not None:
+                wanted.discard(token)
+                if wanted:          # the other address of the property is still listened to
+                    return
+                del node.wanted[name]
+                if not node.wanted:
+                    node.wanted = None
             self._stop(node, name, f"{why}, no client listening")
             return
+        if node.wanted is None:
+            node.wanted = {}
+        node.wanted.setdefault(name, set()).add(token)
         if (node.listening and name in node.listening) or (node.polled and name in node.polled):
+            self._report(node, name, kind)      # the address that joins gets the value now
             return
         if observable:
             start = time.perf_counter()
@@ -192,7 +228,24 @@ class LiveSide:
         value = self._report(node, name, kind)
         if not observable and node.polled:
             node.polled[name] = value
-        self.server.set_fresh(address, True)
+        for each in self._addresses(node, name):
+            self.server.set_fresh(each, True)
+
+    def _listen_guid(self, address, on):
+        """/tracks/<n>/guid: stored in the set the first time a client listens."""
+        guids = self.model.guids
+        node = schema.track_of_guid(self.model, address)
+        if guids is None or node is None:
+            return
+        if on:
+            try:
+                guid = guids.ensure(node)
+            except Exception as e:
+                self._say(f"guid of {node.path} not stored: {e!r}")
+                return
+            if guid is not None:
+                self.server.from_live(address, (guid,))
+        self.server.set_fresh(address, on)
 
     def _stop(self, node, name, why, quiet=False):
         if node.listening and name in node.listening:
@@ -218,7 +271,12 @@ class LiveSide:
         address = f"{node.base}/{name}"
         if not quiet:
             self._say(f"{what} {address} ({node.cls.split('.')[-1]}.{name}): {why}")
-        self.server.set_fresh(address, False)
+        if node.wanted:
+            node.wanted.pop(name, None)
+            if not node.wanted:
+                node.wanted = None
+        for each in self._addresses(node, name):
+            self.server.set_fresh(each, False)
 
     def _removed(self, node, why="removed from Live", quiet=True):
         """What is listened or polled on a node that leaves the model."""
@@ -233,8 +291,30 @@ class LiveSide:
             value = read(node, name, kind)
         except Exception:
             return _UNREAD
-        self.server.from_live(f"{node.base}/{name}", (value,), node.applied.get(name, 0) if node.applied else 0)
+        self._send(node, name, value)
         return value
+
+    def _send(self, node, name, value):
+        """A value read of a property, to its address and to its aliases."""
+        number = node.applied.get(name, 0) if node.applied else 0
+        self.server.from_live(f"{node.base}/{name}", (value,), number)
+        for alias in self.aliases(node, name):
+            shown = self._shown(node, name, alias, value)
+            if shown is not None:
+                self.server.from_live(alias.address, (shown,), number)
+
+    @staticmethod
+    def _shown(node, name, alias, value):
+        """The schema's value of a property's value, None if it cannot be
+        converted; the value the schema wrote when this is it, read back."""
+        try:
+            shown = alias.conv.read(node, value)
+        except Exception:
+            return None
+        written = node.written.get(name, {}).get(alias.key) if node.written else None
+        if written is not None and schema.close(shown, written):
+            return written
+        return shown
 
     def _poll(self):
         if not self.polled_nodes:
@@ -257,8 +337,7 @@ class LiveSide:
             if value != last or type(value) is not type(last):
                 polled[name] = value
                 self.counts["reports"] += 1
-                self.server.from_live(f"{node.base}/{name}", (value,),
-                                      node.applied.get(name, 0) if node.applied else 0)
+                self._send(node, name, value)
             n += 1
             if n % 64 == 0 and time.perf_counter() >= deadline:
                 return
@@ -290,17 +369,32 @@ class LiveSide:
     def _write(self, address, write, forwarded):
         """Apply a client's write, then tell the server the value Live holds:
         the core sends it to the writer only if it differs from what it wrote.
-        The stamps are time.monotonic(), as the core's Write.arrived is."""
+        A write on an alias of the schema is converted, and answered in the
+        schema's units. The stamps are time.monotonic(), as the core's
+        Write.arrived is."""
         dequeued = time.monotonic()
-        found = self.model.find(address)
+        found = self.model.resolve(address)
         if found is None:
             return
-        node, name, (kind, _, _) = found
+        node, name, (kind, _, _), alias = found
         if node.applied is None:
             node.applied = {}
         node.applied[name] = write.number   # before the setter: a listener reports this write
+        wanted = write.values[0]
         try:
-            setattr(node.obj, name, write.values[0])
+            if alias is None:
+                setattr(node.obj, name, wanted)
+            else:
+                target = alias.conv.write(node, wanted)
+                if node.written is None:
+                    node.written = {}
+                node.written.setdefault(name, {})[alias.key] = wanted   # before the setter too
+                if target is schema.NOTHING:
+                    pass
+                elif alias.conv is schema.DB and schema.DB.silence(wanted):
+                    node.obj.value = node.obj.min       # silence: the parameter at its minimum
+                else:
+                    setattr(node.obj, name, target)
         except Exception as e:
             self.counts["failed"] += 1
             self.log(f"write {address} {_fmt(write.values)} failed: {e!r}")
@@ -312,14 +406,18 @@ class LiveSide:
             value = read(node, name, kind)
         except Exception:
             return
+        shown = value if alias is None else self._shown(node, name, alias, value)
+        if shown is None:
+            return
         if self.trace:
             self.log(f"write {address} {_fmt(write.values)} from {write.client}: "
                      f"{node.cls.split('.')[-1]}.{name} = {_fmt((value,))}")
-        self.server.applied_write(write, (value,))
+        self.server.applied_write(write, (shown,))
 
     def _read(self):
         deadline = time.perf_counter() + READ_BUDGET
         nodes, translate = self.model.nodes, self.model.translate
+        live = schema.LIVE + "/"
         while self._reading and time.perf_counter() < deadline:
             job = self._reading[0]
             addresses, position, values, ticket, started, ticks, generation, numbers = job
@@ -331,7 +429,9 @@ class LiveSide:
             while position < len(addresses):
                 address = translate(addresses[position], generation)
                 value = None
-                if address is not None:
+                if address is not None and not address.startswith(live):
+                    value = self._read_schema(address, position, numbers)
+                elif address is not None:
                     cut = address.rfind("/")
                     node = nodes.get(address[:cut] or "/")
                     if node is not None:
@@ -355,3 +455,25 @@ class LiveSide:
             self.counts["reads"] += 1
             self.read_times.append((len(addresses), time.perf_counter() - started, job[5]))
             ticket.answer(values, numbers)
+
+    def _read_schema(self, address, position, numbers):
+        """The value of an address of the schema, read in Live, or None. A
+        guid read here is asked for by its own address: it is stored if the
+        track has none (a reading of a container leaves the guids out)."""
+        found = self.model.resolve(address)
+        if found is None:
+            node = schema.track_of_guid(self.model, address)
+            if node is None or self.model.guids is None:
+                return None
+            try:
+                return self.model.guids.ensure(node)
+            except Exception:
+                return None
+        node, name, spec, alias = found
+        try:
+            value = read(node, name, spec[0])
+        except Exception:
+            return None
+        if node.applied and name in node.applied:
+            numbers[position] = node.applied[name]
+        return self._shown(node, name, alias, value)

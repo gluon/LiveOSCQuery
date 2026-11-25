@@ -24,9 +24,14 @@ WebSocket on port 7120 and OSC over UDP on port 7121.
 
 ## What you get
 
-- The song at the root: the transport and its properties, Live's functions as
-  write-only addresses, and the containers below it (`/tracks/0`,
-  `/return_tracks/0`, `/master_track`, `/scenes/0`, `/view`, `/groove_pool`).
+- Live's object model under `/live`: the song, its properties, Live's
+  functions as write-only addresses, and the containers below it
+  (`/live/tracks/0`, `/live/return_tracks/0`, `/live/master_track`,
+  `/live/scenes/0`, `/live/view`, `/live/groove_pool`).
+- Beside it, at the root, the address schema of PRISM's DAW servers
+  (`/transport`, `/tracks/<n>`, `/master`, from 1, the volume in dB, device
+  parameters from 0 to 1), each address an alias of a property of `/live`:
+  docs/schema.md.
 - Below a track: its properties and functions, its clip slots, its devices and
   their parameters with the `RANGE` Live gives them, its mixer. A rack goes on
   into its chains, a drum rack into its pads.
@@ -127,6 +132,15 @@ the late values needs a run in Live.
   Julien Bayle's decision, before the repository goes public. The other
   addresses found are an example in ifaddr's own metadata and an invented
   one in a test.
+
+### The common schema (D-0093, D-0101)
+
+Written and tested outside Live, 2026-11-25 (`app/schema.py`,
+`tests/test_schema.py`, the table in [schema.md](schema.md)). Not run in
+Live: section 7b of the acceptance, and what [schema.md](schema.md), Not
+proven yet, lists (the dB of `display_value` when written, the guid kept
+across a save, nothing written by browsing). The performance figures were
+measured before it and are to measure again.
 
 ### Not proven on 0.5.3, and not a criterion
 

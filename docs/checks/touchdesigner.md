@@ -67,10 +67,11 @@ On a new set with at least two tracks, the first holding an instrument and
 one clip, as the base set of the benches does. Follow the addresses below
 in the component; where it shows a tree, read them there.
 
-1. The types. Follow `/tracks/0/name` (`s`, read and write),
-   `/tracks/0/mute` (`T`/`F`, read and write),
-   `/tracks/0/mixer_device/volume/value` (`f`, with a `RANGE`),
-   `/tracks/0/has_midi_input` (`T`/`F`, read only).
+1. The types. Follow `/live/tracks/0/name` (`s`, read and write),
+   `/live/tracks/0/mute` (`T`/`F`, read and write),
+   `/live/tracks/0/mixer_device/volume/value` (`f`, with a `RANGE`),
+   `/live/tracks/0/has_midi_input` (`T`/`F`, read only), and the schema's
+   `/tracks/1/volume` (`f`, in dB).
    Expected: each shows Live's value; the component offers no way to write
    `has_midi_input`, or a write to it changes nothing in Live.
 2. A track. Mute track 1 in Live, then unmute it from TouchDesigner; rename
@@ -78,18 +79,18 @@ in the component; where it shows a tree, read them there.
    Expected: each change shows on the other side within about 100 ms; the
    name in Live is the one typed.
 3. A device parameter. Follow a parameter of the first device of track 1,
-   `/tracks/0/devices/0/parameters/1/value`. Drag it in TouchDesigner, then
+   `/live/tracks/0/devices/0/parameters/1/value`. Drag it in TouchDesigner, then
    move the same knob in Live.
    Expected: its `RANGE` is the one Live shows for that knob (min and max);
    Live follows the drag; TouchDesigner follows the knob; a value typed past
    the range ends at the bound on both sides.
-4. A function. Send `/tracks/0/clip_slots/0/fire` from TouchDesigner, then
-   `/stop_all_clips`.
+4. A function. Send `/live/tracks/0/clip_slots/0/fire` from TouchDesigner, then
+   `/live/stop_all_clips`.
    Expected: the clip plays, then stops. Functions are write-only addresses:
    the component may show them as pulses or as parameters without a value.
 5. A structure change. In Live, create a MIDI track after the last one, then
    delete it.
-   Expected: the new `/tracks/N` appears in the component without reloading,
+   Expected: the new `/live/tracks/N` and `/tracks/N+1` appear in the component without reloading,
    then disappears; if the component needs a reload to see either, note it:
    the server sends `PATH_ADDED` and `PATH_REMOVED` (proven by
    `bench/phase2.py`), so the difference is in the client. A parameter the

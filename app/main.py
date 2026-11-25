@@ -27,7 +27,7 @@ import threading
 import time
 import traceback
 
-from . import logs
+from . import logs, schema
 from .commands import Commands
 from .introspect import live_version
 from .live import LiveSide
@@ -61,7 +61,8 @@ def song_of(host):
 
 
 class App:
-    def __init__(self, host, name=NAME, http_port=HTTP_PORT, osc_port=OSC_PORT, listen="", folder=ROOT):
+    def __init__(self, host, name=NAME, http_port=HTTP_PORT, osc_port=OSC_PORT, listen="", folder=ROOT,
+                 track_guid=True):
         self.host = host
         self.log = host.log
         self.log(f"LiveOSCQuery {VERSION}")
@@ -69,7 +70,8 @@ class App:
         self.logs = logs.Bridge(host.log).install()
         self.inbox = queue.SimpleQueue()
         self.server = LiveServer(name, self.inbox, http_port=http_port, osc_port=osc_port, listen=listen)
-        self.model = Model(self.song, self.log, step=self._step_of(folder), live=live_version())
+        self.model = Model(self.song, self.log, step=self._step_of(folder), live=live_version(),
+                           guids=schema.Guids(write=track_guid))
         self.live = LiveSide(self.model, self.server, self.log, self.inbox)
         try:
             batch = self.model.build()
@@ -224,6 +226,7 @@ class App:
             "listener_add": _summary(list(self.live.listen_times)),
             "poll_cycle": _summary(list(self.live.poll_cycles)),
             "tree": self.model.counts(),
+            "guids_written": self.model.guids.written if self.model.guids else 0,
             "server_tree_batches": [{"leaves": n, "ms": s * 1000} for n, s in list(self.server.tree_times)[-10:]],
             "server_leaves": len(self.server.leaves),
             "server": dict(self.server.stats),

@@ -40,9 +40,9 @@ class Read(unittest.TestCase):
 
     def test_each_key_is_read(self):
         found, notes = self.given({"name": "Studio A", "http_port": 7220, "osc_port": 7221,
-                                   "network": "this machine"})
+                                   "network": "this machine", "track_guid": False})
         self.assertEqual(found, {"name": "Studio A", "http_port": 7220, "osc_port": 7221,
-                                 "network": "this machine"})
+                                 "network": "this machine", "track_guid": False})
         self.assertEqual(len(notes), 1)
         self.assertIn("name 'Studio A'", notes[0])
 
@@ -72,7 +72,8 @@ class Read(unittest.TestCase):
 
     def test_invalid_values_keep_their_defaults_one_by_one(self):
         cases = {"name": ["", "  ", "a.b", "x" * 64, 7], "http_port": [80, 70000, "7120", 7120.0, True],
-                 "osc_port": [0, None], "network": ["local", "", None, "localhost"]}
+                 "osc_port": [0, None], "network": ["local", "", None, "localhost"],
+                 "track_guid": [0, 1, "true", None]}
         for key, values in cases.items():
             for value in values:
                 with self.subTest(key=key, value=value):
@@ -106,7 +107,8 @@ class Read(unittest.TestCase):
 class Options(unittest.TestCase):
     def test_network_all_listens_everywhere(self):
         self.assertEqual(settings.options(settings.DEFAULTS),
-                         {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "listen": ""})
+                         {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "listen": "",
+                          "track_guid": True})
 
     def test_network_this_machine_listens_on_localhost(self):
         given = dict(settings.DEFAULTS, network="this machine")

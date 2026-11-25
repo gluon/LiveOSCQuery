@@ -244,11 +244,11 @@ def structure(a):
     ex("song.view.selected_track = song.tracks[-1]")
     before = ex("result = [t._live_ptr for t in song.tracks]")
     mark = len(A.texts)
-    A.client.pulse("/create_midi_track")
+    A.client.pulse("/live/create_midi_track")
     wait_for(lambda: ex("result = len(song.tracks)") > len(before), 20)
     # Live adds the track after the selected track: found by identity
     n = ex(f"result = [i for i, t in enumerate(song.tracks) if t._live_ptr not in {before!r}][0]")
-    path = f"/tracks/{n}"
+    path = f"/live/tracks/{n}"
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and not any(path + "/" in a_ for a_ in A.client.parameters):
         time.sleep(0.1)
@@ -262,7 +262,7 @@ def structure(a):
     say(f"created: Live has {in_live}; texts {created}; server {len(server_leaves)} leaves under {path}, "
         f"model {model}, client {len(client_leaves)}")
     mark = len(A.texts)
-    A.client.set("/delete_track", n)
+    A.client.set("/live/delete_track", n)
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and any(p.startswith(path + "/") for p in A.client.parameters):
         time.sleep(0.1)
@@ -300,7 +300,7 @@ def renames(port):
                     else:
                         frames.extend((x.address, tuple(x.args)) for x in decode_packet(bytes(m)))
             task = asyncio.create_task(reader())
-            await ws.send(listen("/tracks/1/mute"))
+            await ws.send(listen("/live/tracks/1/mute"))
             await asyncio.sleep(0.5)
             moved = ex("result = song.tracks[1]._live_ptr")    # by identity: Live renumbers default names
             ex("song.duplicate_track(0)")
@@ -384,10 +384,10 @@ def load(a):
     out["idle_before"] = idle
     say(f"idle: Live CPU {idle['cpu_percent_10s']:.0f}% with the pump, {idle['cpu_percent_10s_without_pump']:.0f}% without")
     start = time.perf_counter()
-    W.send("/create_midi_track")      # Live inserts it after the selected track: found by identity
+    W.send("/live/create_midi_track")      # Live inserts it after the selected track: found by identity
     wait_for(lambda: ex("result = len(song.tracks)") > len(before), 30)
     first = ex(f"result = [i for i, t in enumerate(song.tracks) if t._live_ptr not in {before!r}][0]")
-    path = f"/tracks/{first}"
+    path = f"/live/tracks/{first}"
     wait_for(lambda: ex(f"result = '{path}/insert_device' in app.model.funcs"), 30)
     names = ["Wavetable", "Auto Filter", "EQ Eight", "Compressor", "Chorus-Ensemble", "Delay", "Reverb", "Utility",
              "Saturator", "Phaser-Flanger"][:a.devices]
@@ -396,7 +396,7 @@ def load(a):
         time.sleep(0.4)
     wait_for(lambda: ex(f"result = len(song.tracks[{first}].devices)") >= len(names), 30)
     for i in range(a.tracks - 1):
-        W.send("/duplicate_track", first + i)      # the last copy: the next lands right after it
+        W.send("/live/duplicate_track", first + i)      # the last copy: the next lands right after it
         wait_for(lambda: ex("result = len(song.tracks)") >= len(before) + i + 2, 60)
     wait_for(lambda: ex("result = len(song.tracks)") >= len(before) + a.tracks, 600)
     out["build_s"] = time.perf_counter() - start
@@ -470,7 +470,7 @@ def cleanup(a, W, out, before, created):
         start = time.perf_counter()
         for i in range(len(created)):
             index = ex(f"result = max(i for i, t in enumerate(song.tracks) if t._live_ptr in {created!r})")
-            W.send("/delete_track", index)
+            W.send("/live/delete_track", index)
             ok = wait_for(lambda: ex("result = len(song.tracks)") <= len(before) + len(created) - 1 - i, 60)
             if not ok:
                 say(f"cleanup: track {index} not deleted in 60 s; Live has {ex('result = len(song.tracks)')} tracks")
@@ -562,7 +562,7 @@ def wait_for(condition, timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("check", choices=("properties", "structure", "load"))
-    parser.add_argument("--prefix", default="/")
+    parser.add_argument("--prefix", default="/live/")
     parser.add_argument("--skip", nargs="*", default=[])
     parser.add_argument("--match", help="a regular expression the addresses must contain")
     parser.add_argument("--batch", type=int, default=40)

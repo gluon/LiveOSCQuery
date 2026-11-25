@@ -83,7 +83,7 @@ What JB does, while this watches:
   2. In a new patch, make an ossia.client without argument and send it the
      message connect LiveOSCQuery. Do not type an address. No other ossia
      object than ossia.client and ossia.remote.
-  3. Put an ossia.remote /tempo beside it, so the patch follows the tempo, and
+  3. Put an ossia.remote /live/tempo beside it, so the patch follows the tempo, and
      check it shows Live's tempo.
   4. Change the tempo from the patch, twice, to two different values.
      Then change it in Live and see the patch follow.
@@ -113,14 +113,14 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
     clients=$(grep -o "client [0-9.]*:[0-9]* connected" <<<"$chunk" | tail -3 | tr '\n' ';')
     say "  a client connected: $clients"
   fi
-  if [ "$listened" = 0 ] && grep -q "listener added /tempo" <<<"$chunk"; then
+  if [ "$listened" = 0 ] && grep -q "listener added /live/tempo" <<<"$chunk"; then
     listened=1
     listens=$(grep -o "listener added [^ ]*" <<<"$chunk" | sort -u | tr '\n' ' ')
     say "  it listens: $listens"
   fi
-  if [ "$wrote" = 0 ] && grep -qE "write /tempo .* from " <<<"$chunk"; then
+  if [ "$wrote" = 0 ] && grep -qE "write /live/tempo .* from " <<<"$chunk"; then
     wrote=1
-    say "  it wrote: $(grep -oE "write /tempo [^:]*: song.tempo = [0-9.]*" <<<"$chunk" | tail -2 | tr '\n' ';')"
+    say "  it wrote: $(grep -oE "write /live/tempo [^:]*: song.tempo = [0-9.]*" <<<"$chunk" | tail -2 | tr '\n' ';')"
   fi
   [ "$connected" = 1 ] && [ "$listened" = 1 ] && [ "$wrote" = 1 ] && break
   sleep 2
@@ -128,7 +128,7 @@ done
 
 chunk=$(newlog)
 failures=$(grep -cE "LiveOSCQuery: .*(failed|Traceback)" <<<"$chunk" | tr -d ' ')
-writes=$(grep -cE "write /tempo .* from " <<<"$chunk" | tr -d ' ')
+writes=$(grep -cE "write /live/tempo .* from " <<<"$chunk" | tr -d ' ')
 peers_end=$(peers)
 live_py exec 'app.live.trace = False
 result = "tracing off"' >/dev/null 2>&1
@@ -156,7 +156,7 @@ rm -f "$PEERS_FILE"
 
 say ""
 if [ "$connected" = 1 ] && [ "$listened" = 1 ] && [ "$wrote" = 1 ] && [ "${failures:-0}" = 0 ]; then
-  say "PASSED: a Max client found the device by name, followed /tempo and wrote it;"
+  say "PASSED: a Max client found the device by name, followed /live/tempo and wrote it;"
   say "        $writes write(s) applied in Live, no failure in Log.txt"
 else
   say "NOT PASSED: connected=$connected listened=$listened wrote=$wrote failures=$failures"

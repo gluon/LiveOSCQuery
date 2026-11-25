@@ -16,14 +16,14 @@ PATCH = os.path.join(ROOT, "tools", "step4", "step4.maxpat")
 
 LOG = """\
 2026-11-22T12:01:08.409013: info: RemoteScriptMessage: LiveOSCQuery: prism_oscquery INFO: client 192.0.2.47:60223 connected
-2026-11-22T12:44:39.074448: info: RemoteScriptMessage: LiveOSCQuery: listener added /tempo (Song.tempo): LISTEN, 1 client(s) listening
-2026-11-22T12:45:00.167521: info: RemoteScriptMessage: LiveOSCQuery: write /tempo 101 from 192.0.2.47:60223: Song.tempo = 101
-2026-11-22T12:45:02.095572: info: Last message repeated 25 time(s): RemoteScriptMessage: LiveOSCQuery: write /tempo 101 from 192.0.2.47:60223: Song.tempo = 101
-2026-11-22T12:45:02.095572: info: RemoteScriptMessage: LiveOSCQuery: write /tempo 120 from 10.0.0.2:5000: Song.tempo = 120
-2026-11-22T12:45:02.108185: info: RemoteScriptMessage: LiveOSCQuery: write /tempo 133 from 192.0.2.47:60223: Song.tempo = 133
+2026-11-22T12:44:39.074448: info: RemoteScriptMessage: LiveOSCQuery: listener added /live/tempo (Song.tempo): LISTEN, 1 client(s) listening
+2026-11-22T12:45:00.167521: info: RemoteScriptMessage: LiveOSCQuery: write /live/tempo 101 from 192.0.2.47:60223: Song.tempo = 101
+2026-11-22T12:45:02.095572: info: Last message repeated 25 time(s): RemoteScriptMessage: LiveOSCQuery: write /live/tempo 101 from 192.0.2.47:60223: Song.tempo = 101
+2026-11-22T12:45:02.095572: info: RemoteScriptMessage: LiveOSCQuery: write /live/tempo 120 from 10.0.0.2:5000: Song.tempo = 120
+2026-11-22T12:45:02.108185: info: RemoteScriptMessage: LiveOSCQuery: write /live/tempo 133 from 192.0.2.47:60223: Song.tempo = 133
 """.splitlines()
 
-CLIENT = {"IP": "192.0.2.47", "PORT": 60223, "NAME": "max_client_82974", "LISTEN": ["/tempo"]}
+CLIENT = {"IP": "192.0.2.47", "PORT": 60223, "NAME": "max_client_82974", "LISTEN": ["/live/tempo"]}
 
 
 class Patch(unittest.TestCase):
@@ -61,7 +61,7 @@ class Patch(unittest.TestCase):
         by_text = {b.get("text"): i for i, b in self.boxes.items()}
         pairs = {(l["patchline"]["source"][0], l["patchline"]["source"][1], l["patchline"]["destination"][0])
                  for l in self.patcher["lines"]}
-        self.assertIn((by_text["ossia.remote /tempo"], 1, by_text["prepend value"]), pairs)
+        self.assertIn((by_text["ossia.remote /live/tempo"], 1, by_text["prepend value"]), pairs)
         self.assertIn((by_text["prepend value"], 0, by_text["js step4_record.js"]), pairs)
 
     def test_the_first_connection_gets_through_the_gate(self):
@@ -80,12 +80,12 @@ class Reading(unittest.TestCase):
     def test_log_events(self):
         events = step4.log_events(LOG)
         self.assertEqual(events["connected"], [("192.0.2.47", 60223)])
-        self.assertEqual(events["listeners"], ["/tempo"])
+        self.assertEqual(events["listeners"], ["/live/tempo"])
         self.assertEqual([w["count"] for w in events["writes"]], [1, 25, 1, 1])
         self.assertEqual(events["failures"], 0)
 
     def test_a_failure_is_counted(self):
-        line = "2026-11-22T12:45:02: info: RemoteScriptMessage: LiveOSCQuery: write /tempo failed"
+        line = "2026-11-22T12:45:02: info: RemoteScriptMessage: LiveOSCQuery: write /live/tempo failed"
         self.assertEqual(step4.log_events([line])["failures"], 1)
 
     def test_the_record(self):

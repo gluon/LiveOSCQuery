@@ -10,8 +10,8 @@ beside any Max already running), and watches the device:
 
   1. connected  a client connects during the run, and ?PEERS shows it under
                 the new Max's name (`max_client_<pid>`).
-  2. listened   ?PEERS shows that client listening to /tempo. Log.txt shows
-                `listener added /tempo` only when no client listened before;
+  2. listened   ?PEERS shows that client listening to /live/tempo. Log.txt shows
+                `listener added /live/tempo` only when no client listened before;
                 the JSON reports whether it did.
   3. wrote      Live applies the patch's two writes, 101 then 133, from that
                 client's address.
@@ -47,7 +47,7 @@ import live  # noqa: E402
 
 PATCH_DIR = os.path.join(ROOT, "tools", "step4")
 PATCH_FILES = ("step4.maxpat", "step4_record.js")
-ADDRESS = "/tempo"
+ADDRESS = "/live/tempo"
 WRITES = (101.0, 133.0)     # what step4.maxpat writes, in that order
 LIVE_VALUE = 144.0          # what this script sets from Live's side
 FOLLOW_TIMEOUT = 10.0

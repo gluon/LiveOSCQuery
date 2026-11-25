@@ -9,8 +9,13 @@ By Julien Bayle ([Structure Void](https://structure-void.com)).
 
 - One component. The server runs inside Live, in the Remote Script. No helper
   process, no driver, nothing else to start.
-- Everything Live's Python API exposes, as addresses: `/tempo`,
-  `/tracks/0/mixer_device/volume/value`, `/scenes/3/fire`.
+- Everything Live's Python API exposes, as addresses, under `/live`:
+  `/live/tempo`, `/live/tracks/0/mixer_device/volume/value`,
+  `/live/scenes/3/fire`.
+- Beside it, the address schema shared by PRISM's DAW servers:
+  `/transport/tempo`, `/tracks/1/volume` in dB, `/tracks/1/fx/1/params/2`
+  from 0 to 1. Each of its addresses points to a property of Live's
+  ([docs/schema.md](docs/schema.md)).
 - A client sees the whole tree; it receives only what it asked for with
   `LISTEN`.
 
@@ -96,7 +101,8 @@ script's folder, so that installing a new release keeps them:
   "name": "LiveOSCQuery",
   "http_port": 7120,
   "osc_port": 7121,
-  "network": "all"
+  "network": "all",
+  "track_guid": true
 }
 ```
 
@@ -106,6 +112,7 @@ script's folder, so that installing a new release keeps them:
 | `http_port` | `7120` | HTTP and WebSocket: a whole number from 1024 to 65535 |
 | `osc_port` | `7121` | OSC over UDP: the same, not the HTTP port |
 | `network` | `all` | `"all"`: any machine on the network connects and finds the device by name. `"this machine"`: only clients on this Mac |
+| `track_guid` | `true` | `true`: a track's identity, `/tracks/<n>/guid`, is stored in the set the first time a client asks for it, and kept once the set is saved. `false`: nothing is stored, and the guid is not served |
 
 There is no file until you write one, and every key may be left out: a key
 left out keeps its default. The file is read when the script starts: when Live
@@ -134,28 +141,39 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 
 ## What is exposed
 
-The address space is Live's object model, starting at the song. `GET /` gives
-the whole tree as OSCQuery JSON; `GET /tracks/0?VALUE` gives one subtree's
-values. Live's names are not addresses: a track is `/tracks/0` by index, and
-its name is in `DESCRIPTION`.
+Two trees, side by side.
 
-At the root, the song: the transport and its properties, and the containers
-below it.
+**`/live`: Live's object model**, complete, starting at the song. `GET /live`
+gives it as OSCQuery JSON; `GET /live/tracks/0?VALUE` one subtree's values.
+Live's names are not addresses: a track is `/live/tracks/0` by index, and its
+name is in `DESCRIPTION`.
+
+**At the root: the common schema** of PRISM's DAW servers (`/transport`,
+`/tracks/<n>`, `/master`, indices from 1). Each of its leaves points to a
+property of `/live`, converted where the units differ: the volume in dB, a
+device parameter from 0 to 1, the position in seconds. A write on either
+address changes the same property in Live, and both report the change. The
+table, and where Live differs from the schema, is in
+[docs/schema.md](docs/schema.md).
 
 | Address | What |
 | :- | :- |
-| `/tempo`, `/is_playing`, `/metronome`, `/loop`, `/signature_numerator`, … | the song's properties, read/write where Live allows it |
-| `/start_playing`, `/stop_playing`, `/undo`, `/create_midi_track`, `/delete_track`, … | Live's functions, written to call them (`ACCESS` 2, no value) |
-| `/tracks/0`, `/tracks/1`, … | the tracks, in Live's order |
-| `/return_tracks/0`, … | the return tracks |
-| `/master_track` | the main track |
-| `/scenes/0`, … | the scenes |
-| `/view`, `/groove_pool` | the song's view and its groove pool |
+| `/transport/play`, `stop`, `record`, `position`, `tempo`, `loop` | the transport, in the schema |
+| `/tracks/1/name`, `guid`, `volume`, `pan`, `mute`, `solo`, `arm` | the first track, in the schema; `/tracks/1/sends/1/volume`, `/tracks/1/fx/1/params/1`, … below it |
+| `/master/volume`, `/master/pan`, `/master/fx/1/…` | the main track, in the schema |
+| `/live/tempo`, `/live/is_playing`, `/live/metronome`, `/live/loop`, … | the song's properties, read/write where Live allows it |
+| `/live/start_playing`, `/live/stop_playing`, `/live/undo`, `/live/create_midi_track`, `/live/delete_track`, … | Live's functions, written to call them (`ACCESS` 2, no value) |
+| `/live/tracks/0`, `/live/tracks/1`, … | the tracks, in Live's order |
+| `/live/return_tracks/0`, … | the return tracks |
+| `/live/master_track` | the main track |
+| `/live/scenes/0`, … | the scenes |
+| `/live/view`, `/live/groove_pool` | the song's view and its groove pool |
 
-Below a track: its properties (`arm`, `mute`, `solo`, `color`, `name`, the
-routings), its functions, and `/tracks/0/clip_slots/0/…`,
-`/tracks/0/devices/0/…`, `/tracks/0/mixer_device/…`. A device's parameters are
-`/tracks/0/devices/0/parameters/0/value`, with the `RANGE` Live gives them; a
+Below a track of `/live`: its properties (`arm`, `mute`, `solo`, `color`,
+`name`, the routings), its functions, and `/live/tracks/0/clip_slots/0/…`,
+`/live/tracks/0/devices/0/…`, `/live/tracks/0/mixer_device/…`. A device's
+parameters are `/live/tracks/0/devices/0/parameters/0/value`, with the `RANGE`
+Live gives them; a
 rack goes on into `chains`, and a drum rack into its pads.
 
 The shape of a leaf:
@@ -164,8 +182,9 @@ The shape of a leaf:
 | :- | :- |
 | `ACCESS` 1, 2, 3 | read-only, write-only (a Live function), read/write |
 | `TYPE` | `f`, `i`, `s`, `T`/`F` (a bool), `I` (a function without argument) |
-| `RANGE` | where Live states one: a device parameter's value, the song's tempo and a scene's tempo (20 to 999). A write is bounded to it |
-| `DESCRIPTION` | the Live object's name on a container; on a function with required arguments, what its arguments are and their units |
+| `RANGE` | where Live states one: a device parameter's value, the song's tempo and a scene's tempo (20 to 999); in the schema, its ranges (docs/schema.md). A write is bounded to it |
+| `UNIT` | in the schema: `gain.db` on a volume, `time.second` on the position, `time.bpm` on the tempo |
+| `DESCRIPTION` | the Live object's name on a container; on a function with required arguments, what its arguments are and their units; on a parameter of the schema, its name |
 | `CLIPMODE` | `both` where there is a range |
 
 A property Live refuses to set is published read-only, so that a client is not
@@ -202,14 +221,14 @@ live = OscQueryClient(device="LiveOSCQuery", name="my-client", listen="none")
 live.start()
 live.wait_connected(20)                 # found by name over mDNS, no address typed
 
-live.listen("/tempo")                   # only what you ask for is sent to you
-live.on_change("/tempo", lambda address, values: print("tempo is now", values[0]))
+live.listen("/live/tempo")              # only what you ask for is sent to you
+live.on_change("/live/tempo", lambda address, values: print("tempo is now", values[0]))
 
-live.set("/tempo", 124.0)               # write
-live.pulse("/start_playing")            # call a Live function without argument
-live.set("/tracks/0/mixer_device/volume/value", 0.8)
+live.set("/live/tempo", 124.0)          # write
+live.pulse("/live/start_playing")       # call a Live function without argument
+live.set("/tracks/1/volume", -6.0)      # the schema: the first track's volume, in dB
 
-print(live.get("/tempo"))               # the value this client holds: (124.0,)
+print(live.get("/live/tempo"))          # the value this client holds: (124.0,)
 ```
 
 The callback fires when **somebody else** changes the tempo, or when Live
@@ -230,8 +249,8 @@ Or install prism-oscquery 0.5.3 with its `mdns` extra from its own project.
 Without a client library, the device speaks plain HTTP and OSC:
 
 ```bash
-curl -s "http://127.0.0.1:7120/tempo?VALUE"        # {"VALUE": [124.0]}
-oscsend 127.0.0.1 7121 /tempo f 128.0              # a write, over OSC
+curl -s "http://127.0.0.1:7120/live/tempo?VALUE"   # {"VALUE": [124.0]}
+oscsend 127.0.0.1 7121 /transport/tempo f 128.0    # a write, over OSC, on the schema's alias
 ```
 
 ### Max
@@ -240,7 +259,9 @@ With the `ossia` objects of the Max `ossia` package: an `ossia.client` with
 `connect LiveOSCQuery`, then `ossia.remote` objects on the addresses you want.
 Not an `ossia.device`: that object is a device of its own, and one named
 `LiveOSCQuery` announces a second device under the same name. Checked with
-`ossia.remote /tempo`, 2026-11-22: [docs/checks/max.md](docs/checks/max.md).
+`ossia.remote /tempo`, 2026-11-22, when the object model was served at the
+root; the same address is now `/live/tempo`, or `/transport/tempo` in the
+schema: [docs/checks/max.md](docs/checks/max.md).
 
 ### Any OSCQuery client
 
@@ -251,6 +272,11 @@ the same port carries `LISTEN` and the values, and writes go over OSC to port
 and extensions; a client that uses none of them loses nothing but those.
 
 ## Performance
+
+The figures below were measured before the common schema was served beside
+the object model (2026-11-25): the tree now holds more leaves, about one more
+per device parameter, so a full reading and `LISTEN` on everything cost more
+than they say. They are to measure again.
 
 Measured inside Live 12.4.16, on an Apple M1 Max, macOS 15.7.7, on mains
 power, with the bundled library at 0.5.3 as server and client: the device

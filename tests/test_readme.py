@@ -3,6 +3,7 @@
     .venv/bin/python -m unittest discover tests
 """
 
+import json
 import os
 import sys
 import unittest
@@ -25,7 +26,8 @@ class Readme(unittest.TestCase):
         from app import settings
         self.assertIn(settings.PATH.replace(os.path.expanduser("~"), "~"), README)
         for key, default in settings.DEFAULTS.items():
-            self.assertIn(f"| `{key}` | `{default}` |", README, key)
+            shown = json.dumps(default) if isinstance(default, bool) else default
+            self.assertIn(f"| `{key}` | `{shown}` |", README, key)
         for value in settings.NETWORK:
             self.assertIn(f'"{value}"', README, value)
 

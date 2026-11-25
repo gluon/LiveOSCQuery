@@ -8,6 +8,19 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Added
 
+- The address schema of PRISM's DAW servers, served at the root beside Live's
+  object model: `/transport/play`, `stop`, `record`, `position` (seconds),
+  `tempo`, `loop`; `/tracks/<n>/name`, `guid`, `volume` (dB), `pan`, `mute`,
+  `solo`, `arm`, `sends/<m>/volume`, `fx/<k>/name`, `enabled`, `params/<p>`
+  (0 to 1); `/master/volume`, `pan`, `fx/<k>/…`. Indices from 1. Each is an
+  alias of a property of Live's object model, converted where the units
+  differ: a write on either changes the same property, and both report it.
+  `docs/schema.md` is the table and says where it departs from the schema;
+  `tests/test_schema.py`, 27 tests.
+- `/tracks/<n>/guid`, a track's identity stored in the set the first time a
+  client asks for it, and the setting `track_guid` to turn it off.
+- `UNIT` on a leaf that has one.
+
 - Settings without editing Python, in
   `~/Library/Application Support/LiveOSCQuery/settings.json`: the device name,
   the two ports, and `network`, `"all"` or `"this machine"`. A file that
@@ -57,6 +70,11 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Changed
 
+- Live's object model is served under `/live`: `/tempo` is now
+  `/live/tempo`, `/tracks/0/...` is `/live/tracks/0/...`. The benches, the
+  tools, the Max patch of step 4 and the checks by hand follow.
+- A structure change sends one `PATH_CHANGED` per tree, `/live` and the
+  schema's.
 - Since prism-oscquery 0.5.1, a network error of zeroconf saying an address of
   this machine went away is written to Log.txt as zeroconf's message followed
   by `(an address of this machine went away; announced again on those that

@@ -103,10 +103,11 @@ class Device:
             for address in sorted(self.server.core.leaves):
                 self.do(who, "LISTEN", address)
 
-    def do(self, who, command, address=phase1.TEMPO):
+    def do(self, who, command, address=None):
         if command == "close":
             self.server._do(self.server.core.ws_close(who))
-        else:
+            return
+        for address in [address] if address else phase1.STEP_ADDRESSES[who]:
             text = json.dumps({"COMMAND": command, "DATA": address})
             self.server._do(self.server.core.ws_text(who, text, 0.0))
 

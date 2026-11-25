@@ -43,7 +43,7 @@ from prism_oscquery.osc import decode_packet  # noqa: E402
 from prism_oscquery.protocol import ignore, listen  # noqa: E402
 from prism_oscquery.session import SendText  # noqa: E402
 
-TEMPO = "/tempo"
+TEMPO = "/live/tempo"
 
 # Step 6, the Live listener of /tempo follows the count of the clients that listen to it:
 # (what, the client, what it does, the listener line Log.txt shows for /tempo or None for none,
@@ -54,15 +54,21 @@ TEMPO = "/tempo"
 # /tempo, while D's removes /tempo alone. Where Live holds is checked, the bench waits for it,
 # so that the next step does not start inside a burst.
 # tests/test_listener_steps.py runs these steps outside Live.
+# The tempo has two addresses: the object model's and the schema's alias, which share one Live
+# listener. A and B listen to every leaf, so each step of A and B acts on both; D, made silent,
+# listens to the object model's address alone.
+TEMPO_ALIAS = "/transport/tempo"
+STEP_ADDRESSES = {"A": (TEMPO, TEMPO_ALIAS), "B": (TEMPO, TEMPO_ALIAS), "D": (TEMPO,)}
+
 LISTENER_STEPS = (
-    ("B: IGNORE /tempo (A still listens)", "B", "IGNORE", None, None),
-    ("A: IGNORE /tempo (last listener)", "A", "IGNORE", "listener removed /tempo", None),
-    ("A: LISTEN /tempo (first listener)", "A", "LISTEN", "listener added /tempo", None),
-    ("B: LISTEN /tempo (second)", "B", "LISTEN", None, None),
+    ("B: IGNORE the tempo (A still listens)", "B", "IGNORE", None, None),
+    ("A: IGNORE the tempo (last listener)", "A", "IGNORE", f"listener removed {TEMPO}", None),
+    ("A: LISTEN the tempo (first listener)", "A", "LISTEN", f"listener added {TEMPO}", None),
+    ("B: LISTEN the tempo (second)", "B", "LISTEN", None, None),
     ("B disconnects (A still listens)", "B", "close", None, None),
-    ("D: LISTEN /tempo (A still listens)", "D", "LISTEN", None, None),
-    ("A disconnects (D still listens to /tempo)", "A", "close", None, [TEMPO]),
-    ("D disconnects (last listener)", "D", "close", "listener removed /tempo", []),
+    ("D: LISTEN /live/tempo (A still listens)", "D", "LISTEN", None, None),
+    ("A disconnects (D still listens to /live/tempo)", "A", "close", None, [TEMPO]),
+    ("D disconnects (last listener)", "D", "close", f"listener removed {TEMPO}", []),
 )
 
 
@@ -296,7 +302,8 @@ class Bench:
             if command == "close":
                 client.close()
             else:
-                send_text(client, (listen if command == "LISTEN" else ignore)(TEMPO))
+                for address in STEP_ADDRESSES[who]:
+                    send_text(client, (listen if command == "LISTEN" else ignore)(address))
             time.sleep(0.6)
             holds = None
             if held is not None:

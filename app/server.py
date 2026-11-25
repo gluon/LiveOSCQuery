@@ -69,6 +69,8 @@ from websockets.datastructures import Headers
 from websockets.http11 import Response
 from prism_oscquery.tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
 
+from .schema import GUID
+
 READ_TIMEOUT = 1.0          # seconds an HTTP query waits for Live's values, per 20,000 of them
 READ_LIMIT = 15.0           # at most; the core no longer cuts a reply at 10 s (http_idle_timeout)
 SLICE = 4000                # leaves handled between two pauses that let the server's tick run
@@ -80,11 +82,11 @@ class Shape:
     function, without its address and value. One object for all of them; a
     leaf is the number of its shape."""
 
-    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "values", "tail")
+    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "values", "unit", "tail")
 
-    def __init__(self, kind, readonly, function, size, lo, hi, description, values=None):
+    def __init__(self, kind, readonly, function, size, lo, hi, description, values=None, unit=""):
         self.kind, self.readonly, self.function, self.size = kind, readonly, function, size
-        self.lo, self.hi, self.description, self.values = lo, hi, description, values
+        self.lo, self.hi, self.description, self.values, self.unit = lo, hi, description, values, unit
         members = self.leaf("/x").attributes(None)
         del members["FULL_PATH"]
         if kind == "Toggle":
@@ -114,7 +116,7 @@ class Shape:
                        bounded, "", clips,
                        ACCESS_SET if self.function else (ACCESS_GET if self.readonly else ACCESS_BI))
         # ACCESS 2 and no VALUE come from the spec: the core's Leaf.attributes() reads spec.access (0.5.0)
-        return LiveLeaf(address, "", address.rsplit("/", 1)[-1], kind, spec, self.description)
+        return LiveLeaf(address, "", address.rsplit("/", 1)[-1], kind, spec, self.description, unit=self.unit)
 
     def coerce(self, value):
         """A value read in Live, as the leaf holds it: typed, never bounded.
@@ -146,11 +148,11 @@ class Leaves(dict):
     def __init__(self):
         super().__init__()
         self.shapes = []            # number -> Shape
-        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description, values) -> number
+        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description, values, unit) -> number
         self.made = {}              # address -> Leaf, for the addresses looked up lately
 
-    def number(self, kind, readonly, function, size, lo, hi, description, values=None):
-        key = (kind, readonly, function, size, lo, hi, description, values)
+    def number(self, kind, readonly, function, size, lo, hi, description, values=None, unit=""):
+        key = (kind, readonly, function, size, lo, hi, description, values, unit)
         number = self.numbers.get(key)
         if number is None:
             number = self.numbers[key] = len(self.shapes)
@@ -189,12 +191,17 @@ class Leaves(dict):
 
 @dataclass(frozen=True)
 class LiveLeaf(Leaf):
-    """A leaf with no DESCRIPTION when it has none."""
+    """A leaf with no DESCRIPTION when it has none, and its UNIT when it has
+    one (the schema's volume in gain.db: proposal, l. 115)."""
+
+    unit: str = ""
 
     def attributes(self, values=None) -> dict:
         node = super().attributes(values)
         if not self.description:
             del node["DESCRIPTION"]
+        if self.unit:
+            node["UNIT"] = [self.unit]
         return node
 
 
@@ -333,8 +340,8 @@ class CountingServer(Server):
             # must not be answered 304. frame_values() and applied() raise it for the values
             self._generation += 1
         texts += [_command("PATH_ADDED", a) for a in added]
-        if changed is not None:
-            texts.append(_command("PATH_CHANGED", changed))
+        for path in [changed] if isinstance(changed, str) else changed or ():
+            texts.append(_command("PATH_CHANGED", path))
         if self.clients:
             self._texts += texts
         for address in leaves:                  # listened to before it existed
@@ -531,8 +538,9 @@ class LiveServer(OscQueryServer):
         start = time.perf_counter()
         table = self.core.leaves
         leaves, values = {}, {}
-        for address, kind, readonly, function, size, lo, hi, description, value, allowed in batch["leaves"]:
-            number = leaves[address] = table.number(kind, readonly, function, size, lo, hi, description, allowed)
+        for address, kind, readonly, function, size, lo, hi, description, value, allowed, *unit in batch["leaves"]:
+            number = leaves[address] = table.number(kind, readonly, function, size, lo, hi, description, allowed,
+                                                    unit[0] if unit else "")
             if value is not None and not function:
                 try:
                     values[address] = table.shapes[number].coerce(value)
@@ -670,8 +678,10 @@ class LiveServer(OscQueryServer):
         if path in leaves:
             candidates = [path]
         else:
+            # a guid is stored in the set when a client asks for it: by its own address, not
+            # by reading a container, so that browsing the tree changes nothing in the set
             prefix = "/" if path == "/" else path + "/"
-            candidates = [a for a in leaves if a.startswith(prefix)]
+            candidates = [a for a in leaves if a.startswith(prefix) and not GUID.match(a)]
         readable = [not shape.function and shape.kind != "Pulse" for shape in leaves.shapes]
         fresh, number_of = self._fresh, dict.get
         return [a for a in candidates if a not in fresh and readable[number_of(leaves, a)]]
