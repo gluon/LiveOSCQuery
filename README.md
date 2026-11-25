@@ -1,91 +1,230 @@
 # LiveOSCQuery
 
-Ableton Live's object model as an [OSCQuery](https://github.com/Vidvox/OSCQueryProposal)
-server, from a MIDI Remote Script. The set is discoverable by name over mDNS,
-readable and writable in both directions, and follows Live: a track you create
-appears in the address space, a track you delete disappears.
+LiveOSCQuery lets other programs see and control an Ableton Live set: Max,
+TouchDesigner, a Python script, or any tool that speaks
+[OSCQuery](https://github.com/Vidvox/OSCQueryProposal). OSC is a simple
+message format many creative tools use to send values to each other, such as
+`/live/tempo 128`. OSCQuery adds what plain OSC lacks. A program finds Live
+on the network by its name, `LiveOSCQuery`, without typing an address. It
+reads the list of every address it can control, each with its type and
+range. It then asks to receive only the values it cares about. LiveOSCQuery
+runs inside Live as a control surface script, so there is nothing else to
+start. It follows the set as it changes: a track you create appears among
+the addresses, a track you delete disappears.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)).
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.0,
+macOS, MIT. Tested in Ableton Live 12.4.16.
 
-- One component. The server runs inside Live, in the Remote Script. No helper
-  process, no driver, nothing else to start.
-- Everything Live's Python API exposes, as addresses, under `/live`:
-  `/live/tempo`, `/live/tracks/0/mixer_device/volume/value`,
-  `/live/scenes/3/fire`.
-- Beside it, the address schema shared by PRISM's DAW servers:
-  `/transport/tempo`, `/tracks/1/volume` in dB, `/tracks/1/fx/1/params/2`
-  from 0 to 1. Each of its addresses points to a property of Live's
-  ([docs/schema.md](docs/schema.md)).
-- A client sees the whole tree; it receives only what it asked for with
-  `LISTEN`.
+## How to install
 
-Version 0.1.0, macOS, MIT. Tested in Ableton Live 12.4.16.
+You need macOS and Ableton Live 12. It is tested in Live 12.4.16 on macOS
+15.7.7; earlier versions of Live 12 and Windows are not tested. You do not
+need to install Python or anything with `pip`: Live runs the script with its
+own Python, and every package the script needs is in its folder.
 
-## Install
+```mermaid
+flowchart TD
+    %% the archive tools/package.py builds from the repository
+    zip["Download LiveOSCQuery-0.1.0.zip"]
+    %% the archive's one folder, LiveOSCQuery/ (tools/package.py, FOLDER)
+    unzip["Unzip it: one folder, LiveOSCQuery"]
+    %% no module: Live itself
+    quit["Quit Live"]
+    %% the folder Live loads: its __init__.py is the script's entry point
+    move["Move the folder into<br/>~/Music/Ableton/User Library/Remote Scripts"]
+    %% no module: Live itself
+    start["Start Live"]
+    %% __init__.py, create_instance, starts app/main.py; app/settings.py reads the settings
+    enable["Settings, Link, Tempo and MIDI:<br/>a Control Surface row set to LiveOSCQuery"]
+    %% no module: macOS, when the server in app/server.py first listens
+    firewall{"Does macOS ask about<br/>incoming connections?"}
+    %% no module: macOS
+    allow["Allow"]
+    %% the server of app/server.py answers on port 7120
+    check["Check: curl http://localhost:7120/?HOST_INFO"]
+    zip --> unzip --> quit --> move --> start --> enable --> firewall
+    firewall -->|yes| allow --> check
+    firewall -->|no| check
+```
 
-Requirements: macOS, and Ableton Live 12. Tested in Live 12.4.16 on macOS
-15.7.7; earlier versions of Live 12 are not tested, and Windows is not tested.
-
-1. Download `LiveOSCQuery-<version>.zip` from the release and unzip it. It
-   holds one folder, `LiveOSCQuery`.
-2. Quit Live.
-3. Move that folder into Live's Remote Scripts folder:
+1. **Download** `LiveOSCQuery-<version>.zip` from the
+   [Releases](https://github.com/gluon/LiveOSCQuery/releases) page.
+   No release is published yet. Until 0.1.0 is, build the same archive from
+   a clone of this repository with `python3 tools/package.py`, which writes
+   `dist/LiveOSCQuery-<version>.zip` ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md),
+   A release).
+2. **Unzip it** (double-click it in the Finder). It holds one folder,
+   `LiveOSCQuery`, with `__init__.py`, `app`, `vendor`, `LICENSE`,
+   `README.md` and `CHANGELOG.md` inside. Keep the folder whole and keep its
+   name: `vendor` holds the packages the script needs, which Live's Python
+   does not ship.
+3. **Quit Live.**
+4. **Move the folder** into Live's Remote Scripts folder, so that this file
+   exists:
 
    ```
-   ~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery
+   ~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery/__init__.py
    ```
 
-   Create `Remote Scripts` if it is not there. The folder must keep its name
-   and its contents: `vendor/` holds the packages the script needs, which
-   Live's Python does not ship.
-4. Start Live, and enable it (below).
+   Create `Remote Scripts` if it is not there. From the Terminal, if the
+   folder was unzipped in Downloads:
 
-Nothing to install with `pip`: Live runs the script with its own Python, and
-every package it needs is in the folder.
+   ```bash
+   mkdir -p ~/Music/Ableton/User\ Library/Remote\ Scripts
+   mv ~/Downloads/LiveOSCQuery ~/Music/Ableton/User\ Library/Remote\ Scripts/
+   ```
 
-**The macOS firewall.** If it is on, macOS asks once whether Live may accept
-incoming network connections, the first time the script serves. Allow it, or
-no other machine reaches the device; clients on the same Mac work either way.
-The answer is kept in System Settings, Network, Firewall, Options, under
-Ableton Live.
+   If you moved your User Library elsewhere in Live's settings, use the
+   `Remote Scripts` folder inside it.
+5. **Start Live and enable the script.** Open **Settings** (**Preferences**
+   in some versions), then **Link, Tempo & MIDI**. In a free **Control
+   Surface** row, choose **LiveOSCQuery**. Leave its **Input** and
+   **Output** on **None**: the script uses no MIDI port.
+6. **The macOS firewall.** If the firewall is on, macOS asks once whether
+   Live may accept incoming network connections, the first time the script
+   serves. Allow it, or no other machine reaches Live; programs on the same
+   Mac work either way. The answer is kept in System Settings, Network,
+   Firewall, Options, under Ableton Live.
+7. **Check that it works.** In the Terminal:
 
-**Updating.** Quit Live, delete the `LiveOSCQuery` folder from Remote
-Scripts, put the new one in its place, start Live. The settings are outside
-the folder and are kept. If the LiveOSCQuery row is empty, choose it again.
+   ```bash
+   curl -s "http://localhost:7120/?HOST_INFO"
+   ```
 
-**Uninstalling.** In Live, set the LiveOSCQuery row to None, quit Live, and
-delete the `LiveOSCQuery` folder from Remote Scripts. The settings, if you
-wrote any, are in `~/Library/Application Support/LiveOSCQuery`: delete that
-folder too.
+   The answer is one line of JSON that starts with
+   `{"NAME": "LiveOSCQuery", "OSC_TRANSPORT": "UDP", ...` and ends with
+   `"OSC_PORT": 7121}`. Then read the set's tempo:
 
-## Enabling it
+   ```bash
+   curl -s "http://localhost:7120/live/tempo?VALUE"
+   ```
 
-In Live: **Settings** (or **Preferences**) → **Link, Tempo & MIDI** → a free
-**Control Surface** row → choose **LiveOSCQuery**. Leave Input and Output on
-**None**: the script uses no MIDI port.
+   The answer is `{"VALUE": [120.0]}`, with your set's tempo. Last, check
+   that Live is found by its name (press ctrl-C after a few seconds):
 
-The device is then serving, and says so in Live's log:
+   ```bash
+   dns-sd -B _oscjson._tcp
+   ```
+
+   Expect a line with `Add` and `LiveOSCQuery`. You can also open the
+   [OSCQuery Inspector](https://github.com/gluon/oscq-inspector):
+   `LiveOSCQuery` appears in its list of devices.
+
+The script also writes what it does in Live's log,
+`~/Library/Preferences/Ableton/Live <version>/Log.txt`, each line starting
+with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
 LiveOSCQuery: LiveOSCQuery 0.1.0
-LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121
-LiveOSCQuery: announcement: announced LiveOSCQuery
+LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
+LiveOSCQuery: load: started in ... ms
+LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
 ```
-
-Live's log is at
-`~/Library/Preferences/Ableton/Live <version>/Log.txt`; every line of this
-script starts with `LiveOSCQuery: `.
 
 | | |
 | :- | :- |
-| Device name, announced over mDNS (`_oscjson._tcp`) | `LiveOSCQuery` |
+| Name, announced over mDNS (`_oscjson._tcp`) | `LiveOSCQuery` |
 | HTTP and WebSocket | port 7120 |
 | OSC over UDP | port 7121 |
 
 The ports avoid 11000 and 11001 (AbletonOSC) and 7110 and 7111 (the defaults
-of the core this is built on). A port already taken is retried every 2 s, and
-the log says so.
+of the library this is built on). The name and the ports can be changed:
+see [Settings](#settings).
+
+## Updating
+
+1. Quit Live.
+2. Delete the `LiveOSCQuery` folder from Remote Scripts.
+3. Put the new release's `LiveOSCQuery` folder in its place, as in step 4 of
+   the install.
+4. Start Live. If the Control Surface row is empty, choose LiveOSCQuery
+   again.
+
+Your settings are outside the script's folder and are kept.
+
+## Uninstalling
+
+1. In Live's Settings, Link, Tempo & MIDI, set the LiveOSCQuery row to
+   **None**.
+2. Quit Live.
+3. Delete the `LiveOSCQuery` folder from Remote Scripts.
+4. If you wrote settings, delete `~/Library/Application Support/LiveOSCQuery`
+   too.
+
+## Troubleshooting
+
+Start with what the script wrote in Live's log:
+
+```bash
+grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
+```
+
+| What you see | What it means, what to do |
+| :- | :- |
+| LiveOSCQuery is not in the Control Surface list | the folder is not where Live looks, or not under that name. It must be `~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery`, holding `__init__.py`. Restart Live after moving it |
+| No `LiveOSCQuery:` line at all | the script is not selected: choose it in a Control Surface row (step 5) |
+| `load: failed` and a traceback | the folder is incomplete or from another version: put the release's folder back whole |
+| `server not started (attempt N), retrying every 2 s` | a port is taken, by another program or another Live. `lsof -nP -i :7120 -i :7121` says which. Quit it, or set other ports in the [settings](#settings) |
+| `curl` answers nothing | no server on that port: read the log for one of the lines above; if you changed `http_port`, use that port |
+| `settings: ...` other than `no file` or `read` | the settings file has a fault: the line says which, and the default is used for it |
+| Served, but not found by name from another machine | the firewall refused Live (step 6), the settings say `"this machine"`, or the two machines are not on the same network: mDNS does not cross routers. `curl -s "http://<this Mac's address>:7120/?HOST_INFO"` from that machine tells which |
+| Found once, lost after a change of network (Wi-Fi, cable, address) | the device is announced again on the new address, `announcement: announced LiveOSCQuery` in the log (in under 5 s in a simulation inside Live; a real change is not checked yet). A client that follows the name finds it again; one that typed the old address does not |
+| Two Lives on one network | each needs its own `name` in its [settings](#settings), or a client cannot tell which one it follows |
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph live["Ableton Live"]
+        %% no module: Live's own objects, the Live Object Model, through Live's Python API
+        set[("The open set<br/>Live Object Model")]
+        %% __init__.py (the ControlSurface Live loads) and app/main.py (App)
+        script["LiveOSCQuery<br/>control surface script"]
+        %% app/live.py (LiveSide) and app/lom.py (Model), on Live's thread
+        side["Live's side<br/>tree, listeners, reads, writes"]
+        %% app/server.py (LiveServer), on vendor/prism-oscquery (OscQueryServer), its own thread
+        server["OSCQuery server<br/>7120: HTTP and WebSocket<br/>7121: OSC over UDP"]
+        script --> side
+        script --> server
+        side <--> set
+        side <--> server
+    end
+    %% vendor/prism-oscquery/src/prism_oscquery/net/announce.py, through vendor/zeroconf
+    mdns(["mDNS on the network<br/>_oscjson._tcp: LiveOSCQuery"])
+    subgraph clients["Clients"]
+        %% not in this repository: Max with the ossia package (ossia.client, ossia.remote)
+        max["Max"]
+        %% not in this repository
+        td["TouchDesigner"]
+        %% not in this repository
+        prism["PRISM Automation"]
+        %% not in this repository: github.com/gluon/oscq-inspector
+        inspector["OSCQuery Inspector"]
+    end
+    server -. announces its name .-> mdns
+    mdns -. finds it by name .-> clients
+    clients <-->|"HTTP: the tree and its values<br/>WebSocket: LISTEN, then each change<br/>OSC: the writes"| server
+```
+
+- **One component.** The server runs inside Live, in the control surface
+  script. No helper program, no driver, nothing else to start.
+- **The tree.** Every object, property and function of Live's Python API is
+  an address, under `/live`: `/live/tempo`,
+  `/live/tracks/0/mixer_device/volume/value`, `/live/scenes/3/fire`. Beside
+  it, at the root, the address schema shared by PRISM's DAW servers:
+  `/transport/tempo`, `/tracks/1/volume` in dB, `/tracks/1/fx/1/params/2`
+  from 0 to 1 (below, [What is exposed](#what-is-exposed)).
+- **What a client does.** It finds the device by its name over mDNS. It
+  reads the tree over HTTP (`GET /`), as JSON: every address with its type,
+  its range and its value. It sends `LISTEN` on the WebSocket for the
+  addresses it wants, and from then on receives each change of those, and
+  of nothing else. It writes a value as an OSC message, over UDP to port
+  7121 or on the WebSocket; writing a function's address calls it.
+- **Live's side.** A listener is added in Live only while a client listens to
+  that property, and removed when the last one stops. A property Live cannot
+  watch is read again at Live's tick instead. A write is applied on Live's
+  own thread.
 
 ## Settings
 
@@ -121,30 +260,59 @@ What was read is the first `settings:` line in Live's log. A file that is not
 JSON, a key it does not know or a value it does not take is said in the log,
 and the default is used for it: the script starts in every case.
 
-## Troubleshooting
-
-Every line the script writes in Live's log starts with `LiveOSCQuery: `:
-
-```
-grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
-```
-
-| What you see | What it means, what to do |
-| :- | :- |
-| LiveOSCQuery is not in the Control Surface list | the folder is not where Live looks, or not under that name: `~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery`, holding `__init__.py`. Restart Live after moving it |
-| `load: failed` and a traceback | the folder is incomplete or from another version: put the release's folder back whole |
-| `server not started (attempt N), retrying every 2 s` | a port is taken, by another program or another Live: `lsof -nP -i :7120 -i :7121` says which. Quit it, or set other ports in the settings |
-| `settings: ...` other than `no file` or `read` | the settings file has a fault: the line says which, and the default is used for it |
-| Served, but not found by name from another machine | the firewall refused Live (above), the settings say `"this machine"`, or the two machines are not on the same network: mDNS does not cross routers. `http://<this Mac's address>:7120/?HOST_INFO` from that machine tells which |
-| Found once, lost after a change of network (Wi-Fi, cable, address) | the device is announced again on the new address, `announcement: announced LiveOSCQuery` in the log (in under 5 s in a simulation inside Live; a real change is not checked yet); a client that follows the name finds it again, one that typed the old address does not |
-| Two Lives on one network | each needs its own `name` in its settings, or a client cannot tell which one it follows |
-
 ## What is exposed
 
-Two trees, side by side.
+Two trees, side by side: the common schema at the root, Live's object model
+under `/live`. A schema address has no value of its own: it is another name
+for one property of `/live`, converted where the units differ.
+
+```mermaid
+flowchart LR
+    %% the root of the tree app/server.py (LiveServer) serves
+    root(("/"))
+    %% app/schema.py: the common schema, its addresses (lom_of, aliases)
+    transport["/transport"]
+    %% app/schema.py: an alias of /live/tempo, conversion SAME
+    ttempo["/transport/tempo"]
+    %% app/schema.py: song.tracks, counted from 1
+    tracks["/tracks"]
+    %% app/schema.py: track 1 of the schema is track 0 of /live
+    t1["/tracks/1"]
+    %% app/schema.py: an alias of display_value, conversion DB
+    t1volume["/tracks/1/volume, in dB"]
+    %% app/schema.py: Guids, not an alias
+    t1guid["/tracks/1/guid"]
+    %% app/schema.py: the main track, /live/master_track
+    master["/master"]
+    %% app/lom.py (Model): Live's object model, from the song (schema.LIVE)
+    lom["/live"]
+    %% app/lom.py: Song.tempo
+    ltempo["/live/tempo"]
+    %% app/lom.py: song.tracks[0]
+    lt0["/live/tracks/0"]
+    %% app/lom.py: DeviceParameter.display_value of the track's volume
+    lvolume["/live/tracks/0/mixer_device/volume/display_value"]
+    %% app/schema.py, Guids: Track.set_data in the set itself
+    stored[("stored in the set")]
+    root --> transport --> ttempo
+    root --> tracks --> t1
+    t1 --> t1volume
+    t1 --> t1guid
+    root --> master
+    root --> lom
+    lom --> ltempo
+    lom --> lt0 --> lvolume
+    ttempo -. "same property" .-> ltempo
+    t1volume -. "same property" .-> lvolume
+    t1guid -. "no property of Live's" .-> stored
+```
+
+A write on `/transport/tempo` changes Live's tempo, and a client listening
+to `/live/tempo` receives it, and the other way round.
 
 **`/live`: Live's object model**, complete, starting at the song. `GET /live`
-gives it as OSCQuery JSON; `GET /live/tracks/0?VALUE` one subtree's values.
+gives it as OSCQuery JSON, values included; `GET /live/tracks/0` one subtree;
+`GET /live/tempo?VALUE` one value.
 Live's names are not addresses: a track is `/live/tracks/0` by index, and its
 name is in `DESCRIPTION`.
 
@@ -229,6 +397,7 @@ live.pulse("/live/start_playing")       # call a Live function without argument
 live.set("/tracks/1/volume", -6.0)      # the schema: the first track's volume, in dB
 
 print(live.get("/live/tempo"))          # the value this client holds: (124.0,)
+live.close()
 ```
 
 The callback fires when **somebody else** changes the tempo, or when Live
@@ -236,12 +405,14 @@ holds a value different from the one you wrote (a bound, a refusal). It does
 not fire on your own write: the device sends a writer no echo of its own value
 (see Deviations below). `get()` gives the value this client holds.
 
-Run it against the copy bundled here by putting the vendored packages on
-`sys.path` first, which `vendor_paths()` in `tools/live.py` does:
+To run it with the copy bundled in the release, put its packages first on
+`sys.path` (Python 3.11 or later, which the bundled packages require):
 
 ```python
-import sys; sys.path.insert(0, "/path/to/LiveOSCQuery/tools")
-import live; live.vendor_paths()         # prism-oscquery, websockets, zeroconf, ifaddr
+import sys
+folder = "/path/to/LiveOSCQuery"          # the folder of the release zip
+for p in ("vendor/prism-oscquery/src", "vendor/websockets", "vendor/zeroconf", "vendor/ifaddr"):
+    sys.path.insert(0, f"{folder}/{p}")
 ```
 
 Or install prism-oscquery 0.5.3 with its `mdns` extra from its own project.
@@ -250,7 +421,7 @@ Without a client library, the device speaks plain HTTP and OSC:
 
 ```bash
 curl -s "http://127.0.0.1:7120/live/tempo?VALUE"   # {"VALUE": [124.0]}
-oscsend 127.0.0.1 7121 /transport/tempo f 128.0    # a write, over OSC, on the schema's alias
+oscsend 127.0.0.1 7121 /transport/tempo f 128.0    # a write over OSC on the schema (oscsend comes with liblo)
 ```
 
 ### Max
@@ -327,7 +498,7 @@ a round of polling 139,758 properties of that set took 9.1 s.
 - **One Live set at a time**, the one open in the Live that runs the script.
 - **Reading the whole tree of a large set is expensive.** On the 64-track set
   above, `GET /` is 48 MB and takes about 3 s. Read the subtree you need
-  (`GET /tracks/0`), not the root, and keep the tree you read: a reading
+  (`GET /live/tracks/0`), not the root, and keep the tree you read: a reading
   carries an `ETag`, and the device answers 304 to a client that still holds
   it.
 - **`LISTEN` on everything of a large set costs seconds and memory**, and some
