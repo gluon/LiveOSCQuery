@@ -16,9 +16,10 @@ Every notable change of LiveOSCQuery. Format:
   alias of a property of Live's object model, converted where the units
   differ: a write on either changes the same property, and both report it.
   `docs/schema.md` is the table and says where it departs from the schema;
-  `tests/test_schema.py`, 27 tests.
+  `tests/test_schema.py`, 30 tests.
 - `/tracks/<n>/guid`, a track's identity stored in the set the first time a
-  client asks for it, and the setting `track_guid` to turn it off.
+  client reads it by its own address (`GET ?VALUE`), never on a `LISTEN` or
+  a reading of the tree, and the setting `track_guid` to turn it off.
 - `UNIT` on a leaf that has one.
 
 - Settings without editing Python, in

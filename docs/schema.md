@@ -59,21 +59,82 @@ Live gives a track no identity that lasts, so `/tracks/<n>/guid` is stored
 in the set, with `Track.set_data`, under `liveoscquery.guid`: saved with the
 set, read again when it is opened.
 
-- Written the first time a client reads that address (`GET
-  /tracks/<n>/guid`) or listens to it, never when a set loads, and never when
-  a client reads a container: a full `GET /` serves the guids already stored
-  and leaves the others without a value.
+- Written only when a client reads that address by itself: `GET
+  /tracks/<n>/guid?VALUE` (or `GET /tracks/<n>/guid`). Never when a set
+  loads, never when a client reads a container (a full `GET /` serves the
+  guids already stored and leaves the others without a value), and never on
+  a `LISTEN`.
+- A `LISTEN` on a guid not stored yet sends nothing, and keeps nothing in the
+  set; when a `GET` stores it, every client that listens to it receives it,
+  as any change of value. A `LISTEN` on a guid stored already sends nothing
+  either: it does not change.
+- A client that listens to every leaf of the tree, as prism-oscquery's Python
+  client does, so writes nothing into the set.
 - A set that is not saved keeps nothing: the guid lasts once the set is
   saved.
 - A duplicated track: if Live copies its stored data, the copy holds the same
   guid; the first track to hold it keeps it, the copy is given a new one the
-  first time it is asked for.
+  first time it is read.
 - `"track_guid": false` in the settings (README, Settings): nothing is
   written, and `/tracks/<n>/guid` is not served.
 
-A client that listens to every leaf of the tree, as prism-oscquery's Python
-client does, asks for every guid, and so writes one in every track; whether
-Live then counts the set as changed is to check in Live (below).
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> none: a track without one, or a copy of another track's
+    [*] --> stored: the set held one when it was opened
+    none --> none: LISTEN, GET of a container, the set loads
+    none --> stored: GET of the guid's own address, Track.set_data
+    stored --> stored: LISTEN, GET (nothing written again)
+    stored --> saved: the set is saved
+    saved --> stored: the set is opened again
+```
+
+`none` is served without a `VALUE`; `stored` and `saved` with the guid. Only
+the one arrow from `none` to `stored` writes into the set.
+
+## How a value goes both ways
+
+Both trees name the same property; Live's side holds one listener for it
+while any client listens to either address, and sends each change to both.
+
+```mermaid
+flowchart LR
+    A["client A<br/>LISTEN /tracks/1/volume"]
+    B["client B<br/>LISTEN /live/tracks/0/mixer_device/volume/display_value"]
+    S["LiveOSCQuery<br/>one value per address"]
+    L["Live's side<br/>one listener on display_value"]
+    P[("Live: track 1's volume")]
+    A <--> S
+    B <--> S
+    S <--> L
+    L <--> P
+```
+
+A write on the schema's address, by client A, while client B listens to the
+object model's:
+
+```mermaid
+sequenceDiagram
+    participant A as client A
+    participant S as LiveOSCQuery
+    participant L as Live's side
+    participant P as Live
+    participant B as client B
+    A->>S: /tracks/1/volume -6.0
+    S->>L: write, converted (none for dB)
+    L->>P: display_value = -6.0, keeps -6.0 as written
+    P-->>L: listener: a value close to -6.0, as Live stores it
+    L->>S: both addresses: -6.0, within 1e-4 of what was written
+    S->>B: /live/tracks/0/mixer_device/volume/display_value -6.0
+    Note over S,A: A wrote -6.0 and the value is -6.0: nothing is sent back to A
+```
+
+The same holds the other way, a write on `/live/...` reaching a client of
+`/tracks/1/volume`, and for every alias of the table, with its conversion:
+`tests/test_schema.py`, `BothWays`, on a fake set that stores its values in
+float32 as Live does. What Live itself does with a `display_value` written is
+not proven yet (below).
 
 ## Where it departs from the schema
 
@@ -101,8 +162,9 @@ tested. In Live, nothing yet. To check there:
 - That a listener on `display_value` reports when the fader moves, and under
   an envelope that plays.
 - `Track.set_data`: that a guid written is saved with the set and read again
-  at reopening; that loading a set and browsing the tree mark nothing as
-  changed; that Live copies the data with a duplicated track, or not.
+  at reopening; that loading a set, browsing the tree and listening to every
+  guid mark nothing as changed; that Live copies the data with a duplicated
+  track, or not.
 - The figures of the README, Performance, were measured before the schema:
   the tree now holds more leaves (about one per device parameter more), and
   its full reading and `LISTEN` on everything cost more. The benches are to

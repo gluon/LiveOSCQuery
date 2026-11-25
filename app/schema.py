@@ -14,7 +14,8 @@ of the property reaches the clients of both (docs/schema.md is the table).
 
 The one leaf that is not an alias is /tracks/<n>/guid: Live gives a track no
 identity that lasts, so one is stored in the set with Track.set_data, the
-first time a client reads or listens to it, never when a set loads (Guids).
+first time a client reads it by its own address (GET ?VALUE), never when a
+set loads, a container is read or a client listens (Guids).
 
 Everything here runs on Live's thread, except the address functions, which
 are pure.
@@ -293,11 +294,12 @@ class Guids:
     Track.set_data under GUID_KEY, so that it is saved with the set and read
     again when the set is opened.
 
-    A guid is written only by ensure(), which runs when a client reads or
-    listens to /tracks/<n>/guid: loading a set or reading the whole tree
-    writes nothing. A track whose stored guid another track already holds
-    (Live copies set_data with a duplicated track) is given a new one, the
-    first time it is asked for; the track that held it first keeps it."""
+    A guid is written only by ensure(), which runs when a client reads
+    /tracks/<n>/guid by its own address (GET ?VALUE): loading a set, reading
+    a container or listening writes nothing. A track whose stored guid
+    another track already holds (Live copies set_data with a duplicated
+    track) is given a new one, the first time it is read; the track that
+    held it first keeps it."""
 
     def __init__(self, write=True):
         self.write = write          # settings.json "track_guid": off, nothing is written or published

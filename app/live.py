@@ -232,20 +232,21 @@ class LiveSide:
             self.server.set_fresh(each, True)
 
     def _listen_guid(self, address, on):
-        """/tracks/<n>/guid: stored in the set the first time a client listens."""
+        """/tracks/<n>/guid: a LISTEN never stores a guid, so that a client
+        listening to every leaf changes nothing in the set. A guid stored
+        already is kept fresh: it does not change. One not stored yet is left
+        unread, so that a GET ?VALUE still reaches Live and stores it; the
+        listeners get it then, as any change of value."""
         guids = self.model.guids
         node = schema.track_of_guid(self.model, address)
         if guids is None or node is None:
             return
-        if on:
-            try:
-                guid = guids.ensure(node)
-            except Exception as e:
-                self._say(f"guid of {node.path} not stored: {e!r}")
-                return
-            if guid is not None:
-                self.server.from_live(address, (guid,))
-        self.server.set_fresh(address, on)
+        if not on:
+            self.server.set_fresh(address, False)
+            return
+        guids.seen(node)
+        if guids.value(node) is not None:
+            self.server.set_fresh(address, True)
 
     def _stop(self, node, name, why, quiet=False):
         if node.listening and name in node.listening:

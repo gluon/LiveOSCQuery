@@ -150,15 +150,17 @@ Setup: the Inspector, as in section 2. Live on a set with at least one track hol
    Expected: the row follows from 0 to 1 over the knob's range; at 0.5 the knob is halfway in Live's own value.
 4. Write true on `/transport/play`, then true on `/transport/stop`.
    Expected: Live plays, then stops; `/live/is_playing` follows.
-5. Select `/tracks/1/guid` and read its value (JSON tab, or `curl -s http://localhost:7120/tracks/1/guid?VALUE`).
-   Expected: 32 hexadecimal characters. Save the set, close it, open it again: the same value.
-6. Open a set and browse its whole tree in the Inspector without pinning anything, then close the set.
+5. On a new set, saved once, pin `/tracks/1/guid` (a `LISTEN`).
+   Expected: the row shows no value. Close the set: Live does not ask to save. If the Inspector reads a value when it pins (a `GET`), the guid is stored and the row shows it: note it, it is the Inspector's read and not the `LISTEN`.
+6. Open it again, pin `/tracks/1/guid`, then read its value by its own address: `curl -s http://localhost:7120/tracks/1/guid?VALUE`.
+   Expected: 32 hexadecimal characters, and the pinned row shows the same value. Save the set, close it, open it again, read it again: the same value.
+7. Open a set and browse its whole tree in the Inspector, pinning every `/tracks/<n>/guid`, then close the set.
    Expected: Live does not ask to save. If it does, note it: something wrote into the set ([schema.md](schema.md), the track's identity).
-7. Duplicate track 1 in Live, then read `/tracks/2/guid`.
+8. Duplicate track 1 in Live, then read `/tracks/2/guid`.
    Expected: a value other than track 1's.
-8. No traceback.
+9. No traceback.
 
-Proves: the schema's aliases in Live, the dB of `display_value` read and written, the guid stored in the set and nothing written by browsing. The table is [schema.md](schema.md).
+Proves: the schema's aliases in Live, the dB of `display_value` read and written, the guid stored in the set by a read of its own address, and nothing written by browsing or by a `LISTEN`. The table is [schema.md](schema.md).
 
 ## 8. From another machine (optional)
 

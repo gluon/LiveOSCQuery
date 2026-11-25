@@ -112,7 +112,7 @@ script's folder, so that installing a new release keeps them:
 | `http_port` | `7120` | HTTP and WebSocket: a whole number from 1024 to 65535 |
 | `osc_port` | `7121` | OSC over UDP: the same, not the HTTP port |
 | `network` | `all` | `"all"`: any machine on the network connects and finds the device by name. `"this machine"`: only clients on this Mac |
-| `track_guid` | `true` | `true`: a track's identity, `/tracks/<n>/guid`, is stored in the set the first time a client asks for it, and kept once the set is saved. `false`: nothing is stored, and the guid is not served |
+| `track_guid` | `true` | `true`: a track's identity, `/tracks/<n>/guid`, is stored in the set the first time a client reads it by its own address (`GET /tracks/<n>/guid?VALUE`), and kept once the set is saved; reading the tree or a `LISTEN` stores nothing. `false`: nothing is stored, and the guid is not served |
 
 There is no file until you write one, and every key may be left out: a key
 left out keeps its default. The file is read when the script starts: when Live

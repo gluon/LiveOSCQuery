@@ -139,8 +139,8 @@ Written and tested outside Live, 2026-11-25 (`app/schema.py`,
 `tests/test_schema.py`, the table in [schema.md](schema.md)). Not run in
 Live: section 7b of the acceptance, and what [schema.md](schema.md), Not
 proven yet, lists (the dB of `display_value` when written, the guid kept
-across a save, nothing written by browsing). The performance figures were
-measured before it and are to measure again.
+across a save, nothing written by browsing or by a `LISTEN`). The
+performance figures were measured before it and are to measure again.
 
 ### Not proven on 0.5.3, and not a criterion
 

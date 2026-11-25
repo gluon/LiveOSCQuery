@@ -521,11 +521,65 @@ class Guid(unittest.TestCase):
         self.assertEqual(len(Track.writes), 1)
         self.assertEqual(self.s.song.tracks[1].get_data(schema.GUID_KEY, None), None, "the other track untouched")
 
-    def test_written_when_a_client_listens(self):
+    def get(self, address):
+        """GET <address>?VALUE through the server's HTTP answer, Live's side ticking meanwhile."""
+        class Request:
+            def __init__(self, path):
+                self.path, self.headers = path, {}
+
+        async def run():
+            answer = asyncio.ensure_future(self.s.server._http(None, Request(f"{address}?VALUE")))
+            for _ in range(200):
+                if answer.done():
+                    break
+                await asyncio.sleep(0)
+                self.s.live.tick()
+            return await answer
+        response = asyncio.run(run())
+        self.s.settle()
+        return response
+
+    def test_written_by_a_get_of_its_value(self):
+        response = self.get("/tracks/2/guid")
+        self.assertEqual(response.status_code, 200)
+        stored = self.s.song.tracks[1].get_data(schema.GUID_KEY, None)
+        self.assertRegex(stored, r"^[0-9a-f]{32}$")
+        self.assertEqual(json.loads(response.body)["VALUE"], [stored])
+        self.assertEqual(Track.writes, [(self.s.song.tracks[1]._live_ptr, schema.GUID_KEY, stored)])
+
+    def test_a_listen_writes_nothing_and_sends_nothing_until_a_get_stores_it(self):
         self.s.connect("c")
         self.s.listen("c", "/tracks/2/guid")
+        self.assertEqual(Track.writes, [])
+        self.assertEqual(self.s.guids.written, 0)
+        self.assertEqual(values_of(self.s.take("c"), "/tracks/2/guid"), [])
+        self.assertIsNone(self.s.value("/tracks/2/guid"))
+        self.assertEqual(self.s.server._not_fresh("/tracks/2/guid"), ["/tracks/2/guid"], "a GET still asks Live")
+        self.s.connect("other")
+        response = self.get("/tracks/2/guid")
+        stored = self.s.song.tracks[1].get_data(schema.GUID_KEY, None)
+        self.assertEqual(json.loads(response.body)["VALUE"], [stored])
         self.assertEqual(len(Track.writes), 1)
-        self.assertEqual(self.s.value("/tracks/2/guid"), (self.s.song.tracks[1].get_data(schema.GUID_KEY, ""),))
+        self.assertEqual(values_of(self.s.take("c"), "/tracks/2/guid"), [stored], "the listener gets it once it exists")
+        self.assertEqual(values_of(self.s.take("other"), "/tracks/2/guid"), [], "a client not listening gets nothing")
+
+    def test_a_client_listening_to_every_leaf_writes_no_guid(self):
+        self.s.connect("c")
+        self.s.listen("c", *sorted(self.s.server.core.leaves))
+        self.assertEqual(Track.writes, [])
+        self.assertEqual(self.s.guids.written, 0)
+        self.assertEqual([a for a, _ in self.s.take("c") if a.endswith("/guid")], [])
+        for t in self.s.song.tracks:
+            self.assertIsNone(t.get_data(schema.GUID_KEY, None))
+
+    def test_a_listen_on_a_stored_guid_writes_nothing_and_a_get_reads_it_back(self):
+        Track.writes.clear()
+        self.s = Set(stored=("b" * 32, ""))
+        self.s.connect("c")
+        self.s.listen("c", "/tracks/1/guid", "/tracks/2/guid")
+        self.assertEqual(json.loads(self.get("/tracks/1/guid").body)["VALUE"], ["b" * 32])
+        self.assertEqual(Track.writes, [])
+        self.assertEqual(values_of(self.s.take("c"), "/tracks/1/guid"), [], "unchanged: nothing to send")
 
     def test_a_stored_guid_is_served_when_the_set_loads_and_not_written_again(self):
         Track.writes.clear()
