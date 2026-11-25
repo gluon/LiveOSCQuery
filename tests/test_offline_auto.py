@@ -88,6 +88,47 @@ class Connection(unittest.TestCase):
         self.assertIs(c.ws.state, State.CLOSED)
 
 
+class Answers(unittest.TestCase):
+    """The questions go to a file, the answers come back in one."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = (auto.QUESTION, auto.ANSWER)
+        auto.QUESTION = os.path.join(self.tmp.name, "question.json")
+        auto.ANSWER = os.path.join(self.tmp.name, "answer-{n}.txt")
+
+    def tearDown(self):
+        auto.QUESTION, auto.ANSWER = self.saved
+        self.tmp.cleanup()
+
+    def answer_later(self, *texts):
+        def run():
+            for text in texts:
+                while not os.path.exists(auto.QUESTION):
+                    threading.Event().wait(0.05)
+                n = json.loads(auto.read_text(auto.QUESTION))["n"]
+                with open(auto.ANSWER.format(n=n), "w") as f:
+                    f.write(text)
+                threading.Event().wait(0.5)
+        threading.Thread(target=run, daemon=True).start()
+
+    def test_a_yes_or_no_comes_back_from_the_file(self):
+        self.answer_later("n\n")
+        self.assertFalse(auto.ask("Did Live ask?"))
+        self.assertFalse(os.path.exists(auto.QUESTION))
+        self.answer_later("Y")
+        self.assertTrue(auto.ask("Again?"))
+
+    def test_an_answer_it_does_not_take_is_asked_for_again(self):
+        self.answer_later("maybe", "done")
+        self.assertEqual(auto.channel("Press Cmd-S", ["done"]), "done")
+
+    def test_no_answer_stops_after_the_wait(self):
+        with self.assertRaises(RuntimeError):
+            auto.channel("Anyone?", ["y", "n"], wait=0.5)
+        self.assertFalse(os.path.exists(auto.QUESTION))
+
+
 class Restore(unittest.TestCase):
     """restore() on folders standing for Remote Scripts, the settings and the lock."""
 

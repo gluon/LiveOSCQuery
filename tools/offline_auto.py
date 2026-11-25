@@ -3,7 +3,7 @@
 Live 12, and every check OSCQuery itself can drive.
 
     .venv/bin/python tools/offline_auto.py --dry-run     # what the run needs; changes nothing
-    .venv/bin/python tools/offline_auto.py               # the run, Julien Bayle at the Mac
+    .venv/bin/python tools/offline_auto.py --yes         # the run, Julien Bayle at the Mac
     .venv/bin/python tools/offline_auto.py --restore     # puts back what an interrupted run left
 
 Run only when Julien Bayle is at the Mac and says so (bench lock, rule 8):
@@ -20,11 +20,19 @@ The run, in order, under the bench lock:
      the first log lines, HOST_INFO, and the name over mDNS on this Mac.
   D. The track's guid, on the set as it was opened: reading the whole tree
      and listening to every leaf write nothing; a LISTEN on a guid sends
-     nothing until a GET of it stores it; the guid is kept once the set is
-     saved and opened again; a duplicated track is given a new one. The set
-     is saved with Cmd-S sent to Live (System Events), and closed by opening
-     the second copy: Live asks to save only a set it counts as changed, and
-     the script asks JB whether it did.
+     nothing until a GET of it stores it. Then two save tests, each with its
+     own PASS or FAIL line and the guid before and after:
+       SAVE.1  the guid alone, the set otherwise untouched: Cmd-S (does it
+               write the file? its mtime before and after), close (did Live
+               ask to save? JB says), reopen: is the guid still there?
+       SAVE.2  on a fresh copy, the guid plus one real change (track 2
+               renamed through OSCQuery): Cmd-S, close, reopen: the same guid?
+     The guid after a reopen is read from what the track stores, before any
+     GET, since a GET would store a new one. LiveOSCQuery is not changed to
+     force a save: the run reports what Live does. Last, on the copy saved
+     with a change, a duplicated track is given a new guid, kept after a
+     save. Cmd-S goes to Live through System Events; if macOS refuses it, JB
+     presses it. A set closes when the second copy opens.
   B. The settings, each written then read by a reload of the script (the
      .reload file, no dialog): name and ports, this machine only, a file it
      does not take, track_guid off, no file.
@@ -45,7 +53,12 @@ What stays manual, and why:
     answer them; JB does.
   - Whether Live asked to save when a set closes: Live gives no script a
     way to know whether its set counts as changed, and its dialog is not
-    readable from here. The script asks JB, yes or no, at each close.
+    readable from here. The script asks JB, yes or no.
+
+Questions go through files, not the terminal: the script writes
+bench/out/offline-auto-question.json and waits (30 minutes at most, then
+stops and restores) for bench/out/offline-auto-answer-<n>.txt, holding
+JB's answer: y, n, or done.
   - Choosing LiveOSCQuery as a control surface, if Live's settings lost it:
     Live keeps the choice by name, so the archive under the same name is
     expected to be picked up; if it is not served in 3 minutes the script
@@ -102,18 +115,49 @@ def say(text=""):
     print(time.strftime("%H:%M:%S"), " ", text, flush=True)
 
 
-def ask(question, yes):
-    """A question to JB in the terminal: True for yes."""
-    if yes is not None:
-        return yes
-    while True:
-        answer = input(f"\n>>> {question} [y/n] ").strip().lower()
-        if answer in ("y", "yes", "n", "no"):
-            return answer.startswith("y")
+# Questions to JB go through files, not the terminal: the script writes
+# QUESTION and waits for ANSWER with its number, which holds JB's reply.
+QUESTION = os.path.join(ROOT, "bench", "out", "offline-auto-question.json")
+ANSWER = os.path.join(ROOT, "bench", "out", "offline-auto-answer-{n}.txt")
+WAIT = 30 * 60              # seconds an answer may take before the run stops and restores
+_asked = [0]
+
+
+def channel(text, choices, wait=None):
+    """Ask JB `text`; the answer, one of `choices`, read from ANSWER."""
+    _asked[0] += 1
+    n = _asked[0]
+    path = ANSWER.format(n=n)
+    if os.path.exists(path):
+        os.remove(path)
+    with open(QUESTION, "w", encoding="utf-8") as f:
+        json.dump({"n": n, "question": text, "choices": choices, "answer_file": path}, f)
+    say(f"QUESTION {n}: {text} [{'/'.join(choices)}]")
+    end = time.monotonic() + (WAIT if wait is None else wait)
+    while time.monotonic() < end:
+        if os.path.exists(path):
+            answer = read_text(path).strip().lower()
+            os.remove(path)
+            if answer in choices:
+                if os.path.exists(QUESTION):
+                    os.remove(QUESTION)
+                say(f"ANSWER {n}: {answer}")
+                return answer
+            say(f"ANSWER {n} not understood: {answer!r}; expected one of {choices}")
+        time.sleep(0.3)
+    if os.path.exists(QUESTION):
+        os.remove(QUESTION)
+    raise RuntimeError(f"no answer to question {n} in {(WAIT if wait is None else wait) / 60:g} minutes")
+
+
+def ask(question):
+    """A yes or no question to JB: True for yes."""
+    return channel(question, ["y", "n"]) == "y"
 
 
 def wait_enter(text):
-    input(f"\n>>> {text}, then press Enter ")
+    """Something JB does, then says done."""
+    channel(text, ["done"])
 
 
 # --- pure helpers, tested in tests/test_offline_auto.py ----------------------
@@ -259,6 +303,7 @@ class Run:
         self.tail = None
         self.pid = None
         self.sets = []
+        self.current = None
 
     # results
     def check(self, ident, what, ok, seen, expected=None):
@@ -314,41 +359,47 @@ class Run:
         info = self.serving()
         while info is None:
             wait_enter("LiveOSCQuery does not serve: in Live, Settings, Link, Tempo & MIDI, choose LiveOSCQuery "
-                       "in a Control Surface row")
+                       "in a Control Surface row, then say done")
             info = self.serving(timeout=60)
         return info
 
-    def open_set(self, set_path, changed_expected):
-        """Open `set_path` in the running Live: the open set closes. JB says whether Live asked to save it."""
+    def open_set(self, set_path, question=False):
+        """Open `set_path` in the running Live: the open set closes. With `question`, JB says
+        whether Live asked to save the set it closed (True or False); else None."""
         mark = live.LogTail(self.log_path)
-        say(f"opening {os.path.basename(set_path)}: if Live asks to save the set it closes, answer Don't Save")
+        closing = self.current
+        say(f"opening {os.path.basename(set_path)}: if Live asks to save "
+            f"{os.path.basename(closing) if closing else 'the set it closes'}, click Don't Save")
         subprocess.run(["open", "-a", LIVE_APP, set_path], check=True)
         found = mark.wait_for("tree:", 120.0)
         if not found:
-            wait_enter(f"Is {os.path.basename(set_path)} open in Live")
-        asked = ask("Did Live ask whether to save the set it closed?", self.a.answer)
+            wait_enter(f"Is {os.path.basename(set_path)} open in Live? Say done once it is")
+        self.current = set_path
+        asked = ask(f"When {os.path.basename(closing)} closed, did Live ask whether to save it?") if question else None
         if self.serving(timeout=60) is None:
             raise RuntimeError("LiveOSCQuery does not serve after the set was opened")
         time.sleep(1.0)
         return asked
 
-    def save_set(self, als):
+    def save(self, als):
+        """Cmd-S to Live, then up to 10 s for the file to change. Facts, never an error: a set Live
+        does not count as changed may not be written, and that is what is measured."""
         before = os.path.getmtime(als)
         script = [f'tell application "{os.path.basename(LIVE_APP)[:-4]}" to activate',
                   'delay 0.5', 'tell application "System Events" to keystroke "s" using command down']
-        subprocess.run(["osascript"] + sum((["-e", line] for line in script), []), capture_output=True, text=True)
-        end = time.monotonic() + 20
-        while time.monotonic() < end:
-            if os.path.getmtime(als) != before:
-                return "Cmd-S sent"
+        r = subprocess.run(["osascript"] + sum((["-e", line] for line in script), []), capture_output=True, text=True)
+        by = "keystroke"
+        if r.returncode != 0:
+            say(f"macOS refused the keystroke: {r.stderr.strip()[:120]}")
+            wait_enter(f"Click Live's window ({os.path.basename(als)} is open) and press Cmd-S once, then say done")
+            by = "JB"
+        end = time.monotonic() + 10
+        while time.monotonic() < end and os.path.getmtime(als) == before:
             time.sleep(0.3)
-        wait_enter("The keystroke did not save the set (macOS may have refused it): press Cmd-S in Live")
-        end = time.monotonic() + 120
-        while time.monotonic() < end:
-            if os.path.getmtime(als) != before:
-                return "Cmd-S by JB"
-            time.sleep(0.3)
-        raise RuntimeError(f"{als} was not saved")
+        after = os.path.getmtime(als)
+        stamp = lambda t: time.strftime("%H:%M:%S", time.localtime(t))  # noqa: E731
+        return {"cmd_s_by": by, "file_written": after != before,
+                "mtime_before": stamp(before), "mtime_after": stamp(after)}
 
     def quit_live(self):
         if not self.pid:
@@ -394,7 +445,7 @@ class Run:
             z.extractall(REMOTE)
         listing = sorted(os.listdir(TARGET))
         self.check("A.2", "installed folder", listing == LISTED, " ".join(listing), " ".join(LISTED))
-        for name in ("guid-check", "other"):
+        for name in ("guid-check", "other", "change"):
             dest = os.path.join(self.dir, f"{name} Project")
             shutil.copytree(BASE_SET, dest, ignore=shutil.ignore_patterns("Backup", "test.als"))
             als = os.path.join(dest, f"{name}.als")
@@ -403,6 +454,7 @@ class Run:
         self.log_path = find_log()
         self.tail = live.LogTail(self.log_path)
         info = self.start_live(self.sets[0])
+        self.current = self.sets[0]
         self.check("A.3", "HOST_INFO", info.get("OSC_PORT") == 7121, {k: info.get(k) for k in ("NAME", "OSC_PORT")})
         lines = self.ours()
         version = package.version()
@@ -434,10 +486,10 @@ class Run:
                    status == 200 and not guids_seen and self.written() == before and self.stored() == first,
                    f"{len(everything)} leaves listened, guid values received {len(guids_seen)}, "
                    f"guids written {self.written() - before}")
-        asked = self.open_set(self.sets[1], changed_expected=False)
+        asked = self.open_set(self.sets[1], question=True)
         self.check("D.1", "Live asked to save the set after reading and listening", asked is False,
                    "asked" if asked else "not asked", "not asked")
-        self.open_set(self.sets[0], changed_expected=False)
+        self.open_set(self.sets[0])
 
         with Client() as c:
             c.listen("/tracks/1/guid")
@@ -448,16 +500,49 @@ class Run:
         self.check("D.2", "GET ?VALUE gives a guid", is_guid(g1), g1)
         self.check("D.2", "the listener receives it once stored", late == [g1], late, [g1])
         self.check("D.2", "stored in track 1", (self.stored() or [None])[0] == g1, self.stored())
-        how = self.save_set(self.sets[0])
-        self.check("D.2", "set saved", True, how)
-        asked = self.open_set(self.sets[1], changed_expected=False)
-        self.check("D.2", "Live asked to save a set just saved", asked is False, "asked" if asked else "not asked")
-        self.open_set(self.sets[0], changed_expected=False)
-        before = self.written()
-        again = value("/tracks/1/guid")
-        self.check("D.2", "the guid after save and reopen", again == g1 and self.written() == before,
-                   f"{again}, guids written by the GET: {self.written() - before}", g1)
+        self.save_alone(g1)
+        self.save_with_change()
+        self.duplicate()
 
+    def kept(self, als, ident, what, guid_before, extra):
+        """Close `als` (Live asked to save it? JB says), open it again, and read what track 1 stores,
+        on Live's side and before any GET: a GET of a guid not stored would store a new one."""
+        asked = self.open_set(self.sets[1], question=True)
+        self.open_set(als)
+        guid_after = (self.stored() or [None])[0]
+        facts = dict(extra, guid_before=guid_before, guid_after=guid_after,
+                     asked_to_save_on_close=asked)
+        self.check(ident, what, guid_after == guid_before, facts)
+        return facts
+
+    def save_alone(self, g1):
+        """SAVE.1: the guid alone, the set otherwise untouched, then Cmd-S, close, reopen."""
+        facts = self.save(self.sets[0])
+        self.check("SAVE.1", "Cmd-S wrote the file, guid alone", None, facts)
+        self.kept(self.sets[0], "SAVE.1", "guid alone, set otherwise untouched: the same guid after reopen",
+                  g1, facts)
+
+    def save_with_change(self):
+        """SAVE.2: on a fresh copy, the guid plus one real change (a track's name, through
+        OSCQuery), then Cmd-S, close, reopen."""
+        self.open_set(self.sets[2])
+        g = value("/tracks/1/guid")
+        name = "LiveOSCQuery save test"
+        with Client() as c:
+            c.write("/tracks/2/name", name)
+            time.sleep(0.8)
+        changed = value("/tracks/2/name")
+        facts = self.save(self.sets[2])
+        facts.update(change="/tracks/2/name", name_before_save=changed)
+        self.check("SAVE.2", "Cmd-S wrote the file, guid plus one change", None, facts)
+        facts = self.kept(self.sets[2], "SAVE.2", "guid plus one real change: the same guid after reopen", g, facts)
+        self.check("SAVE.2", "the change itself kept after reopen", value("/tracks/2/name") == name,
+                   value("/tracks/2/name"), name)
+
+    def duplicate(self):
+        """D.3, on the copy saved with a change: a duplicated track is given a new guid."""
+        first = self.stored()
+        g1 = value("/tracks/1/guid")
         with Client() as c:
             c.write("/live/duplicate_track", 0)
             time.sleep(0.5)
@@ -472,12 +557,11 @@ class Run:
         g1b = value("/tracks/1/guid")
         self.check("D.3", "the duplicate is given a new guid", is_guid(g2) and g2 != g1 and g1b == g1,
                    f"track 1 {g1b}, track 2 {g2}")
-        self.save_set(self.sets[0])
-        self.open_set(self.sets[1], changed_expected=False)
-        self.open_set(self.sets[0], changed_expected=False)
-        self.check("D.3", "both kept after save and reopen",
-                   value("/tracks/1/guid") == g1 and value("/tracks/2/guid") == g2,
-                   [value("/tracks/1/guid"), value("/tracks/2/guid")], [g1, g2])
+        facts = self.save(self.sets[2])
+        self.open_set(self.sets[1])
+        self.open_set(self.sets[2])
+        kept = (self.stored() or [None, None])[:2]
+        self.check("D.3", "both kept after save and reopen", kept == [g1, g2], dict(facts, stored=kept), [g1, g2])
 
     # B. the settings
     def setting(self, text, needle):
@@ -614,7 +698,7 @@ class Run:
                 self.check("E.1", "no traceback in LiveOSCQuery's lines", self.tracebacks() == 0, self.tracebacks())
             quit_ok = self.quit_live()
             if not quit_ok:
-                wait_enter("Live did not quit: quit it (Don't Save)")
+                wait_enter("Live did not quit: quit it (Don't Save), then say done")
             restore(self.state)
         verdict = "PASSED" if not failed and all(r["ok"] is not False for r in self.results) else "NOT PASSED"
         out = {"stamp": self.stamp, "commit": package.git("rev-parse", "--short", "HEAD").strip(),
@@ -650,6 +734,8 @@ def restore(state):
         done.append("bench lock given back")
     if os.path.exists(STATE):
         os.remove(STATE)
+    if os.path.exists(QUESTION):
+        os.remove(QUESTION)
     for line in done:
         say(line)
 
@@ -736,7 +822,8 @@ def main():
         for problem in problems:
             say(f"STOPPED: {problem}")
         return 1
-    if not a.yes and not ask("Julien Bayle is at the Mac to answer Live's and macOS's dialogs: start?", None):
+    if not a.yes:
+        say("start with --yes, once Julien Bayle is at the Mac and has said so")
         return 1
     return Run(a).run()
 
