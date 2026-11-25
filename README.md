@@ -48,6 +48,8 @@ In Live: **Settings** (or **Preferences**) → **Link, Tempo & MIDI** → a free
 The device is then serving, and says so in Live's log:
 
 ```
+LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
+LiveOSCQuery: LiveOSCQuery 0.1.0
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121
 LiveOSCQuery: announcement: announced LiveOSCQuery
 ```
@@ -65,6 +67,38 @@ script starts with `LiveOSCQuery: `.
 The ports avoid 11000 and 11001 (AbletonOSC) and 7110 and 7111 (the defaults
 of the core this is built on). A port already taken is retried every 2 s, and
 the log says so.
+
+## Settings
+
+The name, the ports and who may connect are set in one file, outside the
+script's folder, so that installing a new release keeps them:
+
+```
+~/Library/Application Support/LiveOSCQuery/settings.json
+```
+
+```json
+{
+  "name": "LiveOSCQuery",
+  "http_port": 7120,
+  "osc_port": 7121,
+  "network": "all"
+}
+```
+
+| Key | Default | What it takes |
+| :- | :- | :- |
+| `name` | `LiveOSCQuery` | the name announced over mDNS and in `HOST_INFO`: 1 to 63 bytes, no dot. Two Lives on one network need two names |
+| `http_port` | `7120` | HTTP and WebSocket: a whole number from 1024 to 65535 |
+| `osc_port` | `7121` | OSC over UDP: the same, not the HTTP port |
+| `network` | `all` | `"all"`: any machine on the network connects and finds the device by name. `"this machine"`: only clients on this Mac |
+
+There is no file until you write one, and every key may be left out: a key
+left out keeps its default. The file is read when the script starts: when Live
+starts, or when you set the LiveOSCQuery row to None and back to LiveOSCQuery.
+What was read is the first `settings:` line in Live's log. A file that is not
+JSON, a key it does not know or a value it does not take is said in the log,
+and the default is used for it: the script starts in every case.
 
 ## What is exposed
 

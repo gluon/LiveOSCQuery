@@ -8,6 +8,14 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Added
 
+- Settings without editing Python, in
+  `~/Library/Application Support/LiveOSCQuery/settings.json`: the device name,
+  the two ports, and `network`, `"all"` or `"this machine"`. A file that
+  cannot be read or a value it does not take is logged and its default used.
+  README, Settings.
+- The version, defined once in `app/settings.py`, is the line
+  `LiveOSCQuery 0.1.0` in Live's log when the script starts, and `version` in
+  `tools/live.py stats`.
 - The bundled OSCQuery library moves to prism-oscquery 0.5.3 (MIT), by way of
   0.5.0 and 0.5.1. Since 0.5.0 the server takes the listeners
   (`on_listen()`), the writes (`on_write(defer=True)` and `applied()`) and the

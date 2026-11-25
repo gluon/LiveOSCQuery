@@ -63,7 +63,7 @@ Windows and Linux are not tested.
 ## Not ready yet
 
 This release cannot go out until what follows is done. Each item says where
-it stands on 2026-11-22; none of it is proven by this draft. Julien Bayle
+it stands on 2026-11-25; none of it is proven by this draft. Julien Bayle
 then makes the repository public and publishes the release himself.
 
 ### Checks by hand, in Live
@@ -94,10 +94,11 @@ the late values needs a run in Live.
 
 - Settings without editing Python, in one documented file that an update
   does not overwrite: the device name, the ports, and network access, open by
-  default, with a setting for this machine only. Not written: the name and
-  the ports are constants in `app/main.py`.
-- The version defined once in the code and written to Log.txt at load: not
-  done. `CHANGELOG.md` has no 0.1.0 section yet, only Unreleased.
+  default, with a setting for this machine only. Written and tested outside
+  Live, 2026-11-25 (README, Settings); not yet proven in Live: each setting
+  read, and `"this machine"` refusing a client from another machine.
+- The version defined once in the code and written to Log.txt at load:
+  written, 2026-11-25; not yet seen in Live's log.
 - A packaging command that builds `LiveOSCQuery-0.1.0.zip`, with a test that
   lists the archive and fails on anything Live does not need: not written.
 - `checks/install.md`, the check by hand of that archive: not written.

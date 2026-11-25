@@ -34,9 +34,10 @@ from .live import LiveSide
 from .lom import Model
 from .paths import ROOT
 from .server import LiveServer
+from .settings import DEFAULTS, VERSION
 
-NAME = "LiveOSCQuery"
-HTTP_PORT, OSC_PORT = 7120, 7121
+NAME = DEFAULTS["name"]
+HTTP_PORT, OSC_PORT = DEFAULTS["http_port"], DEFAULTS["osc_port"]
 RETRY = 2.0                 # seconds between two attempts to open the ports
 SAMPLES = 4096
 PUMP_MS = 5                 # interval of the pump's Live.Base.Timer; it fires at most about 100 times a second
@@ -63,6 +64,7 @@ class App:
     def __init__(self, host, name=NAME, http_port=HTTP_PORT, osc_port=OSC_PORT, listen="", folder=ROOT):
         self.host = host
         self.log = host.log
+        self.log(f"LiveOSCQuery {VERSION}")
         self.song = song_of(host)
         self.logs = logs.Bridge(host.log).install()
         self.inbox = queue.SimpleQueue()
@@ -206,6 +208,7 @@ class App:
             "dequeued_to_applied": _summary([p - d for a, f, d, p in lat]),
         }
         return {
+            "version": VERSION,
             "uptime_s": time.perf_counter() - self.started,
             "serving": self.server.owner is not None,
             "announced": self.server.announced,

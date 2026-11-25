@@ -1,0 +1,106 @@
+"""The version, and the settings a user changes without editing Python.
+
+The settings are one JSON file outside the script's folder, so that replacing
+the folder with a new release keeps them:
+
+    ~/Library/Application Support/LiveOSCQuery/settings.json
+
+    {
+      "name": "LiveOSCQuery",
+      "http_port": 7120,
+      "osc_port": 7121,
+      "network": "all"
+    }
+
+Every key may be left out; a key left out keeps its default. "network" is
+"all", the default (any machine on the network reaches the device and finds it
+by name), or "this machine" (only clients on this Mac). The file is read when
+the script starts: at Live's start, when LiveOSCQuery is selected again in
+Live's settings, or at a reload. A file that cannot be read, a key that is not
+known and a value that is not valid are each logged, and the default is used:
+the script starts in every case.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+
+VERSION = "0.1.0"
+
+PATH = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "LiveOSCQuery",
+                    "settings.json")
+
+DEFAULTS = {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "network": "all"}
+
+NETWORK = {"all": "", "this machine": "localhost"}     # the value, and the core's `listen`
+
+
+def _name(value):
+    # the core refuses an empty name, a dot, or more than 63 bytes: it would not be announced
+    if not isinstance(value, str) or not value.strip() or "." in value or len(value.encode()) > 63:
+        return None
+    return value
+
+
+def _port(value):
+    if isinstance(value, bool) or not isinstance(value, int) or not 1024 <= value <= 65535:
+        return None
+    return value
+
+
+def _network(value):
+    return value if value in NETWORK else None
+
+
+CHECKS = {"name": _name, "http_port": _port, "osc_port": _port, "network": _network}
+
+WHY = {"name": "a name of 1 to 63 bytes, without a dot", "http_port": "a whole number from 1024 to 65535",
+       "osc_port": "a whole number from 1024 to 65535", "network": '"all" or "this machine"'}
+
+
+def shown(path):
+    """The path as the log writes it: the home folder as ~, no user name in a log shared to report a bug."""
+    home = os.path.expanduser("~")
+    return "~" + path[len(home):] if path == home or path.startswith(home + os.sep) else path
+
+
+def read(path=PATH):
+    """The settings, and what to log about them: (settings, [lines])."""
+    settings, notes = dict(DEFAULTS), []
+    real, path = path, shown(path)
+    try:
+        with open(real, encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        return settings, [f"settings: no file at {path}, defaults used"]
+    except OSError as e:
+        return settings, [f"settings: {path} not read ({e.strerror}), defaults used"]
+    try:
+        given = json.loads(text)
+    except ValueError as e:
+        return settings, [f"settings: {path} is not JSON ({e}), defaults used"]
+    if not isinstance(given, dict):
+        return settings, [f"settings: {path} holds no JSON object, defaults used"]
+    for key, value in given.items():
+        if key not in CHECKS:
+            notes.append(f"settings: unknown key {key!r} ignored; the keys are {', '.join(DEFAULTS)}")
+            continue
+        checked = CHECKS[key](value)
+        if checked is None:
+            notes.append(f"settings: {key} = {value!r} is not {WHY[key]}; {DEFAULTS[key]!r} used")
+            continue
+        settings[key] = checked
+    if settings["http_port"] == settings["osc_port"]:
+        notes.append(f"settings: http_port and osc_port are both {settings['http_port']}; "
+                     f"the defaults {DEFAULTS['http_port']} and {DEFAULTS['osc_port']} used")
+        settings["http_port"], settings["osc_port"] = DEFAULTS["http_port"], DEFAULTS["osc_port"]
+    changed = {k: v for k, v in settings.items() if v != DEFAULTS[k]}
+    said = ", ".join(f"{k} {v!r}" for k, v in changed.items()) or "nothing changed from the defaults"
+    return settings, notes + [f"settings: {path} read: {said}"]
+
+
+def options(settings):
+    """The keyword arguments of App for these settings."""
+    return {"name": settings["name"], "http_port": settings["http_port"],
+            "osc_port": settings["osc_port"], "listen": NETWORK[settings["network"]]}

@@ -21,6 +21,14 @@ with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
 
 
 class Readme(unittest.TestCase):
+    def test_every_setting_is_documented_with_its_default_and_the_file(self):
+        from app import settings
+        self.assertIn(settings.PATH.replace(os.path.expanduser("~"), "~"), README)
+        for key, default in settings.DEFAULTS.items():
+            self.assertIn(f"| `{key}` | `{default}` |", README, key)
+        for value in settings.NETWORK:
+            self.assertIn(f'"{value}"', README, value)
+
     def test_every_function_not_published_is_listed(self):
         missing = [f"{cls}.{name}" for cls, names in descriptions.RETURN_ONLY.items() for name in names
                    if f"`{name}`" not in README or cls.split(".")[1].replace("Device", "") not in README]
