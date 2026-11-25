@@ -1,0 +1,103 @@
+"""tools/offline_auto.py, without Live: what it reads from ps and lsof, the
+folder it expects, and that it restores what it moved.
+
+    .venv/bin/python -m unittest discover tests
+"""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import offline_auto as auto  # noqa: E402
+import package  # noqa: E402
+
+
+class Reading(unittest.TestCase):
+    def test_bound_reads_lsof(self):
+        text = ("COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n"
+                "Live 501 j 40u IPv4 0x1 0t0 TCP 127.0.0.1:7120 (LISTEN)\n"
+                "Live 501 j 41u IPv6 0x2 0t0 TCP [::1]:7120 (LISTEN)\n")
+        self.assertEqual(auto.bound(text, 7120), ["127.0.0.1", "[::1]"])
+        self.assertEqual(auto.bound("Live 501 j 40u IPv4 0x1 0t0 TCP *:7120 (LISTEN)\n", 7120), ["*"])
+        self.assertEqual(auto.bound("", 7120), [])
+
+    def test_only_live_12_is_ours_but_any_live_stops_the_run(self):
+        ps = ("  501 /Applications/Ableton Live 12 Suite.app/Contents/MacOS/Live\n"
+              "  502 /Applications/Ableton Live 13 Beta.app/Contents/MacOS/Live\n"
+              "  503 /Applications/Max.app/Contents/MacOS/Max\n")
+        self.assertEqual(auto.live_processes(ps), [501])
+        self.assertEqual(len(auto.any_live(ps)), 2)
+        self.assertEqual(auto.any_live("  503 /Applications/Max.app/Contents/MacOS/Max\n"), [])
+
+    def test_a_guid_is_32_hexadecimal_characters(self):
+        self.assertTrue(auto.is_guid("0123456789abcdef0123456789abcdef"))
+        self.assertFalse(auto.is_guid(None))
+        self.assertFalse(auto.is_guid("0123"))
+
+    def test_the_expected_folder_is_the_archive_s_top(self):
+        tops = sorted({p.split("/")[0] for p in package.files()})
+        self.assertEqual(tops, auto.LISTED)
+
+    def test_a_write_carries_the_type_of_its_value(self):
+        self.assertEqual([auto.tag_of(v) for v in (True, False, 0, -6.0, "x")], ["T", "F", "i", "f", "s"])
+
+
+class Restore(unittest.TestCase):
+    """restore() on folders standing for Remote Scripts, the settings and the lock."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        self.saved = (auto.TARGET, auto.SETTINGS, auto.LOCK, auto.STATE)
+        auto.TARGET = os.path.join(t, "Remote Scripts", "LiveOSCQuery")
+        auto.SETTINGS = os.path.join(t, "Application Support", "settings.json")
+        auto.LOCK = os.path.join(t, "machine.lock.d")
+        auto.STATE = os.path.join(t, "state.json")
+        os.makedirs(os.path.dirname(auto.TARGET))
+        os.makedirs(os.path.dirname(auto.SETTINGS))
+        os.makedirs(os.path.join(t, "run", "backup"))
+        self.repo = os.path.join(t, "repo")
+        os.makedirs(self.repo)
+
+    def tearDown(self):
+        auto.TARGET, auto.SETTINGS, auto.LOCK, auto.STATE = self.saved
+        self.tmp.cleanup()
+
+    def test_the_link_the_settings_and_the_lock_come_back(self):
+        t = self.tmp.name
+        backup_link = os.path.join(t, "run", "backup", "LiveOSCQuery")
+        os.symlink(self.repo, backup_link)                      # the development link, moved aside
+        backup_settings = os.path.join(t, "run", "backup", "settings.json")
+        with open(backup_settings, "w") as f:
+            f.write('{"name": "mine"}\n')
+        os.makedirs(os.path.join(auto.TARGET, "app"))           # the unpacked archive
+        with open(auto.SETTINGS, "w") as f:
+            f.write('{"track_guid": false}\n')                  # a setting the run wrote
+        os.mkdir(auto.LOCK)
+        state = {"installed": True, "lock": True, "target_backup": backup_link, "settings_backup": backup_settings}
+        with open(auto.STATE, "w") as f:
+            json.dump(state, f)
+        auto.restore(state)
+        self.assertTrue(os.path.islink(auto.TARGET))
+        self.assertEqual(os.readlink(auto.TARGET), self.repo)
+        self.assertEqual(open(auto.SETTINGS).read(), '{"name": "mine"}\n')
+        self.assertFalse(os.path.exists(auto.LOCK))
+        self.assertFalse(os.path.exists(auto.STATE))
+        auto.restore(state)                                     # twice: nothing more happens
+        self.assertEqual(os.readlink(auto.TARGET), self.repo)
+
+    def test_no_settings_before_means_none_after(self):
+        os.makedirs(os.path.join(auto.TARGET, "app"))
+        with open(auto.SETTINGS, "w") as f:
+            f.write("{}\n")
+        auto.restore({"installed": True, "lock": False, "target_backup": None, "settings_backup": None})
+        self.assertFalse(os.path.exists(auto.SETTINGS))
+        self.assertFalse(os.path.exists(auto.TARGET))
+
+
+if __name__ == "__main__":
+    unittest.main()

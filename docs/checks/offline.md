@@ -32,6 +32,24 @@ figures. Note them, but they replace nothing.
 name (`dns-sd`, `bench/phase1.py`, Max), the result is the finding itself:
 if nothing is found, note it and go on with the steps that use `localhost`.
 
+## Automated
+
+At the Mac, most of this sheet runs by itself: `tools/offline_auto.py`
+installs the archive in place of the link, starts Live 12 on a copy of the
+base set, drives the checks through OSCQuery (the settings, the guid on a
+GET only, save and reopen, a duplicated track, the schema beside `/live`, a
+write in dB), quits that Live and puts everything back, under the bench lock.
+JB answers the dialogs, and says in the terminal whether Live asked to save.
+
+```
+.venv/bin/python tools/offline_auto.py --dry-run
+.venv/bin/python tools/offline_auto.py
+.venv/bin/python tools/offline_auto.py --restore     # after a run that stopped
+```
+
+What stays by hand, and why, is at the top of the script. This sheet stays
+for a run with no Mac to come back to: on a train, alone.
+
 ## 0. Before
 
 ### Before leaving, with the network

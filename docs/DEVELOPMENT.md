@@ -27,6 +27,7 @@ Live, since a reload imports `app/` again and nothing else.
 | `tools/package.py` | builds the release archive from HEAD; `--list` says what it holds |
 | `tools/diagrams.sh` | renders the diagrams of `docs/diagrams/` to `docs/img/` |
 | `tools/listen.py` | a client that only listens, for the checks by hand |
+| `tools/offline_auto.py` | `checks/offline.md` run by itself in Live 12, JB at the Mac; `--dry-run` first |
 | `tools/live.py` | reload the app, run code on Live's thread, read its measurements and log lines |
 | `tools/fake_live.py` | the app outside Live, against a fake song |
 | `tools/count_published.py` | what the device publishes, counted as a client sees it |
