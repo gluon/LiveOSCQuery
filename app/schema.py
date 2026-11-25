@@ -28,7 +28,7 @@ import re
 import uuid
 
 LIVE = "/live"                     # where the object model is served
-SILENCE = -150.0                   # dB: what silence is served as, and a write at or below it silences
+SILENCE = -70.0                    # dB: the floor Live reports at a fader's minimum; a write at or below it silences
 GUID_KEY = "liveoscquery.guid"     # the key of Track.set_data
 NOTHING = object()                 # a write that changes nothing (/transport/stop false)
 TOLERANCE = 1e-4                   # in the schema's units: a value read back this close to the one written is it
@@ -70,8 +70,10 @@ class Seconds(Same):
 
 class Db(Same):
     """DeviceParameter.display_value of a volume or a send, in dB as Live
-    shows it. Silence, or anything at or below SILENCE, is served as SILENCE;
-    a write at or below it sets the parameter to its minimum."""
+    shows it. Live reports a fader at its minimum as -70.0 (Live 12.4.16,
+    2026-11-25), so the schema's minimum is that floor: anything at or below
+    SILENCE, -inf included, is served as SILENCE, and a write at or below it
+    sets the parameter to its minimum."""
 
     def read(self, node, value):
         value = float(value)

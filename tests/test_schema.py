@@ -308,10 +308,10 @@ class Tree(unittest.TestCase):
         tempo = self.node("/transport/tempo")
         self.assertEqual((tempo["TYPE"], tempo["ACCESS"], tempo["UNIT"], tempo["VALUE"]), ("f", 3, ["time.bpm"], [120.0]))
         volume = self.node("/tracks/1/volume")
-        self.assertEqual((volume["UNIT"], volume["RANGE"]), (["gain.db"], [{"MIN": -150.0, "MAX": 12.0}]))
+        self.assertEqual((volume["UNIT"], volume["RANGE"]), (["gain.db"], [{"MIN": -70.0, "MAX": 12.0}]))
         self.assertAlmostEqual(volume["VALUE"][0], 0.0, places=4)     # the float32 of 0.85, at unity
         self.assertEqual(self.node("/tracks/1/pan")["RANGE"], [{"MIN": -1.0, "MAX": 1.0}])
-        self.assertEqual(self.node("/tracks/1/sends/1/volume")["VALUE"], [-150.0])     # Live's -inf
+        self.assertEqual(self.node("/tracks/1/sends/1/volume")["VALUE"], [-70.0])      # Live's -inf
         self.assertEqual(self.node("/transport/position")["VALUE"], [4.0])     # 8 beats at 120 bpm
         self.assertEqual(self.node("/transport/stop")["TYPE"], "T")         # stopped
         self.assertEqual(self.node("/tracks/2/name")["VALUE"], ["Drums"])
@@ -451,10 +451,10 @@ class BothWays(unittest.TestCase):
     def test_silence(self):
         mine = "/tracks/1/volume"
         self.both(mine, "/live/tracks/0/mixer_device/volume/value")
-        self.s.write("writer", mine, -150.0)
+        self.s.write("writer", mine, -70.0)
         volume = self.s.song.tracks[0].mixer_device.volume
         self.assertEqual(volume.value, volume.min)
-        self.assertEqual(self.s.value(mine), (-150.0,))
+        self.assertEqual(self.s.value(mine), (-70.0,))
         self.assertEqual(values_of(self.s.take("writer"), mine), [])
 
     def test_one_live_listener_while_either_address_is_listened(self):
@@ -618,12 +618,16 @@ class Guid(unittest.TestCase):
 
 
 class Conversions(unittest.TestCase):
-    def test_db_serves_silence_as_minus_150(self):
-        self.assertEqual(schema.DB.read(None, float("-inf")), -150.0)
-        self.assertEqual(schema.DB.read(None, -200.0), -150.0)
-        self.assertEqual(schema.DB.read(None, float("nan")), -150.0)
+    def test_db_serves_silence_as_minus_70_the_floor_live_reports(self):
+        # Live 12.4.16, 2026-11-25 (tools/offline_auto.py, C.4): a fader at its minimum reads -70.0
+        self.assertEqual(schema.SILENCE, -70.0)
+        self.assertEqual(schema.DB.read(None, -70.0), -70.0)
+        self.assertEqual(schema.DB.read(None, float("-inf")), -70.0)
+        self.assertEqual(schema.DB.read(None, -150.0), -70.0)
+        self.assertEqual(schema.DB.read(None, float("nan")), -70.0)
+        self.assertEqual(schema.DB.read(None, -69.9), -69.9)
         self.assertEqual(schema.DB.read(None, -6.0), -6.0)
-        self.assertTrue(schema.DB.silence(-150.0) and not schema.DB.silence(-149.9))
+        self.assertTrue(schema.DB.silence(-70.0) and schema.DB.silence(-150.0) and not schema.DB.silence(-69.9))
 
     def test_a_quantized_parameter_is_written_on_a_step(self):
         class P:

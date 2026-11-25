@@ -35,7 +35,7 @@ for `/master` and `/live/master_track`.
 | `/transport/loop` | `/live/loop` | none |
 | `/tracks/<n>/name` | `/live/tracks/<i>/name` | none |
 | `/tracks/<n>/guid` | none: stored in the set (below) | |
-| `<T>/volume` | `<T>/mixer_device/volume/display_value` | none: Live's display value is in dB. Silence (Live's −inf, or anything at or below −150) is served as −150; a write at or below −150 sets the fader to its minimum |
+| `<T>/volume` | `<T>/mixer_device/volume/display_value` | none: Live's display value is in dB. The minimum is −70, the floor Live reports at a fader's minimum: anything at or below −70 (Live's −inf included) is served as −70, and a write at or below −70 sets the fader to its minimum |
 | `<T>/pan` | `<T>/mixer_device/panning/value` | none: −1 to 1 in both |
 | `/tracks/<n>/mute`, `solo`, `arm` | `/live/tracks/<i>/mute`, `solo`, `arm` | none |
 | `/tracks/<n>/sends/<m>/volume` | `/live/tracks/<i>/mixer_device/sends/<j>/display_value` | as the volume |
@@ -131,8 +131,9 @@ tested. In Live, nothing yet. To check there:
 
 - `display_value` of a track's volume and of a send: in dB when read, as the
   bench records of phase 2 show (0.0 at unity, −19.44 for a value of 0.37);
-  **taken in dB when written** is not known; what Live reports at the
-  fader's minimum (−inf, or a floor such as −70).
+  **taken in dB when written** is not known. At the fader's minimum, Live
+  12.4.16 reports −70.0 for a track's volume (2026-11-25, `tools/offline_auto.py`,
+  C.4); a send's minimum was not measured.
 - That a listener on `display_value` reports when the fader moves, and under
   an envelope that plays.
 - `Track.set_data`: that a guid written is saved with the set and read again

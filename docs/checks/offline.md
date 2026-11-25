@@ -243,9 +243,9 @@ lv exec "app.reset_stats(); app.live.trace = True"
    the step not known yet**: whether Live takes `display_value` in dB when
    written. If the fader shows anything else, note what, and the three lines.
 4. The fader's minimum: drag track 1's fader down to the bottom in Live, then
-   run the loop of step 3 again. Expected: `/tracks/1/volume` reads `-150`.
-   Note what `display_value` reads (Live's -inf, a floor, or no value). Then
-   write -150 on `/tracks/1/volume` from the Inspector after setting the
+   run the loop of step 3 again. Expected: `/tracks/1/volume` reads `-70`.
+   Note what `display_value` reads (Live 12.4.16 read -70.0 on 2026-11-25). Then
+   write -70 on `/tracks/1/volume` from the Inspector after setting the
    fader to 0 dB in Live. Expected: the fader goes to its minimum.
 5. A device parameter: pin `/tracks/1/fx/1/params/1` in the Inspector, move
    that knob of EQ Eight in Live, then write 0.5 on it. Expected: the row

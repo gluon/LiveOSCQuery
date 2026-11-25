@@ -638,11 +638,11 @@ class Run:
         self.check("C.3", "no echo to the writer", echo == [], echo, [])
         self.check("C.3", "the other client hears it", values_of(seen, disp) != [] or values_of(got, disp) != [],
                    values_of(seen, disp))
-        w.write(vol, -150.0)
+        w.write(vol, -70.0)
         time.sleep(1.0)
         low = self.lx("v = song.tracks[0].mixer_device.volume\nresult = [v.value, v.min, v.display_value]")
         status, body = http(f"{disp}?VALUE")
-        self.check("C.4", "-150 sets the fader to its minimum", abs(low[0] - low[1]) < 1e-6 and value(vol) == -150.0,
+        self.check("C.4", "-70 sets the fader to its minimum", abs(low[0] - low[1]) < 1e-6 and value(vol) == -70.0,
                    f"value {low[0]} min {low[1]}; /tracks/1/volume {value(vol)}; display_value served as {body}")
         w.write(vol, 0.0)
         time.sleep(0.5)
