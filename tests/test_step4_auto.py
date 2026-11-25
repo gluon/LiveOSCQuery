@@ -15,15 +15,15 @@ import step4_max_auto as step4  # noqa: E402
 PATCH = os.path.join(ROOT, "tools", "step4", "step4.maxpat")
 
 LOG = """\
-2026-11-22T12:01:08.409013: info: RemoteScriptMessage: LiveOSCQuery: prism_oscquery INFO: client 192.168.1.47:60223 connected
+2026-11-22T12:01:08.409013: info: RemoteScriptMessage: LiveOSCQuery: prism_oscquery INFO: client 192.0.2.47:60223 connected
 2026-11-22T12:44:39.074448: info: RemoteScriptMessage: LiveOSCQuery: listener added /tempo (Song.tempo): LISTEN, 1 client(s) listening
-2026-11-22T12:45:00.167521: info: RemoteScriptMessage: LiveOSCQuery: write /tempo 101 from 192.168.1.47:60223: Song.tempo = 101
-2026-11-22T12:45:02.095572: info: Last message repeated 25 time(s): RemoteScriptMessage: LiveOSCQuery: write /tempo 101 from 192.168.1.47:60223: Song.tempo = 101
+2026-11-22T12:45:00.167521: info: RemoteScriptMessage: LiveOSCQuery: write /tempo 101 from 192.0.2.47:60223: Song.tempo = 101
+2026-11-22T12:45:02.095572: info: Last message repeated 25 time(s): RemoteScriptMessage: LiveOSCQuery: write /tempo 101 from 192.0.2.47:60223: Song.tempo = 101
 2026-11-22T12:45:02.095572: info: RemoteScriptMessage: LiveOSCQuery: write /tempo 120 from 10.0.0.2:5000: Song.tempo = 120
-2026-11-22T12:45:02.108185: info: RemoteScriptMessage: LiveOSCQuery: write /tempo 133 from 192.168.1.47:60223: Song.tempo = 133
+2026-11-22T12:45:02.108185: info: RemoteScriptMessage: LiveOSCQuery: write /tempo 133 from 192.0.2.47:60223: Song.tempo = 133
 """.splitlines()
 
-CLIENT = {"IP": "192.168.1.47", "PORT": 60223, "NAME": "max_client_82974", "LISTEN": ["/tempo"]}
+CLIENT = {"IP": "192.0.2.47", "PORT": 60223, "NAME": "max_client_82974", "LISTEN": ["/tempo"]}
 
 
 class Patch(unittest.TestCase):
@@ -79,7 +79,7 @@ class Patch(unittest.TestCase):
 class Reading(unittest.TestCase):
     def test_log_events(self):
         events = step4.log_events(LOG)
-        self.assertEqual(events["connected"], [("192.168.1.47", 60223)])
+        self.assertEqual(events["connected"], [("192.0.2.47", 60223)])
         self.assertEqual(events["listeners"], ["/tempo"])
         self.assertEqual([w["count"] for w in events["writes"]], [1, 25, 1, 1])
         self.assertEqual(events["failures"], 0)

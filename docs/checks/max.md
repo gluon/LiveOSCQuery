@@ -9,15 +9,16 @@ versions of a run are in its JSON in `bench/out` (docs/decisions.md,
 ## 2026-11-22: Live 12.4.16, prism-oscquery 0.5.3
 
 Set: `phase3-base-set.als`, open since 2026-11-21 15:56. Max on the same Mac.
+The Mac's address is written `192.0.2.47`, an address for documentation.
 Watch: 12:34:47 to 12:49:47, run `step4-max-20261122-123447`.
 
 The patch: `ossia.client` with `connect LiveOSCQuery`, `ossia.remote /tempo`.
 
 | What | Seen by the device | Seen in Max (JB) |
 | :- | :- | :- |
-| Connect | no new connection during the watch: the one connection from Max, `192.168.1.47:60223`, was opened at 12:01:08 (below) | |
+| Connect | no new connection during the watch: the one connection from Max, `192.0.2.47:60223`, was opened at 12:01:08 (below) | |
 | Listen | `listener added /tempo (Song.tempo)` at 12:44:39; removed and added again at 12:44:53 | the patch showed Live's tempo |
-| Write | 110 writes applied, all from `192.168.1.47:60223`, in two drags: 86 from 12:45:00.17 to 12:45:05.37 (20, 28 times, then 59 up to 262), 24 from 12:47:39.38 to 12:47:40.01 (266 up to 320, down to 231) | changed twice from the patch |
+| Write | 110 writes applied, all from `192.0.2.47:60223`, in two drags: 86 from 12:45:00.17 to 12:45:05.37 (20, 28 times, then 59 up to 262), 24 from 12:47:39.38 to 12:47:40.01 (266 up to 320, down to 231) | changed twice from the patch |
 | Live to Max | not logged: the device does not log the values it sends. Live's tempo at 12:50 was 188, a value no write of the patch set | changed in Live, the patch followed |
 | Failures | none: no `failed` or `Traceback` line in Log.txt | |
 
