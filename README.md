@@ -18,26 +18,40 @@ Version 0.1.0, macOS, MIT. Tested in Ableton Live 12.4.16.
 
 ## Install
 
-1. Quit Live.
-2. Put this folder in Live's Remote Scripts folder, under the name
-   `LiveOSCQuery`:
+Requirements: macOS, and Ableton Live 12. Tested in Live 12.4.16 on macOS
+15.7.7; earlier versions of Live 12 are not tested, and Windows is not tested.
+
+1. Download `LiveOSCQuery-<version>.zip` from the release and unzip it. It
+   holds one folder, `LiveOSCQuery`.
+2. Quit Live.
+3. Move that folder into Live's Remote Scripts folder:
 
    ```
    ~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery
    ```
 
-   Copy it there, or link it:
-
-   ```
-   ln -s /path/to/LiveOSCQuery ~/Music/Ableton/User\ Library/Remote\ Scripts/LiveOSCQuery
-   ```
-
-   The folder must keep its name and its contents: `vendor/` holds the
-   packages the script needs, which Live's Python does not ship.
-3. Start Live.
+   Create `Remote Scripts` if it is not there. The folder must keep its name
+   and its contents: `vendor/` holds the packages the script needs, which
+   Live's Python does not ship.
+4. Start Live, and enable it (below).
 
 Nothing to install with `pip`: Live runs the script with its own Python, and
-every package it needs is vendored.
+every package it needs is in the folder.
+
+**The macOS firewall.** If it is on, macOS asks once whether Live may accept
+incoming network connections, the first time the script serves. Allow it, or
+no other machine reaches the device; clients on the same Mac work either way.
+The answer is kept in System Settings, Network, Firewall, Options, under
+Ableton Live.
+
+**Updating.** Quit Live, delete the `LiveOSCQuery` folder from Remote
+Scripts, put the new one in its place, start Live. The settings are outside
+the folder and are kept. If the LiveOSCQuery row is empty, choose it again.
+
+**Uninstalling.** In Live, set the LiveOSCQuery row to None, quit Live, and
+delete the `LiveOSCQuery` folder from Remote Scripts. The settings, if you
+wrote any, are in `~/Library/Application Support/LiveOSCQuery`: delete that
+folder too.
 
 ## Enabling it
 
@@ -99,6 +113,24 @@ starts, or when you set the LiveOSCQuery row to None and back to LiveOSCQuery.
 What was read is the first `settings:` line in Live's log. A file that is not
 JSON, a key it does not know or a value it does not take is said in the log,
 and the default is used for it: the script starts in every case.
+
+## Troubleshooting
+
+Every line the script writes in Live's log starts with `LiveOSCQuery: `:
+
+```
+grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
+```
+
+| What you see | What it means, what to do |
+| :- | :- |
+| LiveOSCQuery is not in the Control Surface list | the folder is not where Live looks, or not under that name: `~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery`, holding `__init__.py`. Restart Live after moving it |
+| `load: failed` and a traceback | the folder is incomplete or from another version: put the release's folder back whole |
+| `server not started (attempt N), retrying every 2 s` | a port is taken, by another program or another Live: `lsof -nP -i :7120 -i :7121` says which. Quit it, or set other ports in the settings |
+| `settings: ...` other than `no file` or `read` | the settings file has a fault: the line says which, and the default is used for it |
+| Served, but not found by name from another machine | the firewall refused Live (above), the settings say `"this machine"`, or the two machines are not on the same network: mDNS does not cross routers. `http://<this Mac's address>:7120/?HOST_INFO` from that machine tells which |
+| Found once, lost after a change of network (Wi-Fi, cable, address) | the device is announced again on the new address, `announcement: announced LiveOSCQuery` in the log (in under 5 s in a simulation inside Live; a real change is not checked yet); a client that follows the name finds it again, one that typed the old address does not |
+| Two Lives on one network | each needs its own `name` in its settings, or a client cannot tell which one it follows |
 
 ## What is exposed
 
@@ -368,7 +400,7 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
   In short: TouchDesigner on 0.5.3, Max on the large set, a real network
   change and the install from the archive are not checked; the settings
   file, the version at load, the packaging command and `checks/install.md`
-  are not written.
+  are written, not yet run in Live.
   Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
   their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19;
   a Max client on 0.5.3 and the base set, found by name, 2026-11-22
@@ -376,34 +408,8 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CO
 
 ## Development
 
-```
-ln -s "$PWD" ~/Music/Ableton/User\ Library/Remote\ Scripts/LiveOSCQuery
-python3.11 -m venv .venv
-python3 tools/live.py reload
-.venv/bin/python -m unittest discover tests
-.venv/bin/python bench/phase1.py
-```
-
-The bench and the tools use the vendored packages; the venv needs nothing
-installed. `tools/live.py reload` reloads `app/` inside Live without
-restarting it; a change to `__init__.py` or to `vendor/` needs a restart of
-Live, since a reload imports `app/` again and nothing else.
-
-| | |
-| :- | :- |
-| `__init__.py` | the entry point Live loads; runs `app/` and reloads it on command |
-| `app/` | the server (`server.py`, a subclass of the core's), Live's side (`live.py`), the app (`main.py`) |
-| `app/introspect.py`, `app/lom_table.json` | the object model table, built by introspection inside Live; `app/lom.py` reads it |
-| `app/descriptions.py` | the functions not published, and the descriptions of those with arguments |
-| `tools/live.py` | reload the app, run code on Live's thread, read its measurements and log lines |
-| `tools/fake_live.py` | the app outside Live, against a fake song |
-| `tools/count_published.py` | what the device publishes, counted as a client sees it |
-| `tools/check_cold_start.sh` | cold starts of Live, with the tree counted before and after a rebuild |
-| `tools/check_discovery.py` | found by name, connected, `LISTEN`, one value change |
-| `bench/phase1.py`, `phase2.py`, `phase3.py` | the acceptance benches, from the core's Python client |
-| `tests/` | unit tests without Live |
-| `docs/decisions.md` | one line per decision, its reason and who decided |
-| `PITFALLS.md` | the traps met here, each with what made it invisible |
+The linked install, reload, the tools, the benches and the tests:
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Third-party code
 

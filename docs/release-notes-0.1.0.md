@@ -14,8 +14,8 @@ start, nothing to install with `pip`.
 
 ## Install and enable
 
-Put the folder in `~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery`,
-start Live, and choose **LiveOSCQuery** as a Control Surface in
+Unzip `LiveOSCQuery-0.1.0.zip`, put its folder in
+`~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery`, start Live, and choose **LiveOSCQuery** as a Control Surface in
 **Link, Tempo & MIDI**. Input and Output stay on **None**. The README has the
 detail.
 
@@ -80,8 +80,8 @@ is recorded, on any core.
 - Section 10, a real network change: proven by a simulation inside Live, on
   0.5.3 (announced again in 2.49 to 4.21 s, [phase3.md](phase3.md)); not on a
   real change ([checks/network.md](checks/network.md)).
-- Section 11, the install from the release archive: needs the archive and
-  `checks/install.md`, neither of which exists yet (below).
+- Section 11, the install from the release archive, and the settings in
+  Live: [checks/install.md](checks/install.md), not run yet.
 - Sections 0, 2 to 6, 8 and 9: no run recorded. What comes closest, by
   script: cold starts of Live on 0.5.3, 6 of 6 with a complete tree
   ([cold-start.md](cold-start.md)), for section 9.
@@ -100,19 +100,33 @@ the late values needs a run in Live.
 - The version defined once in the code and written to Log.txt at load:
   written, 2026-11-25; not yet seen in Live's log.
 - A packaging command that builds `LiveOSCQuery-0.1.0.zip`, with a test that
-  lists the archive and fails on anything Live does not need: not written.
-- `checks/install.md`, the check by hand of that archive: not written.
+  lists the archive and fails on anything Live does not need: written,
+  2026-11-25 (`tools/package.py`, `tests/test_package.py`). Not yet installed
+  in Live (section 11 above).
+- `checks/install.md`, the check by hand of that archive: written,
+  2026-11-25, not run.
 - The README's install: the macOS firewall prompt, updating, uninstalling,
-  troubleshooting. Not written.
-- The development documentation in `docs/DEVELOPMENT.md`: still in the
-  README, Development.
+  troubleshooting. Written, 2026-11-25 (README, Install and
+  Troubleshooting); the install from the archive is section 11 above, and
+  the firewall prompt was not seen: on the Mac tested, Live was already
+  allowed.
+- The development documentation in `docs/DEVELOPMENT.md`: moved,
+  2026-11-25.
 - The writer's late own values seen in the properties bench, traced to their
   source: not traced ([phase3.md](phase3.md), Phase 1 and phase 2 benches,
   on the final code).
 - [checks/touchdesigner.md](checks/touchdesigner.md) to cover the full
-  address space: it covers the tempo only.
+  address space: written, 2026-11-25 (part 4: types, a track, a device
+  parameter, a function, a structure change); not run.
 - The grep of the whole history for machine identifiers and assistance
-  traces: no run recorded.
+  traces: run 2026-11-25, 56 commits of every branch. No assistance trace,
+  no machine name, no home path. One finding: this Mac's address on the
+  local network, in `docs/checks/max.md` and `tests/test_step4_auto.py`,
+  committed in `30edf92` and `e258a59`; replaced in the files by a
+  documentation address, still in those two commits. Rewriting them is
+  Julien Bayle's decision, before the repository goes public. The other
+  addresses found are an example in ifaddr's own metadata and an invented
+  one in a test.
 
 ### Not proven on 0.5.3, and not a criterion
 

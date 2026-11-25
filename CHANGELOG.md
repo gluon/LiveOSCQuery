@@ -16,6 +16,16 @@ Every notable change of LiveOSCQuery. Format:
 - The version, defined once in `app/settings.py`, is the line
   `LiveOSCQuery 0.1.0` in Live's log when the script starts, and `version` in
   `tools/live.py stats`.
+- `tools/package.py` builds `dist/LiveOSCQuery-<version>.zip` from the files
+  committed at HEAD: one `LiveOSCQuery/` folder with the entry point, `app/`,
+  the vendored packages and their licences, `LICENSE`, `README.md` and
+  `CHANGELOG.md`, and nothing of development. The same commit gives the same
+  bytes. `tests/test_package.py` lists it and imports the unpacked app with
+  its own packages only. `docs/checks/install.md`: the check by hand of the
+  archive and of the settings in Live.
+- The README's install from the release archive, the macOS firewall,
+  updating, uninstalling, and a troubleshooting table by the lines of Live's
+  log. The development documentation moves to `docs/DEVELOPMENT.md`.
 - The bundled OSCQuery library moves to prism-oscquery 0.5.3 (MIT), by way of
   0.5.0 and 0.5.1. Since 0.5.0 the server takes the listeners
   (`on_listen()`), the writes (`on_write(defer=True)` and `applied()`) and the

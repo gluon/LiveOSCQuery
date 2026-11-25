@@ -156,7 +156,7 @@ When the machine changes network, or by turning Wi-Fi off and on when nothing el
 
 ## 11. The release archive
 
-Once the archive of the release exists: follow `checks/install.md`, written with the packaging command (docs/DESIGN.md, Phase 4).
+Build the archive with `python3 tools/package.py`, then follow [checks/install.md](checks/install.md): the archive in place of the development link, the phase 1 bench against it, and each setting of `settings.json`.
 
 ## Known limits
 
