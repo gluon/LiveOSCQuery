@@ -142,6 +142,11 @@ def find_log():
     return max(logs, key=os.path.getmtime) if logs else None
 
 
+def read_text(path, mode="r"):
+    with open(path, mode, **({} if "b" in mode else {"encoding": "utf-8"})) as f:
+        return f.read()
+
+
 def is_guid(value):
     return isinstance(value, str) and bool(GUID.match(value))
 
@@ -188,11 +193,22 @@ def tag_of(v):
 
 
 class Client:
-    """One WebSocket client: LISTEN, writes as OSC packets on the WebSocket, and what it receives."""
+    """One WebSocket client: LISTEN, writes as OSC packets on the WebSocket, and what it receives.
+    A context manager, as websockets 17 wants its connections: with Client() as c: ..."""
 
     def __init__(self, port=7120):
+        self.port = port
+        self.ws = None
+        self._connect = None
+
+    def __enter__(self):
         from websockets.sync.client import connect
-        self.ws = connect(f"ws://127.0.0.1:{port}/", max_size=None, open_timeout=10)
+        self._connect = connect(f"ws://127.0.0.1:{self.port}/", max_size=None, open_timeout=10)
+        self.ws = self._connect.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self._connect.__exit__(*exc)
 
     def listen(self, *addresses):
         for a in addresses:
@@ -211,12 +227,6 @@ class Client:
             if isinstance(frame, bytes):
                 got += [(m.address, tuple(m.args)) for m in decode_packet(frame)]
         return got
-
-    def close(self):
-        try:
-            self.ws.close()
-        except Exception:
-            pass
 
 
 def udp_write(address, v, port=7121):
@@ -360,7 +370,7 @@ class Run:
     def install(self):
         os.makedirs(os.path.join(self.dir, "backup"), exist_ok=True)
         target, paths = package.build(self.dir)
-        digest = hashlib.sha256(open(target, "rb").read()).hexdigest()
+        digest = hashlib.sha256(read_text(target, "rb")).hexdigest()
         self.check("A.1", "archive built from HEAD", True,
                    f"{os.path.basename(target)}, {len(paths)} files, sha256 {digest[:16]}…")
         self.state.update(lock=False, installed=False, target_backup=None, settings_backup=None, live_pid=None)
@@ -416,10 +426,9 @@ class Run:
         status, body = http("/", timeout=120)
         tree = json.loads(body) if status == 200 else {}
         everything = list(leaves(tree))
-        c = Client()
-        c.listen(*everything)
-        got = c.collect(6.0)
-        c.close()
+        with Client() as c:
+            c.listen(*everything)
+            got = c.collect(6.0)
         guids_seen = [a for a, _ in got if a.endswith("/guid")]
         self.check("D.1", "GET / and LISTEN on every leaf write no guid",
                    status == 200 and not guids_seen and self.written() == before and self.stored() == first,
@@ -430,12 +439,11 @@ class Run:
                    "asked" if asked else "not asked", "not asked")
         self.open_set(self.sets[0], changed_expected=False)
 
-        c = Client()
-        c.listen("/tracks/1/guid")
-        early = values_of(c.collect(3.0), "/tracks/1/guid")
-        g1 = value("/tracks/1/guid")
-        late = values_of(c.collect(3.0), "/tracks/1/guid")
-        c.close()
+        with Client() as c:
+            c.listen("/tracks/1/guid")
+            early = values_of(c.collect(3.0), "/tracks/1/guid")
+            g1 = value("/tracks/1/guid")
+            late = values_of(c.collect(3.0), "/tracks/1/guid")
         self.check("D.2", "LISTEN sends nothing before the GET", early == [], early, [])
         self.check("D.2", "GET ?VALUE gives a guid", is_guid(g1), g1)
         self.check("D.2", "the listener receives it once stored", late == [g1], late, [g1])
@@ -450,10 +458,9 @@ class Run:
         self.check("D.2", "the guid after save and reopen", again == g1 and self.written() == before,
                    f"{again}, guids written by the GET: {self.written() - before}", g1)
 
-        c = Client()
-        c.write("/live/duplicate_track", 0)
-        time.sleep(0.5)
-        c.close()
+        with Client() as c:
+            c.write("/live/duplicate_track", 0)
+            time.sleep(0.5)
         end = time.monotonic() + 15
         g2, copied = None, None
         while time.monotonic() < end and not is_guid(g2):
@@ -524,7 +531,12 @@ class Run:
             a, b = value(mine), value(lom)
             self.check("C.1", f"{mine} reads as {lom}", a is not None and b is not None and abs(a - b) < 1e-3, [a, b])
         vol, disp = "/tracks/1/volume", "/live/tracks/0/mixer_device/volume/display_value"
-        x, w = Client(), Client()
+        with Client() as x, Client() as w:
+            self.writes(x, w, vol, disp)
+
+
+    def writes(self, x, w, vol, disp):
+        """C.2 to C.8: x listens to both volume addresses, w writes."""
         x.listen(vol, disp)
         w.listen(vol)
         x.collect(1.0), w.collect(1.0)
@@ -585,7 +597,6 @@ class Run:
         self.check("C.8", "/transport/tempo written over OSC, UDP 7121", value("/live/tempo") == 133.0,
                    value("/live/tempo"), 133.0)
         w.write("/live/tempo", tempo)
-        x.close(), w.close()
 
     # the whole run
     def run(self):
@@ -654,7 +665,7 @@ def preflight():
         problems.append("a Live is running: this script quits only the Live it starts; quit it first")
     facts["live_running"] = running
     if os.path.exists(LOCK):
-        owner = open(os.path.join(LOCK, "owner"), encoding="utf-8").read().strip() if os.path.exists(
+        owner = read_text(os.path.join(LOCK, "owner")).strip() if os.path.exists(
             os.path.join(LOCK, "owner")) else "no owner file"
         problems.append(f"the bench lock is held: {owner}")
     if os.path.exists(STATE):
@@ -699,7 +710,7 @@ def main():
         if not os.path.exists(STATE):
             say("nothing to restore")
             return 0
-        state = json.load(open(STATE, encoding="utf-8"))
+        state = json.loads(read_text(STATE))
         pid = state.get("live_pid")
         if pid and subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode == 0:
             say(f"the Live this script started (pid {pid}) still runs: quit it first")

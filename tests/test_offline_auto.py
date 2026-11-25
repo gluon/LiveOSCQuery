@@ -8,7 +8,9 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
+import warnings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -44,6 +46,46 @@ class Reading(unittest.TestCase):
 
     def test_a_write_carries_the_type_of_its_value(self):
         self.assertEqual([auto.tag_of(v) for v in (True, False, 0, -6.0, "x")], ["T", "F", "i", "f", "s"])
+
+
+class Connection(unittest.TestCase):
+    """websockets 17 warns on a connection opened without `with`; Client opens it with."""
+
+    def setUp(self):
+        from websockets.sync.server import serve
+        self.heard = []
+
+        def handler(ws):
+            for message in ws:
+                self.heard.append(message)
+        self.server = serve(handler, "127.0.0.1", 0)
+        self.port = self.server.socket.getsockname()[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.thread.join(5)
+
+    def test_a_bare_connect_warns_so_the_check_below_means_something(self):
+        from websockets.sync.client import connect
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ws = connect(f"ws://127.0.0.1:{self.port}/")
+            ws.send("x")
+            ws.close()
+        self.assertTrue(any(issubclass(w.category, DeprecationWarning) for w in caught))
+
+    def test_client_warns_nothing_and_closes_on_leaving(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            with auto.Client(self.port) as c:
+                c.listen("/live/tempo")
+                c.collect(0.3)
+        self.assertEqual([str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)], [])
+        self.assertEqual(self.heard, ['{"COMMAND": "LISTEN", "DATA": "/live/tempo"}'])
+        from websockets.protocol import State
+        self.assertIs(c.ws.state, State.CLOSED)
 
 
 class Restore(unittest.TestCase):
@@ -84,7 +126,7 @@ class Restore(unittest.TestCase):
         auto.restore(state)
         self.assertTrue(os.path.islink(auto.TARGET))
         self.assertEqual(os.readlink(auto.TARGET), self.repo)
-        self.assertEqual(open(auto.SETTINGS).read(), '{"name": "mine"}\n')
+        self.assertEqual(auto.read_text(auto.SETTINGS), '{"name": "mine"}\n')
         self.assertFalse(os.path.exists(auto.LOCK))
         self.assertFalse(os.path.exists(auto.STATE))
         auto.restore(state)                                     # twice: nothing more happens
