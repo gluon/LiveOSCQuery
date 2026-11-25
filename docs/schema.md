@@ -136,10 +136,11 @@ tested. In Live, nothing yet. To check there:
   C.4); a send's minimum was not measured.
 - That a listener on `display_value` reports when the fader moves, and under
   an envelope that plays.
-- `Track.set_data`: that a guid written is saved with the set and read again
-  at reopening; that loading a set, browsing the tree and listening to every
-  guid mark nothing as changed; that Live copies the data with a duplicated
-  track, or not.
+- `Track.set_data`: measured in Live 12.4.16 on 2026-11-25. A guid is saved
+  with the set when Live writes the file, and Live copies it with a
+  duplicated track. Live does not count a guid alone as a change, so Cmd-S
+  writes nothing and the guid is lost at close. The facts and the options
+  are in [track-identity.md](track-identity.md); not decided.
 - The figures of the README, Performance, were measured before the schema:
   the tree now holds more leaves (about one per device parameter more), and
   its full reading and `LISTEN` on everything cost more. The benches are to
