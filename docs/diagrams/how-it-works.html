@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>How LiveOSCQuery works</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#diagram { width: 940px; }
+.grid { display: grid; grid-template-columns: 330px 1fr 230px; column-gap: 0; }
+.wire { align-self: end; padding-bottom: 14px; gap: 16px; }
+.under { display: grid; grid-template-columns: 330px 1fr 230px; }
+.under > div { display: flex; justify-content: center; align-items: center; gap: 10px; height: 54px; }
+.under .av { height: 30px; margin: 0; }
+.mdns { margin-top: 2px; text-align: center; }
+</style></head><body><main id="diagram">
+
+<div class="grid">
+
+ <!-- Ableton Live, with the script Live loads -->
+ <div class="c accent"><div class="t">Ableton Live</div>
+  <!-- no module: Live's own objects, read and written through Live's Python API -->
+  <div class="b row"><span class="p">The open set</span><span class="d">Live Object Model</span></div>
+  <div class="av both"></div>
+  <!-- __init__.py (the ControlSurface Live loads), which starts app/main.py (App) -->
+  <div class="c inner"><div class="t">LiveOSCQuery<span class="sub">control surface script</span></div>
+   <!-- app/live.py (LiveSide) and app/lom.py (Model), on Live's thread -->
+   <div class="b row"><span class="p">Live's side</span><span class="d">the tree, listeners, writes</span></div>
+   <div class="av both"></div>
+   <!-- app/server.py (LiveServer), on vendor/prism-oscquery 0.5.3 (OscQueryServer), on its own thread -->
+   <div class="b key row"><span class="p">OSCQuery server</span><span class="d">ports 7120 and 7121</span></div>
+  </div>
+ </div>
+
+ <!-- the three ways a client talks to the server (app/server.py, vendor/prism-oscquery) -->
+ <div class="link wire">
+  <div><div class="lt"><b>HTTP</b>, 7120: the tree and its values</div><div class="ar both"></div></div>
+  <div><div class="lt"><b>WebSocket</b>, 7120: LISTEN, then each change</div><div class="ar both"></div></div>
+  <div><div class="lt"><b>OSC</b>, UDP 7121 (or the WebSocket): writes</div><div class="ar left"></div></div>
+ </div>
+
+ <!-- programs outside this repository -->
+ <div class="c"><div class="t">Clients</div>
+  <!-- not in this repository: Max with the ossia package (ossia.client, ossia.remote) -->
+  <div class="b row"><span class="p">Max</span><span class="d">ossia</span></div>
+  <!-- not in this repository -->
+  <div class="b row"><span class="p">TouchDesigner</span></div>
+  <!-- not in this repository -->
+  <div class="b row"><span class="p">PRISM Automation</span></div>
+  <!-- not in this repository: github.com/gluon/oscq-inspector -->
+  <div class="b row"><span class="p">OSCQuery Inspector</span></div>
+  <!-- not in this repository: prism_oscquery.net.OscQueryClient, or any OSCQuery client -->
+  <div class="b row"><span class="p">Python, any client</span></div>
+ </div>
+</div>
+
+<div class="under">
+ <div><div class="av"></div><span class="lab">announces its name</span></div>
+ <div></div>
+ <div><div class="av up"></div><span class="lab">finds it by name</span></div>
+</div>
+
+<!-- vendor/prism-oscquery/src/prism_oscquery/net/announce.py, through vendor/zeroconf -->
+<div class="b mdns"><span class="p">mDNS on the network</span>
+ <span class="d">&nbsp;&nbsp;<code>_oscjson._tcp</code>, name <code>LiveOSCQuery</code>: no address to type</span></div>
+
+</main></body></html>

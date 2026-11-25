@@ -22,30 +22,10 @@ You need macOS and Ableton Live 12. It is tested in Live 12.4.16 on macOS
 need to install Python or anything with `pip`: Live runs the script with its
 own Python, and every package the script needs is in its folder.
 
-```mermaid
-flowchart TD
-    %% the archive tools/package.py builds from the repository
-    zip["Download LiveOSCQuery-0.1.0.zip"]
-    %% the archive's one folder, LiveOSCQuery/ (tools/package.py, FOLDER)
-    unzip["Unzip it: one folder, LiveOSCQuery"]
-    %% no module: Live itself
-    quit["Quit Live"]
-    %% the folder Live loads: its __init__.py is the script's entry point
-    move["Move the folder into<br/>~/Music/Ableton/User Library/Remote Scripts"]
-    %% no module: Live itself
-    start["Start Live"]
-    %% __init__.py, create_instance, starts app/main.py; app/settings.py reads the settings
-    enable["Settings, Link, Tempo and MIDI:<br/>a Control Surface row set to LiveOSCQuery"]
-    %% no module: macOS, when the server in app/server.py first listens
-    firewall{"Does macOS ask about<br/>incoming connections?"}
-    %% no module: macOS
-    allow["Allow"]
-    %% the server of app/server.py answers on port 7120
-    check["Check: curl http://localhost:7120/?HOST_INFO"]
-    zip --> unzip --> quit --> move --> start --> enable --> firewall
-    firewall -->|yes| allow --> check
-    firewall -->|no| check
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/install-dark.png">
+  <img src="docs/img/install.png" width="860" alt="The install in seven steps: download LiveOSCQuery-0.1.0.zip, unzip it to one folder named LiveOSCQuery, quit Live, move the folder into ~/Music/Ableton/User Library/Remote Scripts, start Live and choose LiveOSCQuery in a Control Surface row, allow incoming connections if the macOS firewall asks, and check with curl http://localhost:7120/?HOST_INFO.">
+</picture>
 
 1. **Download** `LiveOSCQuery-<version>.zip` from the
    [Releases](https://github.com/gluon/LiveOSCQuery/releases) page.
@@ -174,38 +154,10 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph live["Ableton Live"]
-        %% no module: Live's own objects, the Live Object Model, through Live's Python API
-        set[("The open set<br/>Live Object Model")]
-        %% __init__.py (the ControlSurface Live loads) and app/main.py (App)
-        script["LiveOSCQuery<br/>control surface script"]
-        %% app/live.py (LiveSide) and app/lom.py (Model), on Live's thread
-        side["Live's side<br/>tree, listeners, reads, writes"]
-        %% app/server.py (LiveServer), on vendor/prism-oscquery (OscQueryServer), its own thread
-        server["OSCQuery server<br/>7120: HTTP and WebSocket<br/>7121: OSC over UDP"]
-        script --> side
-        script --> server
-        side <--> set
-        side <--> server
-    end
-    %% vendor/prism-oscquery/src/prism_oscquery/net/announce.py, through vendor/zeroconf
-    mdns(["mDNS on the network<br/>_oscjson._tcp: LiveOSCQuery"])
-    subgraph clients["Clients"]
-        %% not in this repository: Max with the ossia package (ossia.client, ossia.remote)
-        max["Max"]
-        %% not in this repository
-        td["TouchDesigner"]
-        %% not in this repository
-        prism["PRISM Automation"]
-        %% not in this repository: github.com/gluon/oscq-inspector
-        inspector["OSCQuery Inspector"]
-    end
-    server -. announces its name .-> mdns
-    mdns -. finds it by name .-> clients
-    clients <-->|"HTTP: the tree and its values<br/>WebSocket: LISTEN, then each change<br/>OSC: the writes"| server
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-it-works-dark.png">
+  <img src="docs/img/how-it-works.png" width="940" alt="Inside Ableton Live, the open set talks to the LiveOSCQuery control surface script: its Live's side holds the tree, the listeners and the writes, and its OSCQuery server listens on ports 7120 and 7121. Clients (Max, TouchDesigner, PRISM Automation, the OSCQuery Inspector, Python or any client) read the tree and its values over HTTP on 7120, send LISTEN and receive each change over the WebSocket on 7120, and write over OSC on UDP 7121 or the WebSocket. The server announces its name over mDNS, _oscjson._tcp, and clients find it by that name.">
+</picture>
 
 - **One component.** The server runs inside Live, in the control surface
   script. No helper program, no driver, nothing else to start.
@@ -266,46 +218,10 @@ Two trees, side by side: the common schema at the root, Live's object model
 under `/live`. A schema address has no value of its own: it is another name
 for one property of `/live`, converted where the units differ.
 
-```mermaid
-flowchart LR
-    %% the root of the tree app/server.py (LiveServer) serves
-    root(("/"))
-    %% app/schema.py: the common schema, its addresses (lom_of, aliases)
-    transport["/transport"]
-    %% app/schema.py: an alias of /live/tempo, conversion SAME
-    ttempo["/transport/tempo"]
-    %% app/schema.py: song.tracks, counted from 1
-    tracks["/tracks"]
-    %% app/schema.py: track 1 of the schema is track 0 of /live
-    t1["/tracks/1"]
-    %% app/schema.py: an alias of display_value, conversion DB
-    t1volume["/tracks/1/volume, in dB"]
-    %% app/schema.py: Guids, not an alias
-    t1guid["/tracks/1/guid"]
-    %% app/schema.py: the main track, /live/master_track
-    master["/master"]
-    %% app/lom.py (Model): Live's object model, from the song (schema.LIVE)
-    lom["/live"]
-    %% app/lom.py: Song.tempo
-    ltempo["/live/tempo"]
-    %% app/lom.py: song.tracks[0]
-    lt0["/live/tracks/0"]
-    %% app/lom.py: DeviceParameter.display_value of the track's volume
-    lvolume["/live/tracks/0/mixer_device/volume/display_value"]
-    %% app/schema.py, Guids: Track.set_data in the set itself
-    stored[("stored in the set")]
-    root --> transport --> ttempo
-    root --> tracks --> t1
-    t1 --> t1volume
-    t1 --> t1guid
-    root --> master
-    root --> lom
-    lom --> ltempo
-    lom --> lt0 --> lvolume
-    ttempo -. "same property" .-> ltempo
-    t1volume -. "same property" .-> lvolume
-    t1guid -. "no property of Live's" .-> stored
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/tree-dark.png">
+  <img src="docs/img/tree.png" width="960" alt="The two trees side by side. Each address of the common schema at the root is another name for one property under /live: /transport/tempo is /live/tempo; /tracks/1/volume, in dB, is /live/tracks/0/mixer_device/volume/display_value; /tracks/1/fx/1/params/2, from 0 to 1, is /live/tracks/0/devices/0/parameters/2/value from its min to its max. /tracks/1/guid is not an alias: it is stored in the set with Track.set_data.">
+</picture>
 
 A write on `/transport/tempo` changes Live's tempo, and a client listening
 to `/live/tempo` receives it, and the other way round.

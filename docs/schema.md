@@ -78,17 +78,10 @@ set, read again when it is opened.
 - `"track_guid": false` in the settings (README, Settings): nothing is
   written, and `/tracks/<n>/guid` is not served.
 
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> none: a track without one, or a copy of another track's
-    [*] --> stored: the set held one when it was opened
-    none --> none: LISTEN, GET of a container, the set loads
-    none --> stored: GET of the guid's own address, Track.set_data
-    stored --> stored: LISTEN, GET (nothing written again)
-    stored --> saved: the set is saved
-    saved --> stored: the set is opened again
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guid-states-dark.png">
+  <img src="img/guid-states.png" width="1040" alt="A track's guid has three states. None: served without a value, the state of a new track or of a copy holding another track's guid, unchanged by a LISTEN, a GET of a container or the set loading. A GET of /tracks/n/guid?VALUE writes it with Track.set_data, the only write into the set, and it is stored in the open set, unchanged by a LISTEN or a GET. Saving the set saves it in the set's file; opening the set again gives it back as stored.">
+</picture>
 
 `none` is served without a `VALUE`; `stored` and `saved` with the guid. Only
 the one arrow from `none` to `stored` writes into the set.
@@ -98,37 +91,18 @@ the one arrow from `none` to `stored` writes into the set.
 Both trees name the same property; Live's side holds one listener for it
 while any client listens to either address, and sends each change to both.
 
-```mermaid
-flowchart LR
-    A["client A<br/>LISTEN /tracks/1/volume"]
-    B["client B<br/>LISTEN /live/tracks/0/mixer_device/volume/display_value"]
-    S["LiveOSCQuery<br/>one value per address"]
-    L["Live's side<br/>one listener on display_value"]
-    P[("Live: track 1's volume")]
-    A <--> S
-    B <--> S
-    S <--> L
-    L <--> P
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/one-listener-dark.png">
+  <img src="img/one-listener.png" width="1080" alt="Client A listens to /tracks/1/volume and client B to /live/tracks/0/mixer_device/volume/display_value. Both go through the LiveOSCQuery server, which holds one value per address, to Live's side, which holds one listener on display_value of track 1's volume in Live. The listener is added when a client listens to either address and removed when no client listens to either; each change goes out on both addresses.">
+</picture>
 
 A write on the schema's address, by client A, while client B listens to the
 object model's:
 
-```mermaid
-sequenceDiagram
-    participant A as client A
-    participant S as LiveOSCQuery
-    participant L as Live's side
-    participant P as Live
-    participant B as client B
-    A->>S: /tracks/1/volume -6.0
-    S->>L: write, converted (none for dB)
-    L->>P: display_value = -6.0, keeps -6.0 as written
-    P-->>L: listener: a value close to -6.0, as Live stores it
-    L->>S: both addresses: -6.0, within 1e-4 of what was written
-    S->>B: /live/tracks/0/mixer_device/volume/display_value -6.0
-    Note over S,A: A wrote -6.0 and the value is -6.0: nothing is sent back to A
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/write-no-echo-dark.png">
+  <img src="img/write-no-echo.png" width="1044" alt="A write with no echo, in seven steps. 1: client A writes /tracks/1/volume -6.0 to the server. 2: the server passes the write to Live's side. 3: Live's side sets display_value to -6.0 in Live. 4: Live's listener reports a value close to -6.0. 5: Live's side gives the server -6.0 on both addresses. 6: the server sends /live/tracks/0/mixer_device/volume/display_value -6.0 to client B, which listens to it. 7: nothing goes back to client A, which wrote -6.0 while Live holds -6.0.">
+</picture>
 
 The same holds the other way, a write on `/live/...` reaching a client of
 `/tracks/1/volume`, and for every alias of the table, with its conversion:

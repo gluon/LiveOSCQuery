@@ -25,6 +25,8 @@ Live, since a reload imports `app/` again and nothing else.
 | `app/descriptions.py` | the functions not published, and the descriptions of those with arguments |
 | `app/settings.py` | the version, and the settings file the README documents |
 | `tools/package.py` | builds the release archive from HEAD; `--list` says what it holds |
+| `tools/diagrams.sh` | renders the diagrams of `docs/diagrams/` to `docs/img/` |
+| `tools/listen.py` | a client that only listens, for the checks by hand |
 | `tools/live.py` | reload the app, run code on Live's thread, read its measurements and log lines |
 | `tools/fake_live.py` | the app outside Live, against a fake song |
 | `tools/count_published.py` | what the device publishes, counted as a client sees it |
@@ -35,6 +37,30 @@ Live, since a reload imports `app/` again and nothing else.
 | `acceptance.md`, `checks/` | the checks by hand before a release, in Live |
 | `decisions.md` | one line per decision, its reason and who decided |
 | `../PITFALLS.md` | the traps met here, each with what made it invisible |
+
+## The diagrams
+
+The six diagrams of the README and of `docs/schema.md` are images made from
+sources kept here, one HTML page per diagram in `docs/diagrams/`, all sharing
+`docs/diagrams/style.css`. Each box names in an HTML comment the module it
+stands for. One command renders them all:
+
+```
+tools/diagrams.sh                  # every diagram
+tools/diagrams.sh tree install     # only these
+```
+
+Each page gives `docs/img/<name>.png` and `docs/img/<name>-dark.png`, at
+twice the page's size: the dark one with the page's `prefers-color-scheme:
+dark` colours. The documents show them with `<picture>`, the dark one when
+the reader's system is dark. It needs node and Playwright with its Chromium,
+installed globally (`npm install -g playwright`, then `npx playwright install
+chromium`); it is the approach of prism-ir's `scripts/organisation-code.sh`.
+A change to a diagram is a change to its HTML, then `tools/diagrams.sh`, then
+a look at both images, and the three are committed together.
+
+The release archive holds the README but not `docs/`: in the unpacked folder
+the README's images do not show, their alt text does.
 
 ## A release
 

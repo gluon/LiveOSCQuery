@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>A track's guid</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#diagram { width: 1040px; }
+.states { display: grid; grid-template-columns: 200px 1fr 200px 160px 200px; align-items: center; row-gap: 8px; }
+.states .b { margin: 0; text-align: center; padding: 9px; }
+.states .b .d { display: block; margin-top: 2px; }
+.top, .bottom { font-size: 11.5px; color: var(--muted); text-align: center; padding: 0 6px; }
+.top { align-self: end; }
+.bottom { align-self: start; }
+.two { gap: 14px; }
+.top .av { height: 14px; margin: 6px auto 8px; }
+.nowrap { white-space: nowrap; }
+</style></head><body><main id="diagram">
+
+<div class="states">
+ <!-- app/schema.py, Guids.seen: a track that stores none, or a copy whose stored guid another track holds -->
+ <div class="top">a new track, or a copy holding<br>another track's guid<div class="av"></div></div>
+ <div></div>
+ <!-- app/schema.py, Guids.seen: the set held a guid when it was opened -->
+ <div class="top">a set opened with one<div class="av"></div></div>
+ <div></div><div></div>
+
+ <!-- app/schema.py, Guids.value is None: guid_leaf serves the address without a VALUE -->
+ <div class="b"><span class="n">none</span><span class="d">served without a value</span></div>
+ <!-- app/schema.py, Guids.ensure, called by app/live.py _read_schema on GET of the address -->
+ <div class="link"><div class="lt nowrap"><code>GET /tracks/n/guid?VALUE</code><br>writes it: <code>Track.set_data</code></div><div class="ar accent"></div></div>
+ <!-- app/schema.py, Guids.by_ptr holds it; set_data has written it into the set in memory -->
+ <div class="b key"><span class="n">stored</span><span class="d">in the open set</span></div>
+ <!-- no module: Live saves and opens the set -->
+ <div class="link two">
+  <div><div class="lt">the set is saved</div><div class="ar"></div></div>
+  <div><div class="ar left"></div><div class="lt">opened again</div></div>
+ </div>
+ <!-- no module: the .als file -->
+ <div class="b"><span class="n">saved</span><span class="d">in the set's file</span></div>
+
+ <!-- app/live.py _listen_guid writes nothing; app/server.py _not_fresh leaves guids out of a container read -->
+ <div class="bottom">unchanged by a LISTEN, a GET of a container, the set loading</div>
+ <div></div>
+ <!-- app/schema.py, Guids.ensure returns the guid held, writes nothing -->
+ <div class="bottom">unchanged by a LISTEN or a GET: nothing written again</div>
+ <div></div><div></div>
+</div>
+
+<div class="legend"><span><span class="sw line"></span>the only write into the set</span></div>
+
+</main></body></html>

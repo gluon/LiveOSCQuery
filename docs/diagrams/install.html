@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Installing LiveOSCQuery</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#diagram { width: 860px; }
+.step { display: grid; grid-template-columns: 34px 1fr; align-items: center; }
+.num { width: 24px; height: 24px; border-radius: 12px; background: var(--accent); color: var(--page);
+       font-size: 12px; font-weight: 500; display: flex; align-items: center; justify-content: center; }
+.step .b { margin: 0; }
+.gap { display: grid; grid-template-columns: 34px 1fr; }
+.gap .av { margin: 0 0 0 11px; height: 10px; }
+.gap .av::after { bottom: -6px; border-top-width: 6px; border-left-width: 4px; border-right-width: 4px; left: -3px; }
+.gap > div { padding: 2px 0 7px; }
+</style></head><body><main id="diagram">
+
+<!-- 1. the archive tools/package.py builds, dist/LiveOSCQuery-<version>.zip -->
+<div class="step"><div class="num">1</div>
+ <div class="b row"><span class="p">Download the release</span><span class="d"><code>LiveOSCQuery-0.1.0.zip</code></span></div></div>
+<div class="gap"><div><div class="av"></div></div></div>
+
+<!-- 2. its one folder, tools/package.py FOLDER = "LiveOSCQuery" -->
+<div class="step"><div class="num">2</div>
+ <div class="b row"><span class="p">Unzip it</span><span class="d">one folder: <code>LiveOSCQuery</code></span></div></div>
+<div class="gap"><div><div class="av"></div></div></div>
+
+<!-- 3. no module: Live reads a Remote Script folder only when it starts -->
+<div class="step"><div class="num">3</div>
+ <div class="b row"><span class="p">Quit Live</span></div></div>
+<div class="gap"><div><div class="av"></div></div></div>
+
+<!-- 4. the folder Live loads; its __init__.py is the entry point -->
+<div class="step"><div class="num">4</div>
+ <div class="b row"><span class="p">Move the folder into Remote Scripts</span><span class="d"><code>~/Music/Ableton/User Library/Remote Scripts/</code></span></div></div>
+<div class="gap"><div><div class="av"></div></div></div>
+
+<!-- 5. __init__.py, create_instance, starts app/main.py; app/settings.py reads settings.json -->
+<div class="step"><div class="num">5</div>
+ <div class="b row"><span class="p">Start Live, choose LiveOSCQuery</span><span class="d">Settings, Link, Tempo &amp; MIDI, a Control Surface row</span></div></div>
+<div class="gap"><div><div class="av"></div></div></div>
+
+<!-- 6. no module: macOS, the first time the server of app/server.py listens -->
+<div class="step"><div class="num">6</div>
+ <div class="b row opt"><span class="p">Allow incoming connections</span><span class="d">only if the macOS firewall asks</span></div></div>
+<div class="gap"><div><div class="av"></div></div></div>
+
+<!-- 7. the server of app/server.py answers HOST_INFO on port 7120 -->
+<div class="step"><div class="num">7</div>
+ <div class="b key row"><span class="p">Check that it answers</span><span class="d"><code>curl -s "http://localhost:7120/?HOST_INFO"</code></span></div></div>
+
+</main></body></html>

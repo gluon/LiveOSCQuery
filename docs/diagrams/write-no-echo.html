@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>A write with no echo</title>
+<link rel="stylesheet" href="style.css">
+<style>
+/* five lanes of 200px; lane k is centred at (k - 0.5) * 200px; a message spans
+   the half-columns between its two lanes' centres (grid lines 2a and 2b) */
+#diagram { width: 1044px; }
+.seq { position: relative; display: grid; grid-template-columns: repeat(10, 100px); row-gap: 4px; }
+.life { position: absolute; top: 60px; bottom: 0; width: 0; border-left: 1.4px dashed var(--line); }
+.seq .who { grid-row: 1; margin: 0 10px 12px; text-align: center; padding: 7px 6px; position: relative; z-index: 1; }
+.msg { position: relative; padding: 0 2px; }
+.msg .lt { font-size: 11.5px; color: var(--muted); display: table; margin: 0 auto 4px; padding: 0 6px;
+           background: var(--page); position: relative; z-index: 1; }
+.msg .lt code { color: var(--ink); }
+.msg .ar { margin: 0 8px; }
+.num { display: inline-block; width: 16px; height: 16px; border-radius: 8px; background: var(--accent);
+       color: var(--page); font-size: 10px; line-height: 16px; text-align: center; margin-right: 5px; }
+.end { grid-column: 1 / 5; margin-top: 10px; z-index: 1; }
+.end.b { padding: 6px 10px; }
+</style></head><body><main id="diagram">
+
+<div class="seq">
+ <div class="life" style="left:100px"></div><div class="life" style="left:300px"></div>
+ <div class="life" style="left:500px"></div><div class="life" style="left:700px"></div>
+ <div class="life" style="left:900px"></div>
+
+ <!-- any OSCQuery client, outside this repository -->
+ <div class="b who" style="grid-column:1/3"><span class="p">Client A</span><br><span class="d">writes</span></div>
+ <!-- app/server.py (LiveServer), on vendor/prism-oscquery -->
+ <div class="b who" style="grid-column:3/5"><span class="p">Server</span><br><span class="d">LiveOSCQuery</span></div>
+ <!-- app/live.py (LiveSide), on Live's thread -->
+ <div class="b who key" style="grid-column:5/7"><span class="p">Live's side</span><br><span class="d">LiveOSCQuery</span></div>
+ <!-- no module: Live and its set -->
+ <div class="b who" style="grid-column:7/9"><span class="p">Live</span><br><span class="d">track 1's volume</span></div>
+ <!-- any OSCQuery client, outside this repository -->
+ <div class="b who" style="grid-column:9/11"><span class="p">Client B</span><br><span class="d">listens to /live/…</span></div>
+
+ <!-- 1. the OSC write reaches the core (app/server.py) -->
+ <div class="msg" style="grid-column:2/4"><div class="lt"><span class="num">1</span><code>/tracks/1/volume -6.0</code></div><div class="ar"></div></div>
+ <!-- 2. app/server.py forwards it to Live's thread (to_live, a write with its number) -->
+ <div class="msg" style="grid-column:4/6"><div class="lt"><span class="num">2</span>the write</div><div class="ar"></div></div>
+ <!-- 3. app/live.py _write: alias.conv.write (DB: none), node.written keeps -6.0, then the setter -->
+ <div class="msg" style="grid-column:6/8"><div class="lt"><span class="num">3</span><code>display_value = -6.0</code></div><div class="ar"></div></div>
+ <!-- 4. Live's listener calls app/live.py _report with the value as Live holds it -->
+ <div class="msg" style="grid-column:6/8"><div class="lt"><span class="num">4</span>a value close to -6.0</div><div class="ar left"></div></div>
+ <!-- 5. app/live.py _send and _shown: within schema.TOLERANCE (1e-4) of what was written, shown as -6.0 -->
+ <div class="msg" style="grid-column:4/6"><div class="lt"><span class="num">5</span>-6.0 on both addresses</div><div class="ar left"></div></div>
+ <!-- 6. the core sends the change to every client that listens (frame_values, applied) -->
+ <div class="msg" style="grid-column:4/10"><div class="lt"><span class="num">6</span><code>/live/tracks/0/mixer_device/volume/display_value -6.0</code></div><div class="ar accent"></div></div>
+
+ <!-- the core's echo rule (applied()): the writer hears back only a value that differs from its own -->
+ <div class="b end"><span class="num">7</span><span class="p">Nothing back to A</span>
+  <span class="d">&nbsp;it wrote -6.0, Live holds -6.0</span></div>
+</div>
+
+</main></body></html>
