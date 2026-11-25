@@ -129,6 +129,34 @@ class Answers(unittest.TestCase):
         self.assertFalse(os.path.exists(auto.QUESTION))
 
 
+class Ending(unittest.TestCase):
+    """The run of 2026-11-25 16:47: Live did not quit, the question timed out, and result.json
+    was never written. Now it is written first, and nothing is put back while Live runs."""
+
+    def test_result_first_and_no_restore_while_live_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class A:
+                answer = None
+            run = auto.Run(A())
+            run.dir = os.path.join(tmp, "run")
+            run.results = [{"id": "SAVE.1", "what": "x", "ok": False, "seen": {}, "expected": None}]
+            calls = []
+            saved = (auto.restore, auto.wait_enter)
+            auto.restore = lambda state: calls.append("restore")
+            auto.wait_enter = lambda text: (_ for _ in ()).throw(RuntimeError("no answer"))
+            run.quit_live = lambda: calls.append("quit") or False
+
+            def stop():         # nothing real: no lock, no Remote Scripts, no Live
+                raise RuntimeError("stopped in a test")
+            run.install = run.guid = run.settings = run.schema = stop
+            try:
+                self.assertEqual(run.run(), 1)
+            finally:
+                auto.restore, auto.wait_enter = saved
+            self.assertNotIn("restore", calls)
+            self.assertTrue(os.path.exists(os.path.join(run.dir, "result.json")))
+
+
 class Restore(unittest.TestCase):
     """restore() on folders standing for Remote Scripts, the settings and the lock."""
 

@@ -682,6 +682,15 @@ class Run:
                    value("/live/tempo"), 133.0)
         w.write("/live/tempo", tempo)
 
+    def write_result(self, failed):
+        verdict = "PASSED" if not failed and all(r["ok"] is not False for r in self.results) else "NOT PASSED"
+        out = {"stamp": self.stamp, "commit": package.git("rev-parse", "--short", "HEAD").strip(),
+               "verdict": verdict, "stopped": failed, "results": self.results}
+        os.makedirs(self.dir, exist_ok=True)
+        with open(os.path.join(self.dir, "result.json"), "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=1, default=str)
+        return verdict
+
     # the whole run
     def run(self):
         sections = [("A", self.install), ("D", self.guid), ("B", self.settings), ("C", self.schema)]
@@ -696,15 +705,19 @@ class Run:
         finally:
             if self.tail:
                 self.check("E.1", "no traceback in LiveOSCQuery's lines", self.tracebacks() == 0, self.tracebacks())
+            self.write_result(failed)           # before anything that may wait on JB
             quit_ok = self.quit_live()
             if not quit_ok:
-                wait_enter("Live did not quit: quit it (Don't Save), then say done")
-            restore(self.state)
-        verdict = "PASSED" if not failed and all(r["ok"] is not False for r in self.results) else "NOT PASSED"
-        out = {"stamp": self.stamp, "commit": package.git("rev-parse", "--short", "HEAD").strip(),
-               "verdict": verdict, "stopped": failed, "results": self.results}
-        with open(os.path.join(self.dir, "result.json"), "w", encoding="utf-8") as f:
-            json.dump(out, f, indent=1, default=str)
+                try:
+                    wait_enter("Live did not quit: quit it (Don't Save), then say done")
+                    quit_ok = self.quit_live()
+                except RuntimeError as e:
+                    say(str(e))
+            if quit_ok:
+                restore(self.state)
+            else:
+                say("Live still runs: nothing put back, the lock still held; quit Live, then run --restore")
+        verdict = self.write_result(failed)
         say(f"{verdict}: {sum(r['ok'] is True for r in self.results)} passed, "
             f"{sum(r['ok'] is False for r in self.results)} failed, {sum(r['ok'] is None for r in self.results)} noted")
         say(f"figures: {os.path.relpath(self.dir, ROOT)}/result.json")
