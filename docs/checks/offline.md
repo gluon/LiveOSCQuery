@@ -1,0 +1,433 @@
+# Offline sheet: the checks that need no internet and no network change
+
+One sheet for a run alone, offline, maybe on battery, with nobody to ask.
+It takes from [install.md](install.md), [../acceptance.md](../acceptance.md)
+and [../schema.md](../schema.md) only what runs on this Mac by itself:
+
+- A. the release archive in place of the development link;
+- B. the settings;
+- C. the common schema beside `/live`;
+- D. the track's guid, checks 1 to 3 of D-0101;
+- E. Max on the large set.
+
+Left out, because they need another machine, the internet or a network
+change: TouchDesigner, the network check ([network.md](network.md)),
+acceptance section 8 (another machine) and the part of setting `network`
+seen from another machine.
+
+Everything runs on the archive, not on the development link: the link points
+to `~/DATA/WORK/_REPOS/LiveOSCQuery`, whose branch has neither `/live` nor
+the schema. So do A first, and B to E before F puts the link back.
+
+**Do not change the network during the run.** Choose Wi-Fi off, or on and
+joined to nothing, before step 0, and keep it that way. If the Mac joins or
+leaves a network during the run, note the time: what follows is a network
+change, which this sheet does not check.
+
+**Battery.** Times measured on battery are not compared with the README
+figures. Note them, but they replace nothing.
+
+**Discovery offline.** Whether the device is found by name with no network
+(mDNS on this Mac alone) has not been tried. Where a step finds the device by
+name (`dns-sd`, `bench/phase1.py`, Max), the result is the finding itself:
+if nothing is found, note it and go on with the steps that use `localhost`.
+
+## 0. Before
+
+### Before leaving, with the network
+
+1. The worktree up to date, nothing changed:
+   ```
+   git -C ~/DATA/WORK/_REPOS/_WORKTREE/LiveOSCQuery-phase4 fetch -q origin
+   git -C ~/DATA/WORK/_REPOS/_WORKTREE/LiveOSCQuery-phase4 status -sb
+   ```
+   Expected: `## void/phase4...origin/void/phase4` with nothing after it, and
+   no file listed. If it says `behind`: `git -C <worktree> pull --ff-only`.
+2. On this Mac's disk: a copy of the large set of acceptance section 6 (not
+   the original), the OSCQuery Inspector, Max with its `ossia` package. Open
+   Max once with the network, so that it does not ask for its authorization
+   on the train.
+
+### On the train
+
+One terminal window for the whole run: the variables and the record live in
+it. If it closes, run the block of step 1 again; `L` is kept in a file.
+
+1. The variables, the record, and the Mac kept awake while this shell lives:
+   ```
+   W=~/DATA/WORK/_REPOS/_WORKTREE/LiveOSCQuery-phase4
+   V=~/DATA/WORK/_REPOS/LiveOSCQuery/.venv/bin/python
+   R=~/Music/Ableton/User\ Library/Remote\ Scripts
+   A="$R/LiveOSCQuery"
+   S=~/Library/Application\ Support/LiveOSCQuery/settings.json
+   cd "$W"; mkdir -p bench/out
+   N="bench/out/offline-$(date +%Y%m%d-%H%M).txt"
+   note() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$N"; }
+   lv() { "$V" tools/live.py --dir "$A" "$@"; }
+   caffeinate -di -w $$ &
+   ```
+   `note <text>` writes a line to the record, with the time. Every "Note"
+   below means: `note <what you saw>`.
+2. The bench lock (nothing else runs, but the rule holds):
+   ```
+   mkdir ~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d && printf 'JB, offline sheet, until %s\n' "$(date -v+4H +%H:%M)" > ~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d/owner
+   ```
+   Expected: nothing printed. If `mkdir` refuses, a lock is left from before:
+   `cat ~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d/owner`, note it, and
+   decide; nothing removes it by itself.
+3. The machine:
+   ```
+   note "commit $(git rev-parse --short HEAD), macOS $(sw_vers -productVersion)"
+   note "$(pmset -g batt | tail -1)"
+   note "$(pmset -g | grep -i lowpowermode)"
+   note "Wi-Fi: $(networksetup -getairportpower en0)"
+   ```
+   Then note Live's version (Live, About Live).
+4. The tests, and the archive:
+   ```
+   "$V" -m unittest discover tests 2>&1 | tail -3
+   "$V" tools/package.py
+   ```
+   Expected: `OK`, with no `skipped` (the archive test runs only when nothing
+   is changed); then `dist/LiveOSCQuery-0.1.0.zip: 182 files, ... bytes, ...` (182 at this sheet's commit)
+   and `sha256 ...`. Note the test count, the file count and the sha256.
+
+## A. The archive in place of the link
+
+1. Quit Live.
+2. Replace the link with the unpacked archive:
+   ```
+   L="$(readlink "$A")"; echo "$L" | tee bench/out/link-before.txt
+   rm "$A"
+   unzip -q dist/LiveOSCQuery-*.zip -d "$R"
+   ls "$A"
+   ```
+   Expected: `$L` is `/Users/julien/DATA/WORK/_REPOS/LiveOSCQuery`; `rm`
+   removes the link only; `ls` shows `CHANGELOG.md LICENSE README.md
+   __init__.py app vendor` and nothing else.
+3. Start Live on a new set. In Preferences, Link / Tempo / MIDI, the
+   Control Surface row shows LiveOSCQuery; if it is empty, choose it again.
+4. Its first lines, and where its log starts:
+   ```
+   lv log 12
+   LOG="$(ls -t ~/Library/Preferences/Ableton/Live\ */Log.txt | head -1)"; n=$(wc -l < "$LOG")
+   ```
+   Expected, among them in this order: `settings: no file at
+   ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used`,
+   `LiveOSCQuery 0.1.0`, the `diagnosis:` line with every package under
+   `Remote Scripts/LiveOSCQuery/vendor`, `serving LiveOSCQuery: HTTP and
+   WebSocket on port 7120, OSC over UDP on port 7121`. Note the
+   `announcement:` line as it is (offline: see Discovery, above). No
+   `Traceback`.
+   Whenever a step says "no traceback": `tail -n +$((n + 1)) "$LOG" | grep -c Traceback`, expected `0`.
+5. The phase 1 bench against the installed copy:
+   ```
+   "$V" bench/phase1.py --dir "$A" 2>&1 | tee -a "$N" | tail -25
+   ```
+   Expected: every criterion passes, as on the development link
+   ([../phase1.md](../phase1.md)). Its clients find the device by name: if
+   they find nothing offline, note it; that is the discovery result, not a
+   failure of the archive. The bench changes the tempo of the new set; do
+   not save it.
+
+## B. The settings
+
+Each step writes the file, then restarts the script: in Preferences, set the
+LiveOSCQuery row to None, then back to LiveOSCQuery. Then `lv log 8`.
+
+1. Name and ports:
+   ```
+   mkdir -p "$(dirname "$S")"
+   printf '{"name": "LiveOSCQuery-check", "http_port": 7220, "osc_port": 7221}\n' > "$S"
+   ```
+   Restart, `lv log 8`. Expected: `settings: ~/Library/Application
+   Support/LiveOSCQuery/settings.json read: name 'LiveOSCQuery-check',
+   http_port 7220, osc_port 7221`; `serving LiveOSCQuery-check: HTTP and
+   WebSocket on port 7220, OSC over UDP on port 7221`.
+   ```
+   curl -s http://localhost:7220/?HOST_INFO; echo
+   dns-sd -B _oscjson._tcp
+   ```
+   Expected: `"NAME": "LiveOSCQuery-check"` and `"OSC_PORT": 7221`.
+   `dns-sd` (ctrl-C after 5 s): note what it shows; with a network it would
+   be `Add ... LiveOSCQuery-check` and no `LiveOSCQuery`.
+2. This machine only, seen from this machine:
+   ```
+   printf '{"network": "this machine"}\n' > "$S"
+   ```
+   Restart, `lv log 8`. Expected: `read: network 'this machine'`. Then
+   ```
+   curl -s -m 3 http://localhost:7120/?HOST_INFO | head -c 120; echo
+   lsof -nP -iTCP:7120 -sTCP:LISTEN
+   ```
+   Expected: the first answers; `lsof` shows the port bound to `127.0.0.1`
+   (or `[::1]`), not `*:7120`. Note what `lsof` shows.
+3. A file it does not take:
+   ```
+   printf '{"name": "a.b", "http_port": 80, "colour": 1\n' > "$S"
+   ```
+   Restart, `lv log 8`. Expected: `is not JSON (...), defaults used`;
+   serving on 7120 and 7121 as `LiveOSCQuery`. Then with the brace closed:
+   ```
+   printf '{"name": "a.b", "http_port": 80, "colour": 1}\n' > "$S"
+   ```
+   Restart, `lv log 8`. Expected: one line for `colour` (unknown key), one
+   for `name`, one for `http_port`, each with its default used. No
+   `Traceback`.
+4. No guid:
+   ```
+   printf '{"track_guid": false}\n' > "$S"
+   ```
+   Restart, `lv log 8`. Expected: `read: track_guid False`. Then
+   ```
+   curl -s -o /dev/null -w "%{http_code}\n" "http://localhost:7120/tracks/1/guid?VALUE"
+   curl -s http://localhost:7120/tracks/1 | "$V" -c 'import json,sys; print(sorted(json.load(sys.stdin)["CONTENTS"]))'
+   ```
+   Expected: not `200` (note the code); the list holds `name`, `volume` and
+   the rest, and no `guid`.
+5. Back to the defaults:
+   ```
+   rm "$S"
+   ```
+   Restart, `lv log 8`. Expected: `settings: no file at ..., defaults used`,
+   serving on 7120 and 7121.
+
+## C. The schema beside `/live`
+
+Set: a new set (do not save the current one). On track 1, drop an audio
+effect from the browser (Audio Effects, EQ Eight; on a MIDI track, an
+instrument first, then EQ Eight). Open the Inspector and select
+`LiveOSCQuery`. Start a trace of writes:
+```
+lv exec "app.reset_stats(); app.live.trace = True"
+```
+
+1. Both trees, read:
+   ```
+   for a in /transport/tempo /live/tempo /tracks/1/volume /live/tracks/0/mixer_device/volume/display_value /live/tracks/0/mixer_device/volume/value; do printf '%s  ' $a; curl -s "http://localhost:7120$a?VALUE"; echo; done
+   ```
+   Expected: the two tempos equal; `/tracks/1/volume` and `display_value`
+   equal, in dB (0 at a new track's unity); `value` 0.85 at unity. Note the
+   five lines.
+2. One listener, both addresses: start this, then move track 1's fader in
+   Live during the 15 s:
+   ```
+   "$V" tools/listen.py /tracks/1/volume /live/tracks/0/mixer_device/volume/display_value --seconds 15 | tail -6
+   ```
+   Expected: lines on both addresses, the same values on each, and the last
+   line `received ... on 2 address(es)`.
+3. A write in dB: in the Inspector, write -6 on `/tracks/1/volume`. Then:
+   ```
+   for a in /tracks/1/volume /live/tracks/0/mixer_device/volume/display_value /live/tracks/0/mixer_device/volume/value; do printf '%s  ' $a; curl -s "http://localhost:7120$a?VALUE"; echo; done
+   ```
+   Expected: Live's fader shows -6.0 dB; the first two read -6. **This is
+   the step not known yet**: whether Live takes `display_value` in dB when
+   written. If the fader shows anything else, note what, and the three lines.
+4. The fader's minimum: drag track 1's fader down to the bottom in Live, then
+   run the loop of step 3 again. Expected: `/tracks/1/volume` reads `-150`.
+   Note what `display_value` reads (Live's -inf, a floor, or no value). Then
+   write -150 on `/tracks/1/volume` from the Inspector after setting the
+   fader to 0 dB in Live. Expected: the fader goes to its minimum.
+5. A device parameter: pin `/tracks/1/fx/1/params/1` in the Inspector, move
+   that knob of EQ Eight in Live, then write 0.5 on it. Expected: the row
+   moves from 0 to 1 over the knob's range; at 0.5 the knob is halfway in
+   Live's own value (`curl -s "http://localhost:7120/live/tracks/0/devices/0/parameters/1/value?VALUE"`,
+   halfway between its `min` and `max`). Note both.
+6. On and off: write false on `/tracks/1/fx/1/enabled`, then true. Expected:
+   the device's power button in Live turns off, then on.
+7. The transport: write true on `/transport/play`, then true on
+   `/transport/stop`. Expected: Live plays, then stops; `/live/is_playing`
+   follows (pin it). Write false on `/transport/stop`: nothing happens.
+8. The writes as Live applied them, and no traceback:
+   ```
+   tail -n +$((n + 1)) "$LOG" | grep "LiveOSCQuery: write " | tail -8
+   tail -n +$((n + 1)) "$LOG" | grep -c Traceback
+   lv exec "app.live.trace = False"
+   ```
+   Expected: the writes of steps 3 to 7; `0`.
+
+Proves in Live: the aliases both ways, the dB of `display_value` read and,
+if step 3 passes, written.
+
+## D. The track's guid, checks 1 to 3
+
+Set: File, New Live Set, then File, Save Live Set As, `guid-check`, on the
+Desktop. Then File, New Live Set, and File, Open Recent Set, `guid-check`:
+the set opened fresh. What it stores, before anything reads a guid:
+```
+lv exec 'result = [t.get_data("liveoscquery.guid", None) for t in song.tracks]'
+lv stats | grep -E '"version"|"guids_written"'
+```
+Expected: a list of `null`, one per track (a new set has four);
+`"guids_written": 0`.
+
+**1. Loading the set and browsing the tree change nothing.**
+
+1. The baseline, nothing read: File, New Live Set, then Open Recent Set,
+   `guid-check`; wait 10 s; File, New Live Set. Expected: Live does not ask
+   to save. If it asks, choose Don't Save and note it: the rest of check 1
+   then proves nothing about LiveOSCQuery.
+2. Open Recent Set, `guid-check` again. Then read the whole tree, listen to
+   every leaf, then to every guid alone:
+   ```
+   curl -s -o /dev/null -w "%{http_code} %{size_download}\n" http://localhost:7120/
+   "$V" tools/listen.py --all --seconds 5 --quiet
+   "$V" tools/listen.py --match '/guid$' --seconds 5
+   lv exec 'result = [t.get_data("liveoscquery.guid", None) for t in song.tracks]'
+   lv stats | grep '"guids_written"'
+   ```
+   Expected: `200`; both `listen.py` end with `guids received: 0`; the list
+   all `null`; `"guids_written": 0`.
+3. Optional: browse the whole tree in the Inspector, open
+   `/tracks/1`, without selecting a guid.
+4. File, New Live Set. Expected: Live does not ask to save. If it asks:
+   Don't Save, and note after which of the steps above.
+
+**2. A guid written is kept once the set is saved.**
+
+1. Open Recent Set, `guid-check`. Listen to track 1's guid in the
+   background, then read it by its own address:
+   ```
+   "$V" tools/listen.py /tracks/1/guid --seconds 15 > bench/out/guid-listen.txt &
+   sleep 5; curl -s "http://localhost:7120/tracks/1/guid?VALUE"; echo
+   wait; cat bench/out/guid-listen.txt
+   lv exec 'result = [t.get_data("liveoscquery.guid", None) for t in song.tracks]'
+   ```
+   Expected: `{"VALUE": ["<32 hexadecimal characters>"]}`; the listener
+   printed nothing for 5 s, then that same value once (`guids received:
+   1`); the list holds it for track 1 and `null` for the others. Note the
+   guid as G1.
+2. Note whether Live now counts the set as changed: File, New Live Set
+   would ask. Do not close yet: save with Cmd-S.
+3. File, New Live Set (expected: no question, the set is saved). Open
+   Recent Set, `guid-check`. Then:
+   ```
+   lv stats | grep -E '"uptime_s"|"guids_written"'
+   curl -s "http://localhost:7120/tracks/1/guid?VALUE"; echo
+   lv stats | grep -E '"uptime_s"|"guids_written"'
+   ```
+   Expected: G1 again, read from the set; `guids_written` the same before
+   and after the `curl`: nothing written. Note both lines: whether Live
+   starts the script again with each set it opens (`uptime_s` of a few
+   seconds, count 0) is not checked yet either.
+
+**3. A duplicated track is given a new guid.**
+
+1. In the reopened set, select track 1, Cmd-D. The copy is track 2. What
+   each track stores, before any read:
+   ```
+   lv exec 'result = [t.get_data("liveoscquery.guid", None) for t in song.tracks]'
+   ```
+   Note it: does track 2 hold G1 (Live copies the stored data with the
+   track) or `null` (it does not)? This is not known yet.
+2. Read both:
+   ```
+   curl -s "http://localhost:7120/tracks/1/guid?VALUE"; echo
+   curl -s "http://localhost:7120/tracks/2/guid?VALUE"; echo
+   lv exec 'result = [t.get_data("liveoscquery.guid", None) for t in song.tracks]'
+   ```
+   Expected: track 1, G1; track 2, a new value, not G1 (note it as G2); the
+   list now holds G1 then G2.
+3. Cmd-S, File, New Live Set, Open Recent Set, `guid-check`, and the two
+   `curl` of step 2 again. Expected: G1 and G2.
+4. No traceback.
+
+## E. Max on the large set
+
+Acceptance section 7, step 2. Set: the copy of the large set, from this
+Mac's disk (File, Open Live Set; do not save the current one). If a plugin
+asks for a licence online, note which, and go on.
+
+1. Wait for Live to load it, then:
+   ```
+   lv log 4
+   lv stats > bench/out/large-before.json
+   ```
+   Expected: a `tree:` line with the set's counts. Note them.
+2. The full tree, three times:
+   ```
+   for i in 1 2 3; do curl -s -o /dev/null -w "%{http_code} %{size_download} %{time_total}\n" http://localhost:7120/; done | tee -a "$N"
+   ```
+   Expected: `200` each time, each under 10 s. On battery: noted, not
+   compared with the README.
+3. Max, automated: first the check, which opens nothing, then the run:
+   ```
+   "$V" tools/step4_max_auto.py --dir "$A" --dry-run
+   "$V" tools/step4_max_auto.py --dir "$A" 2>&1 | tee -a "$N"
+   ```
+   It opens a new Max with `tools/step4/step4.maxpat`, which finds
+   `LiveOSCQuery` by name, listens to `/live/tempo` and writes 101 then 133;
+   the script then sets the tempo to 144 from Live's side and puts it back.
+   Expected: `PASSED`, and the two paths it prints. If Max shows a window
+   that asks something (authorization, an update, a crash report), note
+   what it says; the script answers nothing. If it is not found by name
+   offline, the verdict is `NOT PASSED` on `connected`: note it, it is the
+   discovery result.
+4. What the patch saw, and how long Max took to load the tree:
+   ```
+   cat "$(ls -td bench/out/step4-auto-* | head -1)/received.txt" | tail -12
+   ```
+   Note the time between `loaded` and `connect 1`.
+5. A structure change while Max is connected: in Live, select the last
+   track, Cmd-Shift-T (a new MIDI track), wait 10 s, delete it. Then:
+   ```
+   lv stats > bench/out/large-after.json
+   "$V" -c 'import json; a, b = (json.load(open(f"bench/out/large-{x}.json")) for x in ("before", "after")); print({k: (a["server"].get(k), b["server"].get(k)) for k in ("reads", "read_timeouts")}); print(b["reads"][-5:])'
+   tail -n +$((n + 1)) "$LOG" | grep -c "no value from Live in time"
+   ```
+   Note the counts and the last readings (addresses, ms). On the 0.4.0 core
+   this client read `/tracks` again at every structure change, and a full
+   reading of the large set was cut: note whether a reading of many
+   addresses follows each change, and whether any timed out.
+6. Quit the Max the script opened (Max, Quit, Don't Save). Do not touch any
+   other Max. No traceback.
+
+## F. Back as it was
+
+1. Quit Live (do not save the large set).
+2. ```
+   rm -f "$S"
+   rm -r "$A"
+   ln -s "$(cat bench/out/link-before.txt)" "$A"
+   ls -la "$R" | grep LiveOSCQuery
+   ```
+   Expected: `LiveOSCQuery -> /Users/julien/DATA/WORK/_REPOS/LiveOSCQuery`.
+3. Start Live; `"$V" tools/live.py log 4` shows `serving LiveOSCQuery`.
+4. The lock back, the record kept:
+   ```
+   rm -r ~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d
+   echo "$N"
+   ```
+   The record, `bench/out/link-before.txt`, `guid-listen.txt`,
+   `large-*.json` and `step4-auto-*` stay in the worktree's `bench/out`,
+   which git ignores.
+
+## Record
+
+Copy into the record with `note`, or fill in here afterwards.
+
+| Step | Result | Seen, if different |
+| :- | :- | :- |
+| 0. commit, macOS, Live, battery, Wi-Fi | | |
+| 0.4 tests, archive files, sha256 | | |
+| A. archive installed, first lines | | |
+| A.5 phase 1 bench (found by name offline?) | | |
+| B.1 name and ports | | |
+| B.2 this machine (`lsof`) | | |
+| B.3 a file it does not take | | |
+| B.4 `track_guid` false | | |
+| C.1-2 both trees, one listener | | |
+| C.3 -6 dB written (the unknown) | | |
+| C.4 the minimum | | |
+| C.5-7 parameter, enabled, transport | | |
+| D.1 loading and browsing change nothing | | |
+| D.2 guid kept across a save | | |
+| D.3 duplicated track (copied data?) | | |
+| E.2 full tree times | | |
+| E.3 Max run (found by name offline?) | | |
+| E.5 structure change with Max | | |
+| F. back as it was | | |
+
+Afterwards, the results go to [../acceptance.md](../acceptance.md) (sections
+7, 7b and 11), [install.md](install.md) and [../schema.md](../schema.md), Not
+proven yet.

@@ -2,6 +2,8 @@
 
 The checks run by hand before a release, in Live, with real clients. Each step gives what to do and what must be seen. A step whose result differs fails: note what was seen instead.
 
+For a run alone, offline, with no network change: [checks/offline.md](checks/offline.md) gathers the steps that need neither.
+
 Record for the run: the commit (`git rev-parse --short HEAD`), the Live version, the macOS version, the date, and the result of each section in the table at the end.
 
 ## 0. Ready

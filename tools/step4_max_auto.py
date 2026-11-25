@@ -189,8 +189,11 @@ def versions(max_app):
     return out
 
 
+FOLDER = live.ROOT     # the app's folder for .command: --dir
+
+
 def live_command(code):
-    answer = live.execute(code)
+    answer = live.execute(code, folder=FOLDER)
     return answer.get("result") if answer.get("ok") else None
 
 
@@ -202,7 +205,12 @@ def main():
     parser.add_argument("--port", type=int, default=7120)
     parser.add_argument("--max", default="/Applications/Max.app")
     parser.add_argument("--out", default=os.path.join(ROOT, "bench", "out"))
+    parser.add_argument("--dir", default=ROOT,
+                        help="the app's folder for .command (tools/live.py --dir): the unpacked archive's when "
+                             "it is installed in place of the development link")
     a = parser.parse_args()
+    global FOLDER
+    FOLDER = a.dir
     base = f"http://{a.host}:{a.port}"
 
     peers = http_json(base + "/?PEERS")
