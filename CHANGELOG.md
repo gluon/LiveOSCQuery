@@ -8,7 +8,7 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Added
 
-- The address schema of PRISM's DAW servers, served at the root beside Live's
+- A common address schema, the same whatever the DAW, served at the root beside Live's
   object model: `/transport/play`, `stop`, `record`, `position` (seconds),
   `tempo`, `loop`; `/tracks/<n>/name`, `guid`, `volume` (dB), `pan`, `mute`,
   `solo`, `arm`, `sends/<m>/volume`, `fx/<k>/name`, `enabled`, `params/<p>`

@@ -2,49 +2,41 @@
 <html lang="en"><head><meta charset="utf-8"><title>The address tree</title>
 <link rel="stylesheet" href="style.css">
 <style>
-#diagram { width: 960px; }
-.rows { display: grid; grid-template-columns: 300px 170px 1fr; row-gap: 10px; align-items: center; }
+#diagram { width: 900px; }
+.rows { display: grid; grid-template-columns: 250px 150px 1fr; row-gap: 10px; align-items: center; }
 .head { padding: 0 2px 2px; }
 .rows .b { margin: 0; }
 .rows .b .n { font-weight: 500; }
-.rows .b .d { margin-left: 8px; }
 .foot { margin-top: 14px; }
 </style></head><body><main id="diagram">
 
 <div class="rows">
- <!-- app/schema.py: the common schema of PRISM's DAW servers, at the root -->
- <div class="head lab accent">Common schema, at the root</div>
+ <!-- app/schema.py: the common schema, at the root -->
+ <div class="head lab accent">Common schema</div>
  <div></div>
- <!-- app/lom.py (Model): Live's object model, under schema.LIVE = "/live" -->
- <div class="head lab">Live Object Model, under <code>/live</code></div>
+ <!-- app/lom.py (Model): Live's object model, under /live -->
+ <div class="head lab">Live's own objects, under <code>/live</code></div>
 
- <!-- app/schema.py: lom_of("/transport/tempo") is "/live/tempo", conversion SAME -->
+ <!-- app/schema.py: an alias of /live/tempo -->
  <div class="b key"><span class="n">/transport/tempo</span></div>
  <div class="link"><div class="lt">same value</div><div class="ar both accent"></div></div>
  <!-- app/lom.py: Song.tempo -->
  <div class="b"><span class="n">/live/tempo</span></div>
 
- <!-- app/schema.py: volume is mixer_device/volume/display_value, conversion DB -->
- <div class="b key"><span class="n">/tracks/1/volume</span><span class="d">dB</span></div>
- <div class="link"><div class="lt">same value, in dB</div><div class="ar both accent"></div></div>
- <!-- app/lom.py: DeviceParameter.display_value of track 0's volume -->
+ <!-- app/schema.py: an alias of display_value, in dB -->
+ <div class="b key"><span class="n">/tracks/1/volume</span></div>
+ <div class="link"><div class="lt">same value, dB</div><div class="ar both accent"></div></div>
+ <!-- app/lom.py: DeviceParameter.display_value of the first track's volume -->
  <div class="b"><span class="n">/live/tracks/0/mixer_device/volume/display_value</span></div>
 
- <!-- app/schema.py: params/p is devices/k-1/parameters/p/value, conversion NORMALIZED -->
- <div class="b key"><span class="n">/tracks/1/fx/1/params/2</span><span class="d">0 to 1</span></div>
- <div class="link"><div class="lt">0 to 1 is min to max</div><div class="ar both accent"></div></div>
- <!-- app/lom.py: DeviceParameter.value, with Live's own min and max -->
- <div class="b"><span class="n">/live/tracks/0/devices/0/parameters/2/value</span></div>
-
- <!-- app/schema.py: Guids and guid_leaf, not an alias -->
+ <!-- app/schema.py, Guids: not an alias -->
  <div class="b key"><span class="n">/tracks/1/guid</span></div>
- <div class="link"><div class="lt">not an alias</div><div class="ar"></div></div>
- <!-- app/schema.py, Guids.ensure: Track.set_data under liveoscquery.guid -->
- <div class="b opt"><span class="p">stored in the set</span><span class="d"><code>Track.set_data</code></span></div>
+ <div class="link"><div class="lt">its own value</div><div class="ar"></div></div>
+ <!-- app/schema.py, Guids.ensure: Track.set_data -->
+ <div class="b opt"><span class="p">saved with the set</span></div>
 </div>
 
-<div class="note foot">A schema address is another name for one property of <code>/live</code>: a write on either
-changes it in Live, and both report the change. Tracks count from 1 in the schema and from 0 under
-<code>/live</code>. The whole table is in <code>docs/schema.md</code>.</div>
+<div class="note foot">Each schema address is another name for an address under <code>/live</code>.
+Tracks count from 1 in the schema, from 0 under <code>/live</code>.</div>
 
 </main></body></html>

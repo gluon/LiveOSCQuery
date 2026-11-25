@@ -24,7 +24,7 @@ own Python, and every package the script needs is in its folder.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/install-dark.png">
-  <img src="docs/img/install.png" width="860" alt="The install in seven steps: download LiveOSCQuery-0.1.0.zip, unzip it to one folder named LiveOSCQuery, quit Live, move the folder into ~/Music/Ableton/User Library/Remote Scripts, start Live and choose LiveOSCQuery in a Control Surface row, allow incoming connections if the macOS firewall asks, and check with curl http://localhost:7120/?HOST_INFO.">
+  <img src="docs/img/install.png" width="760" alt="The install in seven steps: download the zip, unzip it to one folder named LiveOSCQuery, quit Live, move the folder into ~/Music/Ableton/User Library/Remote Scripts, start Live and pick LiveOSCQuery as a Control Surface, allow incoming connections if macOS asks, and check that localhost:7120/?HOST_INFO answers.">
 </picture>
 
 1. **Download** `LiveOSCQuery-<version>.zip` from the
@@ -156,7 +156,7 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-it-works-dark.png">
-  <img src="docs/img/how-it-works.png" width="940" alt="Inside Ableton Live, the open set talks to the LiveOSCQuery control surface script: its Live's side holds the tree, the listeners and the writes, and its OSCQuery server listens on ports 7120 and 7121. Clients (Max, TouchDesigner, PRISM Automation, the OSCQuery Inspector, Python or any client) read the tree and its values over HTTP on 7120, send LISTEN and receive each change over the WebSocket on 7120, and write over OSC on UDP 7121 or the WebSocket. The server announces its name over mDNS, _oscjson._tcp, and clients find it by that name.">
+  <img src="docs/img/how-it-works.png" width="880" alt="Inside Ableton Live, the LiveOSCQuery script reads and writes your set, and its OSCQuery server listens on ports 7120 and 7121. Clients such as Max, TouchDesigner, the OSCQuery Inspector or any OSCQuery client read the tree over HTTP, get live changes over a WebSocket, and write over OSC. The server announces itself over mDNS, so clients find it by its name, LiveOSCQuery, with no address to type.">
 </picture>
 
 - **One component.** The server runs inside Live, in the control surface
@@ -164,8 +164,8 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 - **The tree.** Every object, property and function of Live's Python API is
   an address, under `/live`: `/live/tempo`,
   `/live/tracks/0/mixer_device/volume/value`, `/live/scenes/3/fire`. Beside
-  it, at the root, the address schema shared by PRISM's DAW servers:
-  `/transport/tempo`, `/tracks/1/volume` in dB, `/tracks/1/fx/1/params/2`
+  it, at the root, a common schema that does not depend on Live's object
+  model: `/transport/tempo`, `/tracks/1/volume` in dB, `/tracks/1/fx/1/params/2`
   from 0 to 1 (below, [What is exposed](#what-is-exposed)).
 - **What a client does.** It finds the device by its name over mDNS. It
   reads the tree over HTTP (`GET /`), as JSON: every address with its type,
@@ -220,7 +220,7 @@ for one property of `/live`, converted where the units differ.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/tree-dark.png">
-  <img src="docs/img/tree.png" width="960" alt="The two trees side by side. Each address of the common schema at the root is another name for one property under /live: /transport/tempo is /live/tempo; /tracks/1/volume, in dB, is /live/tracks/0/mixer_device/volume/display_value; /tracks/1/fx/1/params/2, from 0 to 1, is /live/tracks/0/devices/0/parameters/2/value from its min to its max. /tracks/1/guid is not an alias: it is stored in the set with Track.set_data.">
+  <img src="docs/img/tree.png" width="900" alt="The common schema and Live's own objects side by side: /transport/tempo is the same value as /live/tempo, and /tracks/1/volume is the same value, in dB, as /live/tracks/0/mixer_device/volume/display_value. /tracks/1/guid has its own value, saved with the set. Tracks count from 1 in the schema and from 0 under /live.">
 </picture>
 
 A write on `/transport/tempo` changes Live's tempo, and a client listening
@@ -232,8 +232,8 @@ gives it as OSCQuery JSON, values included; `GET /live/tracks/0` one subtree;
 Live's names are not addresses: a track is `/live/tracks/0` by index, and its
 name is in `DESCRIPTION`.
 
-**At the root: the common schema** of PRISM's DAW servers (`/transport`,
-`/tracks/<n>`, `/master`, indices from 1). Each of its leaves points to a
+**At the root: a common schema**, the same addresses whatever the DAW
+(`/transport`, `/tracks/<n>`, `/master`, indices from 1). Each of its leaves points to a
 property of `/live`, converted where the units differ: the volume in dB, a
 device parameter from 0 to 1, the position in seconds. A write on either
 address changes the same property in Live, and both report the change. The
@@ -478,7 +478,7 @@ Not published:
 
 - Properties whose values have no OSC type here (references to other objects, vectors of strings, routing objects), and functions with object arguments or arguments of several types (counted in `tools/live.py stats`, `tree.unpublished`).
 
-Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `PRISM_CONNECTIONS` and `PRISM_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`. They come from the bundled library, which documents them in `vendor/prism-oscquery/README.md`, Extensions. A client that uses none of them loses nothing but those.
+Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`, and the bundled library's own. They come from that library, which documents each of them in `vendor/prism-oscquery/README.md`, Extensions. A client that uses none of them loses nothing but those.
 
 ## Status
 

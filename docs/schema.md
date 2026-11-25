@@ -1,15 +1,14 @@
 # The common schema, and the object model it points to
 
-LiveOSCQuery serves two trees, side by side (docs/decisions.md, 2026-11-25,
-D-0101 of the PRISM working group):
+LiveOSCQuery serves two trees, side by side:
 
 - `/live`: Live's object model, complete, as it was served at the root before:
   `/live/tempo`, `/live/tracks/0/mixer_device/volume/value`, every property
   and function of every object. For those who know Live's API.
-- At the root: the address schema every DAW server of PRISM serves,
-  `prism-daw-oscquery`, `schema/schema.json` version 1.0.0: `/transport`,
-  `/tracks/<n>`, `/master`, every index from 1, the volume in dB. A binding or
-  an interface made against REAPER's server works here without rewriting.
+- At the root: a common schema, version 1.0.0, the same addresses whatever
+  the DAW: `/transport`, `/tracks/<n>`, `/master`, every index from 1, the
+  volume in dB. A binding or an interface made against another DAW that
+  serves this schema works here without rewriting.
 
 Each leaf of the schema is an **alias** of one property of the object model,
 not a value of its own: a write on either address is a write of that
@@ -68,7 +67,7 @@ set, read again when it is opened.
   set; when a `GET` stores it, every client that listens to it receives it,
   as any change of value. A `LISTEN` on a guid stored already sends nothing
   either: it does not change.
-- A client that listens to every leaf of the tree, as prism-oscquery's Python
+- A client that listens to every leaf of the tree, as the bundled Python
   client does, so writes nothing into the set.
 - A set that is not saved keeps nothing: the guid lasts once the set is
   saved.
@@ -80,20 +79,21 @@ set, read again when it is opened.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/guid-states-dark.png">
-  <img src="img/guid-states.png" width="1040" alt="A track's guid has three states. None: served without a value, the state of a new track or of a copy holding another track's guid, unchanged by a LISTEN, a GET of a container or the set loading. A GET of /tracks/n/guid?VALUE writes it with Track.set_data, the only write into the set, and it is stored in the open set, unchanged by a LISTEN or a GET. Saving the set saves it in the set's file; opening the set again gives it back as stored.">
+  <img src="img/guid-states.png" width="900" alt="A track's guid: a new or duplicated track has none and shows no value. A GET of its guid address with ?VALUE writes one into the open set, the only time a guid is written; a LISTEN or reading the tree writes nothing. Saving the set keeps it in the saved set, and opening that set gives it back.">
 </picture>
 
-`none` is served without a `VALUE`; `stored` and `saved` with the guid. Only
-the one arrow from `none` to `stored` writes into the set.
+A track with no guid is served without a `VALUE`; once it has one, with the
+guid. The `GET` is the only thing that writes into the set.
 
 ## How a value goes both ways
 
-Both trees name the same property; Live's side holds one listener for it
-while any client listens to either address, and sends each change to both.
+Both trees name the same property; LiveOSCQuery holds one listener on it in
+Live while any client listens to either address, and sends each change to
+both.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/one-listener-dark.png">
-  <img src="img/one-listener.png" width="1080" alt="Client A listens to /tracks/1/volume and client B to /live/tracks/0/mixer_device/volume/display_value. Both go through the LiveOSCQuery server, which holds one value per address, to Live's side, which holds one listener on display_value of track 1's volume in Live. The listener is added when a client listens to either address and removed when no client listens to either; each change goes out on both addresses.">
+  <img src="img/one-listener.png" width="860" alt="Client A listens to /tracks/1/volume and client B to /live/tracks/0/mixer_device/volume/display_value. LiveOSCQuery keeps one listener in Live on track 1's volume for both: two addresses, one value, and each change reaches both clients.">
 </picture>
 
 A write on the schema's address, by client A, while client B listens to the
@@ -101,7 +101,7 @@ object model's:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/write-no-echo-dark.png">
-  <img src="img/write-no-echo.png" width="1044" alt="A write with no echo, in seven steps. 1: client A writes /tracks/1/volume -6.0 to the server. 2: the server passes the write to Live's side. 3: Live's side sets display_value to -6.0 in Live. 4: Live's listener reports a value close to -6.0. 5: Live's side gives the server -6.0 on both addresses. 6: the server sends /live/tracks/0/mixer_device/volume/display_value -6.0 to client B, which listens to it. 7: nothing goes back to client A, which wrote -6.0 while Live holds -6.0.">
+  <img src="img/write-no-echo.png" width="924" alt="A write with no echo: 1, client A sends /tracks/1/volume -6 to LiveOSCQuery; 2, LiveOSCQuery sets the volume to -6 dB in Live; 3, Live reports the volume is -6 dB; 4, LiveOSCQuery sends /live/.../volume/display_value -6 to client B; 5, nothing goes back to client A, which already has -6.">
 </picture>
 
 The same holds the other way, a write on `/live/...` reaching a client of
@@ -119,7 +119,7 @@ not proven yet (below).
 | `/transport/position` | seconds | seconds at the tempo of now; a tempo that changes along the song is not followed |
 | `/tracks/<n>/sends/<m>/pan` | served | not served: Live has no pan per send |
 | `<T>/fx/<k>/guid` | served | not served: Live stores nothing on a device |
-| PRISM Automation's parameters | read only, by the plugin's identity | read and write: Live does not give a plugin's identity to a script |
+| A known plugin's parameters | read only, the plugin recognised by its identity | read and write: Live does not give a plugin's identity to a script |
 | `/tracks` in a set without tracks | served, empty | not served: a container is served from its leaves |
 | A structure change | `PATH_RENAMED` in an order where no address is taken twice, through `moving-<n>` for a cycle | `PATH_RENAMED` sorted by index as for the object model; plus one `PATH_CHANGED` per tree on the highest common path of the change |
 | `HOST_INFO`, `EXTENSIONS` | `PEERS`, `CLIENT_NAME`, `PATH_CHANGED` | the core's set, which holds them and more (README, Deviations and extensions) |

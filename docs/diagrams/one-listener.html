@@ -2,8 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><title>One listener for both trees</title>
 <link rel="stylesheet" href="style.css">
 <style>
-#diagram { width: 1080px; }
-.flow { display: grid; grid-template-columns: 330px 50px 170px 50px 230px 50px 1fr; align-items: center; }
+#diagram { width: 860px; }
+.flow { display: grid; grid-template-columns: 340px 60px 200px 60px 1fr; align-items: center; }
 .flow .b { margin: 0; }
 .flow .b .d, .flow .b .m { display: block; margin-top: 2px; }
 .flow .b .m { font-size: 11px; color: var(--muted); }
@@ -13,23 +13,19 @@
 
 <div class="flow">
  <div class="clients">
-  <!-- a client: any OSCQuery client, outside this repository -->
-  <div class="b"><span class="p">Client A</span><span class="m">LISTEN /tracks/1/volume</span></div>
-  <!-- a client: any OSCQuery client, outside this repository -->
-  <div class="b"><span class="p">Client B</span><span class="m">LISTEN /live/tracks/0/mixer_device/<wbr>volume/display_value</span></div>
+  <!-- any OSCQuery client, outside this repository -->
+  <div class="b"><span class="p">Client A</span><span class="m">/tracks/1/volume</span></div>
+  <!-- any OSCQuery client, outside this repository -->
+  <div class="b"><span class="p">Client B</span><span class="m">/live/tracks/0/mixer_device/<wbr>volume/display_value</span></div>
  </div>
  <div class="link"><div class="ar both"></div></div>
- <!-- app/server.py (LiveServer): the core's values, one per address -->
- <div class="b"><span class="p">LiveOSCQuery server</span><span class="d">one value per address</span></div>
+ <!-- app/server.py (LiveServer) and app/live.py (LiveSide): Node.wanted, one listener per property -->
+ <div class="b key"><span class="p">LiveOSCQuery</span><span class="d">one listener in Live</span></div>
  <div class="link"><div class="ar both"></div></div>
- <!-- app/live.py (LiveSide): Node.wanted counts both addresses; one add_display_value_listener -->
- <div class="b key"><span class="p">Live's side</span><span class="d">one listener, on <code>display_value</code></span></div>
- <div class="link"><div class="ar both"></div></div>
- <!-- no module: Live, the track's mixer_device.volume (DeviceParameter) -->
+ <!-- no module: Live, the first track's volume -->
  <div class="b"><span class="p">Live</span><span class="d">track 1's volume</span></div>
 </div>
 
-<div class="note foot">Live's side adds the listener when a client listens to either address, and removes it when
-no client listens to either. Each change goes out on both addresses.</div>
+<div class="note foot">Two addresses, one value: each change reaches both clients.</div>
 
 </main></body></html>
