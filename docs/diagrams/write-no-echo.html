@@ -15,7 +15,7 @@
 .msg .ar { margin: 0 8px; }
 .num { display: inline-block; width: 16px; height: 16px; border-radius: 8px; background: var(--accent);
        color: var(--page); font-size: 10px; line-height: 16px; text-align: center; margin-right: 5px; }
-.end { grid-column: 1 / 5; margin-top: 10px; z-index: 1; }
+.end { width: 380px; margin-top: 12px; }
 .end.b { padding: 6px 10px; }
 </style></head><body><main id="diagram">
 
@@ -48,9 +48,10 @@
  <!-- 6. the core sends the change to every client that listens (frame_values, applied) -->
  <div class="msg" style="grid-column:4/10"><div class="lt"><span class="num">6</span><code>/live/tracks/0/mixer_device/volume/display_value -6.0</code></div><div class="ar accent"></div></div>
 
- <!-- the core's echo rule (applied()): the writer hears back only a value that differs from its own -->
- <div class="b end"><span class="num">7</span><span class="p">Nothing back to A</span>
-  <span class="d">&nbsp;it wrote -6.0, Live holds -6.0</span></div>
 </div>
+
+<!-- the core's echo rule (applied()): the writer hears back only a value that differs from its own -->
+<div class="b end"><span class="num">7</span><span class="p">Nothing back to A</span>
+ <span class="d">&nbsp;it wrote -6.0, Live holds -6.0</span></div>
 
 </main></body></html>

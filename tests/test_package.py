@@ -4,6 +4,7 @@
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,8 @@ NEEDED = ["__init__.py", "app/__init__.py", "app/main.py", "app/settings.py", "a
           "LICENSE", "README.md", "CHANGELOG.md",
           "vendor/prism-oscquery/LICENSE", "vendor/prism-oscquery/src/prism_oscquery/__init__.py",
           "vendor/websockets/LICENSE", "vendor/zeroconf/COPYING", "vendor/ifaddr/LICENSE.txt",
-          "vendor/cpython-ctypes/LICENSE.txt"]
+          "vendor/cpython-ctypes/LICENSE.txt",
+          "docs/img/how-it-works.png", "docs/img/how-it-works-dark.png"]
 
 
 class Selection(unittest.TestCase):
@@ -37,19 +39,31 @@ class Selection(unittest.TestCase):
 
     def test_nothing_of_development_is_in(self):
         tops = {p.split("/")[0] for p in self.files}
-        self.assertEqual(tops, {"__init__.py", "app", "vendor", "LICENSE", "README.md", "CHANGELOG.md"})
+        self.assertEqual(tops, {"__init__.py", "app", "vendor", "docs", "LICENSE", "README.md", "CHANGELOG.md"})
+        docs = [p for p in self.files if p.startswith("docs/")]
+        self.assertTrue(docs and all(p.startswith("docs/img/") and p.endswith(".png") for p in docs), docs)
         core = {p.split("/")[2] for p in self.files if p.startswith("vendor/prism-oscquery/")}
         self.assertEqual(core, {"src", "LICENSE", "LICENSES", "REUSE.toml"})
         for p in self.files:
             self.assertNotRegex(p, r"(__pycache__|\.pyc$|\.DS_Store|(^|/)\.gitignore$)")
+
+    def test_every_image_the_readme_shows_is_in(self):
+        readme = open(os.path.join(package.ROOT, "README.md"), encoding="utf-8").read()
+        shown = set(re.findall(r'(?:src|srcset)="(docs/img/[^"]+)"', readme))
+        self.assertTrue(shown)
+        self.assertEqual(sorted(shown - set(self.files)), [])
+        committed = {p for p in package.git("ls-files", "docs/img").split() if p.endswith(".png")}
+        self.assertEqual(committed - set(self.files), set())
 
     def test_the_rules_refuse_what_is_not_listed(self):
         self.assertEqual(package.selected(["bench/phase1.py", "tools/live.py", "tests/test_model.py",
                                            "docs/DESIGN.md", "PITFALLS.md", ".step", ".command",
                                            "app/__pycache__/main.cpython-311.pyc", "app/sub/x.py",
                                            "vendor/prism-oscquery/tests/test_x.py",
-                                           "vendor/prism-oscquery/README.md", "app/main.py"]),
-                         ["app/main.py"])
+                                           "vendor/prism-oscquery/README.md", "app/main.py",
+                                           "docs/diagrams/tree.html", "docs/diagrams/style.css", "docs/schema.md",
+                                           "docs/img/tree.png", "docs/img/sub/x.png", "docs/img/notes.txt"]),
+                         ["app/main.py", "docs/img/tree.png"])
 
 
 class Archive(unittest.TestCase):

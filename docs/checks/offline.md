@@ -89,7 +89,7 @@ it. If it closes, run the block of step 1 again; `L` is kept in a file.
    "$V" tools/package.py
    ```
    Expected: `OK`, with no `skipped` (the archive test runs only when nothing
-   is changed); then `dist/LiveOSCQuery-0.1.0.zip: 182 files, ... bytes, ...` (182 at this sheet's commit)
+   is changed); then `dist/LiveOSCQuery-0.1.0.zip: 194 files, ... bytes, ...` (194 since the README's images are in it)
    and `sha256 ...`. Note the test count, the file count and the sha256.
 
 ## A. The archive in place of the link
@@ -104,7 +104,8 @@ it. If it closes, run the block of step 1 again; `L` is kept in a file.
    ```
    Expected: `$L` is `/Users/julien/DATA/WORK/_REPOS/LiveOSCQuery`; `rm`
    removes the link only; `ls` shows `CHANGELOG.md LICENSE README.md
-   __init__.py app vendor` and nothing else.
+   __init__.py app docs vendor` and nothing else (`docs` holds only the
+   README's images, `docs/img`).
 3. Start Live on a new set. In Preferences, Link / Tempo / MIDI, the
    Control Surface row shows LiveOSCQuery; if it is empty, choose it again.
 4. Its first lines, and where its log starts:

@@ -34,10 +34,10 @@ own Python, and every package the script needs is in its folder.
    `dist/LiveOSCQuery-<version>.zip` ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md),
    A release).
 2. **Unzip it** (double-click it in the Finder). It holds one folder,
-   `LiveOSCQuery`, with `__init__.py`, `app`, `vendor`, `LICENSE`,
-   `README.md` and `CHANGELOG.md` inside. Keep the folder whole and keep its
-   name: `vendor` holds the packages the script needs, which Live's Python
-   does not ship.
+   `LiveOSCQuery`, with `__init__.py`, `app`, `vendor`, `docs` (this
+   README's images), `LICENSE`, `README.md` and `CHANGELOG.md` inside. Keep
+   the folder whole and keep its name: `vendor` holds the packages the
+   script needs, which Live's Python does not ship.
 3. **Quit Live.**
 4. **Move the folder** into Live's Remote Scripts folder, so that this file
    exists:

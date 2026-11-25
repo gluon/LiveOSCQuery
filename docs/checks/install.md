@@ -41,8 +41,8 @@ puts it back; it changes no set.
    unzip -q dist/LiveOSCQuery-*.zip -d "$R"
    ls "$R/LiveOSCQuery"
    ```
-   Expected: `CHANGELOG.md LICENSE README.md __init__.py app vendor`, and
-   nothing else.
+   Expected: `CHANGELOG.md LICENSE README.md __init__.py app docs vendor`,
+   and nothing else; `docs` holds only `img`, the README's images.
 3. Start Live on a new set. LiveOSCQuery is still the selected control
    surface: Live keeps the choice by name.
 4. Read its first lines:

@@ -59,8 +59,9 @@ chromium`); it is the approach of prism-ir's `scripts/organisation-code.sh`.
 A change to a diagram is a change to its HTML, then `tools/diagrams.sh`, then
 a look at both images, and the three are committed together.
 
-The release archive holds the README but not `docs/`: in the unpacked folder
-the README's images do not show, their alt text does.
+The release archive holds the README and the PNGs of `docs/img/`, so that
+the README shows its images in the unpacked folder too; the HTML sources and
+the rest of `docs/` stay out (`tools/package.py`, `tests/test_package.py`).
 
 ## A release
 
