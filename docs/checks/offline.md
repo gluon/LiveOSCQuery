@@ -37,8 +37,8 @@ if nothing is found, note it and go on with the steps that use `localhost`.
 At the Mac, most of this sheet runs by itself: `tools/offline_auto.py`
 installs the archive in place of the link, starts Live 12 on a copy of the
 base set, drives the checks through OSCQuery (the settings, the guid on a
-GET only, save and reopen, a duplicated track, the schema beside `/live`, a
-write in dB), quits that Live and puts everything back, under the bench lock.
+GET only, save and reopen, `guid_from_file`, a duplicated track, the schema
+beside `/live`, a write in dB), quits that Live and puts everything back, under the bench lock.
 JB answers the dialogs, and says in the terminal whether Live asked to save.
 
 ```
@@ -302,7 +302,11 @@ Expected: a list of `null`, one per track (a new set has four);
 4. File, New Live Set. Expected: Live does not ask to save. If it asks:
    Don't Save, and note after which of the steps above.
 
-**2. A guid written is kept once the set is saved.**
+**2. A guid written is kept once the set is saved with a change Live counts.**
+
+Live 12.4.16, 2026-11-25: a guid alone does not make Live save the set, so
+Cmd-S writes nothing and the guid is lost at close (`docs/track-identity.md`).
+`A` below is the set's file, in the folder Live made on the Desktop.
 
 1. Open Recent Set, `guid-check`. Listen to track 1's guid in the
    background, then read it by its own address:
@@ -311,24 +315,33 @@ Expected: a list of `null`, one per track (a new set has four);
    sleep 5; curl -s "http://localhost:7120/tracks/1/guid?VALUE"; echo
    wait; cat bench/out/guid-listen.txt
    lv exec 'result = [t.get_data("liveoscquery.guid", None) for t in song.tracks]'
+   curl -s "http://localhost:7120/tracks/1/guid_from_file?VALUE"; echo
    ```
    Expected: `{"VALUE": ["<32 hexadecimal characters>"]}`; the listener
    printed nothing for 5 s, then that same value once (`guids received:
-   1`); the list holds it for track 1 and `null` for the others. Note the
+   1`); the list holds it for track 1 and `null` for the others;
+   `guid_from_file` `{"VALUE": [false]}`: stored in this session. Note the
    guid as G1.
-2. Note whether Live now counts the set as changed: File, New Live Set
-   would ask. Do not close yet: save with Cmd-S.
-3. File, New Live Set (expected: no question, the set is saved). Open
-   Recent Set, `guid-check`. Then:
+2. Cmd-S, nothing else changed:
+   ```
+   A=~/Desktop/"guid-check Project"/guid-check.als; ls -lT "$A"; sleep 3; ls -lT "$A"
+   ```
+   Run the first `ls` before Cmd-S and the second after. Expected, as on
+   2026-11-25: the same time twice, nothing written. Note it.
+3. A change by hand: rename track 2 in Live (Cmd-R), then Cmd-S, and the
+   `ls -lT "$A"` again. Expected: a new time: the file is written.
+4. File, New Live Set (if Live asks, note it, Don't Save). Open Recent Set,
+   `guid-check`. Then:
    ```
    lv stats | grep -E '"uptime_s"|"guids_written"'
+   for n in 1 2; do curl -s "http://localhost:7120/tracks/$n/guid_from_file?VALUE"; echo; done
    curl -s "http://localhost:7120/tracks/1/guid?VALUE"; echo
    lv stats | grep -E '"uptime_s"|"guids_written"'
    ```
-   Expected: G1 again, read from the set; `guids_written` the same before
-   and after the `curl`: nothing written. Note both lines: whether Live
-   starts the script again with each set it opens (`uptime_s` of a few
-   seconds, count 0) is not checked yet either.
+   Expected: `guid_from_file` `true` for track 1, `false` for track 2; G1
+   again, read from the set; `guids_written` the same before and after the
+   `curl`: nothing written. Note both lines: whether Live starts the script
+   again with each set it opens (`uptime_s` of a few seconds, count 0).
 
 **3. A duplicated track is given a new guid.**
 
@@ -347,8 +360,12 @@ Expected: a list of `null`, one per track (a new set has four);
    ```
    Expected: track 1, G1; track 2, a new value, not G1 (note it as G2); the
    list now holds G1 then G2.
-3. Cmd-S, File, New Live Set, Open Recent Set, `guid-check`, and the two
-   `curl` of step 2 again. Expected: G1 and G2.
+3. Cmd-S (the duplicate is a change Live counts), File, New Live Set, Open
+   Recent Set, `guid-check`, and the two `curl` of step 2 again, with:
+   ```
+   for n in 1 2; do curl -s "http://localhost:7120/tracks/$n/guid_from_file?VALUE"; echo; done
+   ```
+   Expected: G1 and G2, and `guid_from_file` `true` for both.
 4. No traceback.
 
 ## E. Max on the large set

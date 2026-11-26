@@ -12,6 +12,7 @@
 .two { gap: 14px; }
 .top .av { height: 14px; margin: 6px auto 8px; }
 .nowrap { white-space: nowrap; }
+.two .lt { text-align: center; line-height: 1.3; }
 </style></head><body><main id="diagram">
 
 <div class="states">
@@ -30,7 +31,8 @@
  <div class="b key"><span class="n">guid</span><span class="d">in the open set</span></div>
  <!-- no module: Live saves and opens the set -->
  <div class="link two">
-  <div><div class="lt">save</div><div class="ar"></div></div>
+  <!-- Live 12.4.16, 2026-11-25: a guid alone is not a change Live counts (docs/track-identity.md) -->
+  <div><div class="lt">save, with a change<br>Live counts</div><div class="ar"></div></div>
   <div><div class="ar left"></div><div class="lt">open</div></div>
  </div>
  <!-- no module: the set's file -->
@@ -38,7 +40,12 @@
 
  <!-- app/live.py _listen_guid, app/server.py _not_fresh: nothing written -->
  <div class="bottom">LISTEN or reading the tree: nothing written</div>
- <div></div><div></div><div></div><div></div>
+ <div></div>
+ <!-- app/schema.py, Guids.from_file: stored in this session -->
+ <div class="bottom"><code>guid_from_file</code> false. A save with no other change writes nothing: lost at close</div>
+ <div></div>
+ <!-- app/schema.py, Guids.from_file: read from the set as it opened -->
+ <div class="bottom">opened again: <code>guid_from_file</code> true</div>
 </div>
 
 <div class="legend"><span><span class="sw line"></span>the only time a guid is written</span></div>

@@ -44,6 +44,14 @@ class Reading(unittest.TestCase):
         tops = sorted({p.split("/")[0] for p in package.files()})
         self.assertEqual(tops, auto.LISTED)
 
+    def test_guid_from_file_is_true_only_on_a_track_holding_a_guid_of_its_own(self):
+        g, h = "a" * 32, "b" * 32
+        self.assertEqual(auto.from_file_agrees([g, None, h], [True, False, True]), (True, [True, False, True]))
+        self.assertEqual(auto.from_file_agrees([g, g], [True, False]), (True, [True, False]))   # a copy's
+        self.assertEqual(auto.from_file_agrees([None, None], [False, False]), (True, [False, False]))
+        self.assertFalse(auto.from_file_agrees([g, None], [False, False])[0])
+        self.assertFalse(auto.from_file_agrees([g], [None])[0], "not served is not false")
+
     def test_a_write_carries_the_type_of_its_value(self):
         self.assertEqual([auto.tag_of(v) for v in (True, False, 0, -6.0, "x")], ["T", "F", "i", "f", "s"])
 

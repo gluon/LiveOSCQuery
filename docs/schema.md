@@ -89,7 +89,7 @@ set, read again when it is opened.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/guid-states-dark.png">
-  <img src="img/guid-states.png" width="900" alt="A track's guid: a new or duplicated track has none and shows no value. A GET of its guid address with ?VALUE writes one into the open set, the only time a guid is written; a LISTEN or reading the tree writes nothing. Saving the set keeps it in the saved set, and opening that set gives it back.">
+  <img src="img/guid-states.png" width="900" alt="A track's guid: a new or duplicated track has none and shows no value. A GET of its guid address with ?VALUE writes one into the open set, the only time a guid is written; a LISTEN or reading the tree writes nothing. In the open set guid_from_file reads false, and a save with no other change writes nothing, so the guid is lost at close. Saving the set with a change Live counts keeps it in the saved set; opening that set gives it back, and guid_from_file then reads true.">
 </picture>
 
 A track with no guid is served without a `VALUE`; once it has one, with the

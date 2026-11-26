@@ -33,6 +33,12 @@ The run, in order, under the bench lock:
      with a change, a duplicated track is given a new guid, kept after a
      save. Cmd-S goes to Live through System Events; if macOS refuses it, JB
      presses it. A set closes when the second copy opens.
+     /tracks/<n>/guid_from_file (read only, decided 2026-11-26), checked
+     beside each of these, its own lines GF.*: on the set as it opened (GF.1),
+     false for a guid stored in this session (GF.2), after each reopen true
+     exactly on the tracks that hold a guid of their own (GF.SAVE.1,
+     GF.SAVE.2), and on the duplicate's set: false before and after Cmd-S,
+     true on both tracks once saved with that change and reopened (GF.3).
   B. The settings, each written then read by a reload of the script (the
      .reload file, no dialog): name and ports, this machine only, a file it
      does not take, track_guid off, no file.
@@ -221,6 +227,22 @@ def get_json(path, port=7120, timeout=30):
 def value(address, port=7120):
     doc = get_json(f"{address}?VALUE", port)
     return doc.get("VALUE", [None])[0] if isinstance(doc, dict) and doc.get("VALUE") else None
+
+
+def from_file(n, port=7120):
+    """/tracks/<n>/guid_from_file: True, False, or None when it is not served. Reading it stores nothing."""
+    return value(f"/tracks/{n}/guid_from_file", port)
+
+
+def from_file_agrees(stored_by_track, flags):
+    """guid_from_file tells the truth about a set just opened: True on a track that holds a
+    guid of its own, False on one that holds none or another track's (a copy's)."""
+    expected, seen = [], set()
+    for g in stored_by_track:
+        expected.append(bool(g) and g not in seen)
+        if g:
+            seen.add(g)
+    return list(flags) == expected, expected
 
 
 def leaves(node):
@@ -486,6 +508,11 @@ class Run:
                    status == 200 and not guids_seen and self.written() == before and self.stored() == first,
                    f"{len(everything)} leaves listened, guid values received {len(guids_seen)}, "
                    f"guids written {self.written() - before}")
+        flags = [from_file(n) for n in range(1, len(first or []) + 1)]
+        agrees, expected = from_file_agrees(first or [], flags)
+        self.check("GF.1", "guid_from_file on the set as it opened, and reading it writes nothing",
+                   agrees and self.written() == before and self.stored() == first,
+                   {"stored": first, "guid_from_file": flags}, expected)
         asked = self.open_set(self.sets[1], question=True)
         self.check("D.1", "Live asked to save the set after reading and listening", asked is False,
                    "asked" if asked else "not asked", "not asked")
@@ -500,6 +527,8 @@ class Run:
         self.check("D.2", "GET ?VALUE gives a guid", is_guid(g1), g1)
         self.check("D.2", "the listener receives it once stored", late == [g1], late, [g1])
         self.check("D.2", "stored in track 1", (self.stored() or [None])[0] == g1, self.stored())
+        self.check("GF.2", "a guid stored in this session: guid_from_file false", from_file(1) is False,
+                   from_file(1), False)
         self.save_alone(g1)
         self.save_with_change()
         self.duplicate()
@@ -509,10 +538,15 @@ class Run:
         on Live's side and before any GET: a GET of a guid not stored would store a new one."""
         asked = self.open_set(self.sets[1], question=True)
         self.open_set(als)
-        guid_after = (self.stored() or [None])[0]
+        stored = self.stored() or [None]
+        guid_after = stored[0]
+        flags = [from_file(n) for n in range(1, len(stored) + 1)]       # stores nothing: after stored()
         facts = dict(extra, guid_before=guid_before, guid_after=guid_after,
                      asked_to_save_on_close=asked)
         self.check(ident, what, guid_after == guid_before, facts)
+        agrees, expected = from_file_agrees(stored, flags)
+        self.check(f"GF.{ident}", "after reopen, guid_from_file says what the set holds", agrees,
+                   {"stored": stored, "guid_from_file": flags}, expected)
         return facts
 
     def save_alone(self, g1):
@@ -557,11 +591,20 @@ class Run:
         g1b = value("/tracks/1/guid")
         self.check("D.3", "the duplicate is given a new guid", is_guid(g2) and g2 != g1 and g1b == g1,
                    f"track 1 {g1b}, track 2 {g2}")
+        before_save = [from_file(1), from_file(2)]
         facts = self.save(self.sets[2])
+        after_save = [from_file(1), from_file(2)]
+        self.check("GF.3", "track 1 and its copy, before Cmd-S", None, before_save,
+                   "[False, False] if track 1's guid was stored in this session")
+        self.check("GF.3", "after Cmd-S, before reopen: still false (known only when a set opens)",
+                   after_save == before_save, after_save, before_save)
         self.open_set(self.sets[1])
         self.open_set(self.sets[2])
         kept = (self.stored() or [None, None])[:2]
         self.check("D.3", "both kept after save and reopen", kept == [g1, g2], dict(facts, stored=kept), [g1, g2])
+        reopened = [from_file(1), from_file(2)]
+        self.check("GF.3", "saved with a change Live counts, reopened: guid_from_file true on both",
+                   reopened == [True, True] if kept == [g1, g2] else None, reopened, [True, True])
 
     # B. the settings
     def setting(self, text, needle):
@@ -601,9 +644,12 @@ class Run:
         ok, lines, found = self.setting('{"track_guid": false}\n', "read: track_guid False")
         self.serving(timeout=30)
         status, _ = http("/tracks/1/guid?VALUE")
-        node = get_json("/tracks/1") or {}
-        self.check("B.4", "track_guid off", bool(found) and status != 200 and "guid" not in node.get("CONTENTS", {}),
-                   f"GET status {status}, guid in /tracks/1: {'guid' in node.get('CONTENTS', {})}")
+        status_f, _ = http("/tracks/1/guid_from_file?VALUE")
+        contents = (get_json("/tracks/1") or {}).get("CONTENTS", {})
+        self.check("B.4", "track_guid off", bool(found) and status != 200 and status_f != 200
+                   and "guid" not in contents and "guid_from_file" not in contents,
+                   f"GET status {status} and {status_f}; in /tracks/1: guid {'guid' in contents}, "
+                   f"guid_from_file {'guid_from_file' in contents}")
         ok, lines, found = self.setting(None, "settings: no file at")
         self.check("B.5", "no file: defaults", bool(found) and self.serving(timeout=30) is not None, found[:1])
 
