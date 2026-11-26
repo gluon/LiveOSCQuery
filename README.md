@@ -203,7 +203,7 @@ script's folder, so that installing a new release keeps them:
 | `http_port` | `7120` | HTTP and WebSocket: a whole number from 1024 to 65535 |
 | `osc_port` | `7121` | OSC over UDP: the same, not the HTTP port |
 | `network` | `all` | `"all"`: any machine on the network connects and finds the device by name. `"this machine"`: only clients on this Mac |
-| `track_guid` | `true` | `true`: a track's identity, `/tracks/<n>/guid`, is stored in the set the first time a client reads it by its own address (`GET /tracks/<n>/guid?VALUE`), and kept once the set is saved; reading the tree or a `LISTEN` stores nothing. `false`: nothing is stored, and the guid is not served |
+| `track_guid` | `true` | `true`: a track's identity, `/tracks/<n>/guid`, is stored in the set the first time a client reads it by its own address (`GET /tracks/<n>/guid?VALUE`); reading the tree or a `LISTEN` stores nothing. Live saves it only with a change it counts: a guid alone is lost at close. `/tracks/<n>/guid_from_file` reads `true` when the guid was read from the saved set. `false`: nothing is stored, and neither address is served |
 
 There is no file until you write one, and every key may be left out: a key
 left out keeps its default. The file is read when the script starts: when Live
@@ -243,7 +243,7 @@ table, and where Live differs from the schema, is in
 | Address | What |
 | :- | :- |
 | `/transport/play`, `stop`, `record`, `position`, `tempo`, `loop` | the transport, in the schema |
-| `/tracks/1/name`, `guid`, `volume`, `pan`, `mute`, `solo`, `arm` | the first track, in the schema; `/tracks/1/sends/1/volume`, `/tracks/1/fx/1/params/1`, … below it |
+| `/tracks/1/name`, `guid`, `guid_from_file`, `volume`, `pan`, `mute`, `solo`, `arm` | the first track, in the schema; `/tracks/1/sends/1/volume`, `/tracks/1/fx/1/params/1`, … below it |
 | `/master/volume`, `/master/pan`, `/master/fx/1/…` | the main track, in the schema |
 | `/live/tempo`, `/live/is_playing`, `/live/metronome`, `/live/loop`, … | the song's properties, read/write where Live allows it |
 | `/live/start_playing`, `/live/stop_playing`, `/live/undo`, `/live/create_midi_track`, `/live/delete_track`, … | Live's functions, written to call them (`ACCESS` 2, no value) |

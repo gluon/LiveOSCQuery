@@ -617,6 +617,91 @@ class Guid(unittest.TestCase):
         self.assertEqual(Track.writes, [])
 
 
+
+class FromFile(unittest.TestCase):
+    """/tracks/<n>/guid_from_file, read only: true when the track's guid was read from the set
+    as it was opened, false when it has none yet or it was stored in this session (decided
+    2026-11-26, docs/track-identity.md, option A). Reading it writes nothing."""
+
+    read, get = Guid.read, Guid.get
+
+    def setUp(self):
+        Track.writes.clear()
+
+    def from_file(self, n):
+        return json.loads(self.get(f"/tracks/{n}/guid_from_file").body)["VALUE"]
+
+    def test_a_guid_read_from_the_set_is_from_the_file_and_one_absent_is_not(self):
+        self.s = Set(stored=("b" * 32, ""))
+        self.assertEqual(self.from_file(1), [True])
+        self.assertEqual(self.from_file(2), [False])
+        self.assertEqual(Track.writes, [], "reading it stores no guid")
+        self.assertEqual(self.s.guids.written, 0)
+
+    def test_served_in_the_tree_read_only_beside_the_guid(self):
+        self.s = Set(stored=("b" * 32, ""))
+        tree = json.loads(asyncio.run(self.s.server._container("/tracks")))
+        one, two = tree["CONTENTS"]["1"]["CONTENTS"], tree["CONTENTS"]["2"]["CONTENTS"]
+        self.assertEqual((one["guid_from_file"]["TYPE"], one["guid_from_file"]["ACCESS"]), ("T", 1))
+        self.assertEqual(one["guid_from_file"]["VALUE"], [True])
+        self.assertEqual(two["guid_from_file"]["TYPE"], "F")
+        self.assertEqual(Track.writes, [])
+
+    def test_a_guid_stored_in_this_session_is_not_from_the_file(self):
+        self.s = Set()
+        self.assertEqual(self.from_file(1), [False])
+        stored = self.read("/tracks/1/guid")["/tracks/1/guid"]
+        self.assertRegex(stored, r"^[0-9a-f]{32}$")
+        self.assertEqual(self.from_file(1), [False], "stored now, not in the saved file yet")
+
+    def test_of_two_tracks_saved_with_one_guid_only_the_first_is_from_the_file(self):
+        self.s = Set(stored=("d" * 32, "d" * 32))
+        self.assertEqual(self.from_file(1), [True])
+        self.assertEqual(self.from_file(2), [False])
+
+    def test_a_duplicate_holding_a_copied_guid_is_not_from_the_file(self):
+        self.s = Set(stored=("e" * 32, ""))
+        copy = track(self.s.song, "Bass copy")
+        copy.__dict__["data"] = {schema.GUID_KEY: "e" * 32}     # Live copies set_data with the track
+        tracks = self.s.song.tracks
+        self.s.song.__dict__["tracks"] = [tracks[0], copy, tracks[1]]
+        self.s.song.fire("tracks")
+        self.s.settle()
+        self.assertEqual(self.from_file(1), [True])
+        self.assertEqual(self.from_file(2), [False])
+
+    def test_a_track_that_comes_back_with_a_guid_of_this_session_is_not_from_the_file(self):
+        self.s = Set()
+        stored = self.read("/tracks/1/guid")["/tracks/1/guid"]
+        bass, drums = self.s.song.tracks
+        self.s.song.__dict__["tracks"] = [drums]                # deleted
+        self.s.song.fire("tracks")
+        self.s.settle()
+        back = track(self.s.song, "Bass")                       # undone: another object, the same data
+        back.__dict__["data"] = {schema.GUID_KEY: stored}
+        self.s.song.__dict__["tracks"] = [back, drums]
+        self.s.song.fire("tracks")
+        self.s.settle()
+        self.assertEqual(self.read("/tracks/1/guid")["/tracks/1/guid"], stored)
+        self.assertEqual(self.from_file(1), [False])
+
+    def test_a_listen_writes_nothing_and_it_does_not_change(self):
+        self.s = Set(stored=("b" * 32, ""))
+        self.s.connect("c")
+        self.s.listen("c", "/tracks/1/guid_from_file", "/tracks/2/guid_from_file")
+        self.assertEqual(Track.writes, [])
+        self.assertEqual(self.s.value("/tracks/1/guid_from_file"), (True,))
+        self.assertEqual(self.s.value("/tracks/2/guid_from_file"), (False,))
+        self.read("/tracks/2/guid")                             # a guid stored now: still not from the file
+        self.assertEqual(values_of(self.s.take("c"), "/tracks/2/guid_from_file"), [])
+        self.assertEqual(self.from_file(2), [False])
+
+    def test_not_served_when_the_setting_is_off(self):
+        self.s = Set(track_guid=False, stored=("b" * 32, ""))
+        self.assertNotIn("/tracks/1/guid_from_file", self.s.server.core.leaves)
+        self.assertNotIn("/tracks/1/guid", self.s.server.core.leaves)
+
+
 class Conversions(unittest.TestCase):
     def test_db_serves_silence_as_minus_70_the_floor_live_reports(self):
         # Live 12.4.16, 2026-11-25 (tools/offline_auto.py, C.4): a fader at its minimum reads -70.0

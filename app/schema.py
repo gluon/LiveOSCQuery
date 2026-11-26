@@ -15,7 +15,10 @@ of the property reaches the clients of both (docs/schema.md is the table).
 The one leaf that is not an alias is /tracks/<n>/guid: Live gives a track no
 identity that lasts, so one is stored in the set with Track.set_data, the
 first time a client reads it by its own address (GET ?VALUE), never when a
-set loads, a container is read or a client listens (Guids).
+set loads, a container is read or a client listens (Guids). Beside it,
+/tracks/<n>/guid_from_file, read only, says whether that guid was read from
+the set as it was opened: a guid stored in this session lasts only if the set
+is saved after a change Live counts (docs/track-identity.md).
 
 Everything here runs on Live's thread, except the address functions, which
 are pure.
@@ -171,11 +174,12 @@ _SCHEMA = [
 ]
 
 GUID = re.compile(rf"^(/tracks/{_N})/guid$")
+FROM_FILE = re.compile(rf"^(/tracks/{_N})/guid_from_file$")
 
 
 def lom_of(address):
     """The object model's address an address of the schema is an alias of,
-    or None. /tracks/<n>/guid is not an alias: None."""
+    or None. /tracks/<n>/guid and guid_from_file are not aliases: None."""
     for pattern, make in _SCHEMA:
         m = pattern.match(address)
         if m:
@@ -301,12 +305,21 @@ class Guids:
     a container or listening writes nothing. A track whose stored guid
     another track already holds (Live copies set_data with a duplicated
     track) is given a new one, the first time it is read; the track that
-    held it first keeps it."""
+    held it first keeps it.
+
+    from_file() tells a guid read from the set as it was opened from one
+    stored in this session, which Live saves only with a change it counts
+    (Live 12.4.16, 2026-11-25: a guid alone is not saved). A guid of this
+    session stays one, even on a track that comes back with it (an undone
+    deletion). What this session stored is known only while the script runs:
+    if Live restarts the script without loading a set, a guid stored before
+    reads as from the file."""
 
     def __init__(self, write=True):
         self.write = write          # settings.json "track_guid": off, nothing is written or published
         self.by_ptr = {}            # track's _live_ptr -> its guid, or None when it has none yet
         self.owner = {}             # guid -> _live_ptr of the track that holds it
+        self.mine = set()           # the guids stored in this session
         self.written = 0
 
     def seen(self, node):
@@ -341,23 +354,38 @@ class Guids:
             node.obj.set_data(GUID_KEY, guid)
             self.by_ptr[node.ptr] = guid
             self.owner[guid] = node.ptr
+            self.mine.add(guid)
             self.written += 1
         return guid
 
+    def from_file(self, node):
+        """True when the track's guid was read from the set as it was opened;
+        false when it has none yet or it was stored in this session. Writes nothing."""
+        self.seen(node)
+        guid = self.by_ptr.get(node.ptr)
+        return guid is not None and guid not in self.mine
 
-def guid_leaf(node, guids):
-    """The leaf of the batch for the guid of a track of song.tracks, or None."""
+
+FROM_FILE_DESCRIPTION = ("true: this guid was read from the set as it was opened; false: none yet, "
+                         "or stored in this session and kept only if the set is saved after a change Live counts")
+
+
+def guid_leaves(node, guids):
+    """The leaves of the batch for the guid of a track of song.tracks, and
+    whether it came from the saved set; none when guids are off."""
     if guids is None or not guids.write or not re.match(rf"^{_TRACK_ONLY}$", node.path):
-        return None
+        return []
     guids.seen(node)
+    track = _track_in_schema(node.path)
     # address, kind, read-only, function, size, min, max, description, value, values, unit
-    return (f"{_track_in_schema(node.path)}/guid", "Str", True, False, 1, None, None, "", guids.value(node),
-            None, "")
+    return [(f"{track}/guid", "Str", True, False, 1, None, None, "", guids.value(node), None, ""),
+            (f"{track}/guid_from_file", "Toggle", True, False, 1, None, None, FROM_FILE_DESCRIPTION,
+             guids.from_file(node), None, "")]
 
 
 def track_of_guid(model, address):
-    """The node of the track whose guid `address` is, or None."""
-    m = GUID.match(address)
+    """The node of the track whose guid, or guid_from_file, `address` is, or None."""
+    m = GUID.match(address) or FROM_FILE.match(address)
     if not m:
         return None
     return model.nodes.get(_track_of(m[1]))

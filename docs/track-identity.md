@@ -1,9 +1,11 @@
 # A track's identity across sessions: facts and options
 
-Not decided. This note gives the facts measured in Live and the options;
-the decision is Julien Bayle's. No code has changed for it.
+Decided on 2026-11-26 by Julien Bayle: **option A, with the read-only leaf**
+(`/tracks/<n>/guid_from_file`, `docs/decisions.md`). B is rejected. C only if
+A proves not enough in use. This note keeps the facts and the options as
+they were weighed.
 
-## What LiveOSCQuery does today
+## What LiveOSCQuery did when this was written
 
 `/tracks/<n>/guid` is stored on the track with `Track.set_data`
 (`liveoscquery.guid`) the first time a client reads that address with

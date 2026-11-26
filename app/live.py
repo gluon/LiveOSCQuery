@@ -236,7 +236,8 @@ class LiveSide:
         listening to every leaf changes nothing in the set. A guid stored
         already is kept fresh: it does not change. One not stored yet is left
         unread, so that a GET ?VALUE still reaches Live and stores it; the
-        listeners get it then, as any change of value."""
+        listeners get it then, as any change of value. guid_from_file does not
+        change for a track: it is kept fresh."""
         guids = self.model.guids
         node = schema.track_of_guid(self.model, address)
         if guids is None or node is None:
@@ -245,7 +246,7 @@ class LiveSide:
             self.server.set_fresh(address, False)
             return
         guids.seen(node)
-        if guids.value(node) is not None:
+        if schema.FROM_FILE.match(address) or guids.value(node) is not None:
             self.server.set_fresh(address, True)
 
     def _stop(self, node, name, why, quiet=False):
@@ -467,6 +468,8 @@ class LiveSide:
             if node is None or self.model.guids is None:
                 return None
             try:
+                if schema.FROM_FILE.match(address):
+                    return self.model.guids.from_file(node)
                 return self.model.guids.ensure(node)
             except Exception:
                 return None

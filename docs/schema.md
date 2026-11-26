@@ -35,6 +35,7 @@ for `/master` and `/live/master_track`.
 | `/transport/loop` | `/live/loop` | none |
 | `/tracks/<n>/name` | `/live/tracks/<i>/name` | none |
 | `/tracks/<n>/guid` | none: stored in the set (below) | |
+| `/tracks/<n>/guid_from_file` | none: read only (below) | |
 | `<T>/volume` | `<T>/mixer_device/volume/display_value` | none: Live's display value is in dB. The minimum is −70, the floor Live reports at a fader's minimum: anything at or below −70 (Live's −inf included) is served as −70, and a write at or below −70 sets the fader to its minimum |
 | `<T>/pan` | `<T>/mixer_device/panning/value` | none: −1 to 1 in both |
 | `/tracks/<n>/mute`, `solo`, `arm` | `/live/tracks/<i>/mute`, `solo`, `arm` | none |
@@ -69,13 +70,22 @@ set, read again when it is opened.
   either: it does not change.
 - A client that listens to every leaf of the tree, as the bundled Python
   client does, so writes nothing into the set.
-- A set that is not saved keeps nothing: the guid lasts once the set is
-  saved.
+- A set that is not saved keeps nothing. Live does not count a guid alone
+  as a change (Live 12.4.16, 2026-11-25): Cmd-S then writes nothing, and the
+  guid is lost at close. It lasts once the set is saved after a change Live
+  counts, such as a duplicated track ([track-identity.md](track-identity.md)).
+- `/tracks/<n>/guid_from_file`, read only, a boolean: `true` when the track's
+  guid was read from the set as it was opened, `false` when it has none yet
+  or it was stored in this session. A client that finds `false` knows its
+  guid may not be there next time. Reading or listening to it writes
+  nothing, and it does not change for a track. It is known only while the
+  script runs: if Live restarts the script without loading a set (the
+  Control Surface chosen again), a guid stored before reads `true`.
 - A duplicated track: if Live copies its stored data, the copy holds the same
   guid; the first track to hold it keeps it, the copy is given a new one the
   first time it is read.
 - `"track_guid": false` in the settings (README, Settings): nothing is
-  written, and `/tracks/<n>/guid` is not served.
+  written, and neither `/tracks/<n>/guid` nor `guid_from_file` is served.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/guid-states-dark.png">
@@ -119,6 +129,7 @@ not proven yet (below).
 | `/transport/position` | seconds | seconds at the tempo of now; a tempo that changes along the song is not followed |
 | `/tracks/<n>/sends/<m>/pan` | served | not served: Live has no pan per send |
 | `<T>/fx/<k>/guid` | served | not served: Live stores nothing on a device |
+| `/tracks/<n>/guid_from_file` | not in the schema | served, read only: Live saves a guid only with a change it counts, so a client is told whether its guid came from the saved set |
 | A known plugin's parameters | read only, the plugin recognised by its identity | read and write: Live does not give a plugin's identity to a script |
 | `/tracks` in a set without tracks | served, empty | not served: a container is served from its leaves |
 | A structure change | `PATH_RENAMED` in an order where no address is taken twice, through `moving-<n>` for a cycle | `PATH_RENAMED` sorted by index as for the object model; plus one `PATH_CHANGED` per tree on the highest common path of the change |
@@ -140,7 +151,10 @@ tested. In Live, nothing yet. To check there:
   with the set when Live writes the file, and Live copies it with a
   duplicated track. Live does not count a guid alone as a change, so Cmd-S
   writes nothing and the guid is lost at close. The facts and the options
-  are in [track-identity.md](track-identity.md); not decided.
+  are in [track-identity.md](track-identity.md); option A was decided on
+  2026-11-26. `guid_from_file` is tested outside Live only: that it reads
+  `true` after a save with a change and a reopen, and `false` for a guid
+  stored in this session, is not proven in Live.
 - The figures of the README, Performance, were measured before the schema:
   the tree now holds more leaves (about one per device parameter more), and
   its full reading and `LISTEN` on everything cost more. The benches are to

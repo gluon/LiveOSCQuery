@@ -653,9 +653,7 @@ class Model:
             for name, (kind, size, _, description) in self.functions_of(node.cls).items():
                 leaves.append((f"{base}/{name}", kind, False, True, size or 1, None, None, description, None, None, ""))
             if node.cls == "Track.Track":
-                guid = schema.guid_leaf(node, self.guids)
-                if guid is not None:
-                    leaves.append(guid)
+                leaves.extend(schema.guid_leaves(node, self.guids))
         present = [p for p in added if p in self.nodes]
         roots = _roots(present)
         roots_s = [p for p in map(schema.container_in_schema, present) if p]
