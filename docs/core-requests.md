@@ -3,8 +3,10 @@
 Requests to the core, to be sent to prism-oscquery. Nothing here is patched
 into `vendor/`, which stays the released tree of its tag.
 
-Written against prism-oscquery 0.5.0, and still open in 0.5.3, which changes
-nothing they concern. Each row says what this project does
+Written against prism-oscquery 0.5.0, still open in 0.5.3. **prism-oscquery
+0.6.0 offers what each of the three asks for** (below, under each); this
+project, on 0.6.0 since 2026-12-03, has not dropped its detours yet: doing so
+changes the tree and the write paths, and needs the benches in Live. Each row says what this project does
 instead today, and what it would drop if the core offered the API. The
 internals these detours touch are listed and pinned in
 `tests/test_core_internals.py`.
@@ -41,6 +43,10 @@ upkeep of what is derived from it:
 With those two, this project would drop `_container()`, `value_json()` and
 `Shape.tail`, and use the core's sliced `tree_json()` with its own JSON cache.
 
+0.6.0: `Server.reindex(added, removed, renamed)`, or without arguments over
+every key of `leaves`; it keeps the container index and the JSON kept of each
+leaf in step, and raises the generation `etag()` is built on. Not used yet.
+
 ## 2. Say whether a write was bounded, in the action that hands it over
 
 `Written`, and the `Write` built from it, carry the value as `flush_in()` took
@@ -57,6 +63,9 @@ incoming value was not taken as written, read from `_in[address][2]`, and
 What would remove the detour: `as_written: bool` on `Written` and on `Write`,
 or the raw arguments beside the bounded values.
 
+0.6.0: `Written.as_written` and `Write.as_written`, `False` when `CLIPMODE`
+bounded the value. Not used yet.
+
 ## 3. Let a host that owns its tree use set(after=) and applied()
 
 `OscQueryServer.set(address, *values, after=None)` and
@@ -72,3 +81,7 @@ host-owned leaves table.
 What would remove the detour: both methods falling back to `core.leaves` when
 the registry does not hold the address, or a variant taking values the host
 has already coerced.
+
+0.6.0: both take a leaf the host put in the core itself.
+`tests/test_core_060.py` checks the public `set()` on this server; the test
+of `tests/test_core_050.py` that pinned the `KeyError` is gone. Not used yet.

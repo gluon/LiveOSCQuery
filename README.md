@@ -150,6 +150,8 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 | `settings: ...` other than `no file` or `read` | the settings file has a fault: the line says which, and the default is used for it |
 | Served, but not found by name from another machine | the firewall refused Live (step 6), the settings say `"this machine"`, or the two machines are not on the same network: mDNS does not cross routers. `curl -s "http://<this Mac's address>:7120/?HOST_INFO"` from that machine tells which |
 | Found once, lost after a change of network (Wi-Fi, cable, address) | the device is announced again on the new address, `announcement: announced LiveOSCQuery` in the log (in under 5 s in a simulation inside Live; a real change is not checked yet). A client that follows the name finds it again; one that typed the old address does not |
+| `WebSocket <address> lost without a closing frame (1006)`, a `WARNING` | a client went without closing its connection: it quit, crashed, lost the network, or moved to another address of this Mac. Nothing to do on Live's side; a client that closes properly gives `closed by the client: 1000`, an `INFO` |
+| `client <address> answered nothing for N s: dropped` | the device closed a client silent for 15 s (code 1011): a client that is frozen, or behind a network that went away. It may connect again |
 | Two Lives on one network | each needs its own `name` in its [settings](#settings), or a client cannot tell which one it follows |
 
 ## How it works
@@ -295,7 +297,7 @@ the device works.
 
 ### Python
 
-With prism-oscquery 0.5.3 (MIT), the OSCQuery library bundled under
+With prism-oscquery 0.6.0 (MIT), the OSCQuery library bundled under
 `vendor/prism-oscquery`:
 
 ```python
@@ -319,7 +321,9 @@ live.close()
 The callback fires when **somebody else** changes the tempo, or when Live
 holds a value different from the one you wrote (a bound, a refusal). It does
 not fire on your own write: the device sends a writer no echo of its own value
-(see Deviations below). `get()` gives the value this client holds.
+(see Deviations below). `get()` gives the value this client holds: since 0.6.0
+the client reads each value again right after its `LISTEN`, so it holds the
+value of that moment, not the one read with the tree.
 
 To run it with the copy bundled in the release, put its packages first on
 `sys.path` (Python 3.11 or later, which the bundled packages require):
@@ -331,7 +335,7 @@ for p in ("vendor/prism-oscquery/src", "vendor/websockets", "vendor/zeroconf", "
     sys.path.insert(0, f"{folder}/{p}")
 ```
 
-Or install prism-oscquery 0.5.3 with its `mdns` extra from its own project.
+Or install prism-oscquery 0.6.0 with its `mdns` extra from its own project.
 
 Without a client library, the device speaks plain HTTP and OSC:
 
@@ -363,7 +367,8 @@ and extensions; a client that uses none of them loses nothing but those.
 The figures below were measured before the common schema was served beside
 the object model (2026-11-25): the tree now holds more leaves, about one more
 per device parameter, so a full reading and `LISTEN` on everything cost more
-than they say. They are to measure again.
+than they say. They are to measure again. The bundled library is 0.6.0 since
+2026-12-03; nothing has been measured in Live on it yet.
 
 Measured inside Live 12.4.16, on an Apple M1 Max, macOS 15.7.7, on mains
 power, with the bundled library at 0.5.3 as server and client: the device
@@ -482,11 +487,15 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-- Core: prism-oscquery 0.5.3 (MIT), bundled under `vendor/prism-oscquery`. The
-  server takes the listeners, the writes and the echo rule from its extension
-  points; the tree goes through the core's own tables, not `change()`, which
-  would need an object per leaf. What the core is asked for next:
-  [docs/core-requests.md](docs/core-requests.md).
+- Core: prism-oscquery 0.6.0 (MIT), bundled under `vendor/prism-oscquery`
+  since 2026-12-03; tested outside Live, not yet in Live: `tests/`, and the
+  phase 1 bench against `tools/fake_live.py`, which proved the same 4 of its
+  8 criteria as on 0.5.3 the same day (the other 4 are not proven against the
+  fake on either core). The server takes the
+  listeners, the writes and the echo rule from its extension points; the tree
+  goes through the core's own tables, not `change()`, which would need an
+  object per leaf. 0.6.0 offers what [docs/core-requests.md](docs/core-requests.md)
+  asked for; this project does not use it yet.
 - Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's
   Python client, 2026-11-12, with the server inside Live, and again in Live
   12.4.16 on 0.5.3, 2026-11-21: [docs/phase1.md](docs/phase1.md).
@@ -510,7 +519,7 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
   [docs/acceptance.md](docs/acceptance.md). What is left before it is
   published, checks by hand and work not done, one list:
   [docs/release-notes-0.1.0.md](docs/release-notes-0.1.0.md), Not ready yet.
-  In short: TouchDesigner on 0.5.3, Max on the large set, a real network
+  In short: the benches in Live on 0.6.0, TouchDesigner, Max on the large set, a real network
   change and the install from the archive are not checked; the settings
   file, the version at load, the packaging command and `checks/install.md`
   are written, not yet run in Live.
@@ -528,13 +537,13 @@ The linked install, reload, the tools, the benches and the tests:
 
 Copied unmodified under `vendor/`, each with its own license:
 
-- `vendor/prism-oscquery`: prism-oscquery 0.5.3 (MIT).
+- `vendor/prism-oscquery`: prism-oscquery 0.6.0 (MIT), the tree of its tag `v0.6.0`.
 - `vendor/websockets`: websockets 17.4 (BSD-3-Clause), pure Python, built with `BUILD_EXTENSION=no`.
 - `vendor/zeroconf`: zeroconf 0.154.0 (LGPL-2.1-or-later), pure Python, built with `SKIP_CYTHON=1`.
 - `vendor/ifaddr`: ifaddr 0.2.0 (MIT).
 - `vendor/cpython-ctypes`: the `ctypes` package of CPython 3.11.14 (PSF-2.0), used only by a Python that lacks it, as Live's does.
 
-The versions satisfy what prism-oscquery 0.5.3 requires: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
+The versions satisfy what prism-oscquery 0.6.0 requires, as 0.5.3 did: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
 
 ## License
 

@@ -40,8 +40,8 @@ Every notable change of LiveOSCQuery. Format:
 - The README's install from the release archive, the macOS firewall,
   updating, uninstalling, and a troubleshooting table by the lines of Live's
   log. The development documentation moves to `docs/DEVELOPMENT.md`.
-- The bundled OSCQuery library moves to prism-oscquery 0.5.3 (MIT), by way of
-  0.5.0 and 0.5.1. Since 0.5.0 the server takes the listeners
+- The bundled OSCQuery library moves to prism-oscquery 0.6.0 (MIT), by way of
+  0.5.0, 0.5.1 and 0.5.3. Since 0.5.0 the server takes the listeners
   (`on_listen()`), the writes (`on_write(defer=True)` and `applied()`) and the
   echo rule from its extension points; about 300 lines, four method overrides
   and two tables written here for 0.4.0 are gone, and the echo rule of phase 3
@@ -88,6 +88,30 @@ Every notable change of LiveOSCQuery. Format:
   a tree batch) that the server's loop has not run when its thread ends is
   dropped, where it held what it carried until a full collection of Python's
   garbage collector.
+- With prism-oscquery 0.6.0:
+  - a WebSocket the device closes carries a code and a reason instead of
+    1000: 1011 for a client silent 15 s, 1013 for one with more than 65,536
+    frames waiting. A client that took any close for a normal end now sees
+    1011 or 1013;
+  - `<address>?VALUE&FULL_PATH` sent as text on the WebSocket is answered on
+    it, from what the device holds, without reading Live; it stores no guid;
+  - an HTTP query with several attributes gives every one the node has, not
+    the first alone, and its keys are read in any case (`?host_info`). A
+    query that asks `VALUE` has Live read the value first wherever `VALUE`
+    stands in it;
+  - a client's write of a number that is not finite, or beyond 32 bits for an
+    int leaf, is refused, and its writer gets the value the device holds;
+  - Log.txt says how each WebSocket ended: `WebSocket <address> closed by the
+    client: 1000` (`INFO`), or `lost without a closing frame (1006)` (a
+    `WARNING`), before `client <address> disconnected`. README,
+    Troubleshooting.
+- The bundled Python client (prism-oscquery 0.6.0), used by the benches and
+  `tools/`: it reads each value again behind its `LISTEN`, so it holds the
+  value of the moment it listened (slower to listen to a whole large tree,
+  per its own CHANGELOG); it keeps a device that answers its pings late while
+  values come; it sends a write equal to the value last received; it refuses
+  a value its OSC type cannot carry (`ValueError`, or a write logged and not
+  sent).
 - A property Live refuses to set is published read-only, so that a client is
   not offered a write Live throws away: `is_showing_chains` where the track
   holds no rack able to show its chains, `name` on the main track. The guard
@@ -105,7 +129,8 @@ Every notable change of LiveOSCQuery. Format:
   where 0.4.0 answered 204.
 - The versions tested are Live 12.4.16 and its Python 3.11.6. The figures of
   phases 1 to 3 in the README were measured in it on prism-oscquery 0.5.3,
-  2026-11-21; those of 0.4.0, in Live 12.4.6, stay in `docs/` and say so.
+  2026-11-21, and not yet again on 0.6.0; those of 0.4.0, in Live 12.4.6,
+  stay in `docs/` and say so.
 
 ### Fixed
 

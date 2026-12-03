@@ -55,7 +55,7 @@ README lists all of it.
 
 ## Built on
 
-prism-oscquery 0.5.3 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
+prism-oscquery 0.6.0 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
 0.154.0 (LGPL-2.1-or-later) and ifaddr 0.2.0 (MIT), each bundled unmodified
 under `vendor/` with its own licence file. LiveOSCQuery itself is MIT, see
 `LICENSE`.
@@ -74,7 +74,9 @@ then makes the repository public and publishes the release himself.
 ### Checks by hand, in Live
 
 From [acceptance.md](acceptance.md). Its record table is empty: no full run
-is recorded, on any core.
+is recorded, on any core. The bundled core is 0.6.0 since 2026-12-03: every
+check below that was done was done on 0.5.3, and the phase 1 to 3 benches
+have not run in Live on 0.6.0.
 
 - Section 1, TouchDesigner: not checked on 0.5.3
   ([checks/touchdesigner.md](checks/touchdesigner.md)).
