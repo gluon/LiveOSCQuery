@@ -563,6 +563,17 @@ class Guid(unittest.TestCase):
         self.assertEqual(values_of(self.s.take("c"), "/tracks/2/guid"), [stored], "the listener gets it once it exists")
         self.assertEqual(values_of(self.s.take("other"), "/tracks/2/guid"), [], "a client not listening gets nothing")
 
+    def test_a_query_on_the_websocket_writes_no_guid(self):
+        # prism-oscquery 0.6.0 answers <address>?VALUE&FULL_PATH on the WebSocket, from what the
+        # server holds, and its client sends one behind each LISTEN: no guid is stored by it
+        self.s.connect("c")
+        self.s.server._do(self.s.server.core.ws_text("c", "/tracks/2/guid?VALUE&FULL_PATH", self.s.now))
+        self.s.settle()
+        self.assertEqual(Track.writes, [])
+        self.assertEqual(self.s.guids.written, 0)
+        texts = [json.loads(t) for t in self.s.texts.get("c", []) if '"FULL_PATH"' in t and "COMMAND" not in t]
+        self.assertEqual(texts, [{"FULL_PATH": "/tracks/2/guid"}])
+
     def test_a_client_listening_to_every_leaf_writes_no_guid(self):
         self.s.connect("c")
         self.s.listen("c", *sorted(self.s.server.core.leaves))

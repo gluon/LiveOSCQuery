@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r07-read-after-listen",
+  "rule": "R7",
+  "title": "After LISTEN the client reads the value again, over HTTP when the server does not answer on the WebSocket",
+  "role": "client",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}}
+  },
+  "steps": [
+    {"client": "connect"},
+    {"device": "drain"},
+    {"device": "set", "address": "/f", "value": [0.75]},
+    {"client": "listen", "address": "/f"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}, "within_ms": 2000},
+    {"device": "expect_read", "address": "/f", "within_ms": 4000},
+    {"client": "expect", "address": "/f", "value": [0.75], "within_ms": 8000}
+  ]
+}

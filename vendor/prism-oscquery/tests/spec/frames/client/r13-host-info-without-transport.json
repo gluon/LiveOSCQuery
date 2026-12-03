@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r13-host-info-without-transport",
+  "rule": "R13",
+  "title": "A HOST_INFO that has no OSC_TRANSPORT means UDP",
+  "role": "client",
+  "kind": "case",
+  "needs": ["client.udp"],
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true, "OSC_STREAMING": true}}
+  },
+  "steps": [
+    {"client": "connect"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "START_OSC_STREAMING"}, "within_ms": 3000},
+    {"client": "set", "address": "/f", "value": [0.25]},
+    {"device": "expect_osc", "osc": "2f6600002c6600003e800000", "via": "udp", "within_ms": 2000}
+  ]
+}

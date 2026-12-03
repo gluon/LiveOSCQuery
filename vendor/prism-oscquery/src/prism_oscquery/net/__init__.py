@@ -8,6 +8,7 @@ folder, as text DATs: importing this package there is never needed.
 """
 
 from .client import OscQueryClient
+from .host import Closed
 from .server import OscQueryServer
 
-__all__ = ["OscQueryClient", "OscQueryServer"]
+__all__ = ["Closed", "OscQueryClient", "OscQueryServer"]

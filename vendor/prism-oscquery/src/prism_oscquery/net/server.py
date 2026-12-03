@@ -14,7 +14,9 @@ every value of the device.
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
+import math
 import re
 import threading
 import time
@@ -32,7 +34,7 @@ from ..server import (CloseWs, Listening, Log, Ping, Pulse, Reply, SendBinary, S
                       Written)
 from ..values import clamp
 from . import announce as announce_mod
-from .host import MAX_QUEUED, PING, RATE, Host, Outgoing, flat, log, zeroconf_installed  # noqa: F401
+from .host import CLOSES_KEPT, MAX_QUEUED, PING, RATE, Closed, Host, Outgoing, closed, flat, log, zeroconf_installed  # noqa: F401
 
 _ADDRESS = re.compile(r"^(/[^\s/#*,?\[\]{}]+)+$")
 CLIPS = {"none": (False, False), "low": (True, False), "high": (False, True), "both": (True, True)}
@@ -53,12 +55,14 @@ def _tuple(value, size) -> tuple:
 class Write:
     """A value a client wrote: `values` bounded as its CLIPMODE says, from
     `client`, received at `arrived` (time.monotonic()), the `number`-th write
-    handed to the host."""
+    handed to the host. `as_written`: the values are those the client sent;
+    False when CLIPMODE bounded them, and the writer is to be told."""
     address: str
     values: tuple
     client: object
     arrived: float | None
     number: int
+    as_written: bool = True
 
 
 def _containers_of(address) -> list:
@@ -132,6 +136,7 @@ class OscQueryServer(Host):
         self._tree_changed = True
         self._lock = threading.Lock()
         self._peers = {}                    # client -> Outgoing
+        self._closes = collections.deque(maxlen=CLOSES_KEPT)   # Closed, the last ones
         self._on_listen = []                # callback(address, listening, count, why)
         self._on_write = []                 # callback(Write)
         self._written = 0                   # writes handed to the host
@@ -318,10 +323,12 @@ class OscQueryServer(Host):
 
     def set(self, address, *values, after=None) -> None:
         """Set a value, from any thread. Raises KeyError for an unknown address,
-        ValueError for a value that does not fit it. `after`: the number of the
+        ValueError for a value that does not fit it, NaN and the infinities
+        among them. `after`: the number of the
         last write (on_write(defer=True)) the host had applied when it read the
-        value; a value read before a newer write is dropped."""
-        leaf = self._leaves[address]
+        value; a value read before a newer write is dropped. A leaf the host
+        put in the core itself, not with add_*(), is taken there."""
+        leaf = self._leaf(address)
         if leaf.kind == "Pulse":
             raise ValueError(f"{address} is a pulse: use pulse()")
         if leaf.spec.access == ACCESS_SET:
@@ -361,13 +368,27 @@ class OscQueryServer(Host):
         """The host applied `write` and holds `values`, from any thread: they
         go to the clients that listen, the writer excepted if it got what it
         wrote, the writer too if they differ. A write older than the last one
-        handed for its address is dropped: a newer one is on its way."""
-        leaf = self._leaves[write.address]
+        handed for its address is dropped: a newer one is on its way. A leaf
+        the host put in the core itself, not with add_*(), is taken there."""
+        leaf = self._leaf(write.address)
         coerced = self._coerce(leaf, flat(values))
         self._ops.put(lambda: self._applied(write, coerced))
 
+    def _leaf(self, address):
+        """The leaf of `address`: added with add_*(), or put in the core by a
+        host that keeps its own tree. KeyError if neither."""
+        leaf = self._leaves.get(address)
+        if leaf is None:
+            leaf = self.core.leaves.get(address)
+        if leaf is None:
+            raise KeyError(address)
+        return leaf
+
+    def _known(self, address) -> bool:
+        return address in self._leaves or address in self.core.leaves
+
     def _applied(self, write, values) -> None:
-        if write.number < self._handed.get(write.address, 0) or write.address not in self._leaves:
+        if write.number < self._handed.get(write.address, 0) or not self._known(write.address):
             return
         self._handed.pop(write.address, None)
         self._values[write.address] = values
@@ -385,6 +406,12 @@ class OscQueryServer(Host):
         """Who follows this device, as ?PRISM_CONNECTIONS answers."""
         return self._ask(lambda: self.core.connections(time.monotonic()))
 
+    @property
+    def closes(self) -> tuple:
+        """The last CLOSES_KEPT WebSocket closes (Closed), oldest first: who
+        closed, code, reason, the client (host:port). From any thread."""
+        return tuple(self._closes)
+
     def peers(self) -> dict:
         """Who follows this device, as ?PEERS answers."""
         return self._ask(lambda: self.core.peers(time.monotonic()))
@@ -401,12 +428,14 @@ class OscQueryServer(Host):
             if str(values[0]) not in leaf.spec.menu:
                 raise ValueError(f"{values[0]!r} is not one of {leaf.spec.menu}")
             return (str(values[0]),)
+        if not all(math.isfinite(float(v)) for v in values):
+            raise ValueError(f"{leaf.address} takes finite numbers, got {values!r}")
         return clamp(leaf.spec, values)[0]
 
     def _set_local(self, address, values, after=None) -> None:
         if after is not None and after < self._handed.get(address, 0):
             return                          # read before the write on its way to the host
-        if address in self._leaves:
+        if self._known(address):
             self._values[address] = values
             self._dirty.add(address)
 
@@ -462,12 +491,12 @@ class OscQueryServer(Host):
             elif isinstance(a, CloseWs):
                 peer = self._peers.get(a.client)
                 if peer is not None:
-                    peer.close()
+                    peer.close(a.code, a.reason)
             elif isinstance(a, Written):
                 self._written += 1
                 if not a.applied:
                     self._handed[a.address] = self._written
-                write = Write(a.address, a.values, a.origin, a.arrived, self._written)
+                write = Write(a.address, a.values, a.origin, a.arrived, self._written, a.as_written)
                 for callback in list(self._on_write):
                     self._emit(callback, write)
             elif isinstance(a, Listening):
@@ -604,4 +633,10 @@ class OscQueryServer(Host):
         finally:
             writer.cancel()
             del self._peers[client]
+            why = closed(ws, "device", "client", client)
+            self._closes.append(why)
+            if why.by == "client" and why.code in (1000, 1001):
+                log.info("WebSocket %s %s", client, why)
+            else:
+                log.warning("WebSocket %s %s", client, why)
             self._do(self.core.ws_close(client))

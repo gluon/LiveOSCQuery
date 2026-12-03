@@ -80,10 +80,15 @@ def test_pulses_are_never_filtered(specs):
     assert prepare_write(specs["/bench/bang"], [None], f) is not None
 
 
-def test_a_received_value_is_not_echoed_back(specs):
+def test_a_write_equal_to_a_received_value_goes_and_only_our_own_repeat_is_filtered(specs):
+    """JB, R2, A."""
     f = RepeatFilter()
     note_incoming(specs["/ui/gain"], (-3.0,), f)
+    assert prepare_write(specs["/ui/gain"], [-3.0], f) is not None
     assert prepare_write(specs["/ui/gain"], [-3.0], f) is None
+    note_incoming(specs["/ui/gain"], (-6.0,), f)            # the device moved: our last write goes again
+    assert prepare_write(specs["/ui/gain"], [-3.0], f) is not None
     note_incoming(specs["/bench/bool_true"], (False,), f)
+    assert prepare_write(specs["/bench/bool_true"], [False], f) is not None
     assert prepare_write(specs["/bench/bool_true"], [False], f) is None
     assert prepare_write(specs["/bench/bool_true"], [True], f) is not None

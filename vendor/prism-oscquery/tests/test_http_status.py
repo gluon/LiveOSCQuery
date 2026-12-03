@@ -43,7 +43,7 @@ def test_a_missing_path_is_404(target):
 
 
 @pytest.mark.parametrize("target", ["/f?BOGUS", "/f?BOGUS=1", "/?BOGUS", "/f?VALUE&BOGUS", "/f?bogus",
-                                    "/f?HOST_INFO&BOGUS"])
+                                    "/f?HOST_INFO&BOGUS", "/f?HTML&BOGUS", "/f?TAGS&BOGUS", "/?PEERS&BOGUS"])
 def test_an_attribute_outside_the_proposal_and_our_extensions_is_400(target):
     assert status(served(), target).code == 400
 
@@ -90,6 +90,8 @@ def test_the_server_answers_the_same():
                 c.close()
         assert [get(t)[0] for t in ("/nothing", "/nothing?TYPE", "/nothing?BOGUS")] == [404, 404, 404]
         assert [get(t)[0] for t in ("/f?BOGUS", "/f?BOGUS=1", "/?BOGUS", "/f?VALUE&BOGUS")] == [400] * 4
+        # R4 (D-0118, D-0123): an attribute not served, or an extension, beside an unknown one
+        assert [get(t)[0] for t in ("/f?HTML&BOGUS", "/?PEERS&BOGUS")] == [400] * 2
         assert get("/f?OVERLOADS") == (204, b"")
         assert get("/f?UNIT") == (200, b"{}")
         assert get("/f?VALUE")[0] == 200

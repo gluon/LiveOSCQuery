@@ -9,6 +9,8 @@ path = [
   "**/*.md",
   ".gitignore",
   "LICENSE",
+  "tests/spec/SPEC",
+  "tests/spec/SHA256SUMS",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 CNRS"

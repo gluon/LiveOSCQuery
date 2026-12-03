@@ -83,3 +83,34 @@ def test_no_call_decodes_more_than_a_node(monkeypatch):
     monkeypatch.setattr(jsonparts, "_DECODER", Spy())
     assert jsonparts.loads(text) == doc
     assert max(sizes) < 1000 < len(text) / 100, (max(sizes), len(text))
+
+
+# -- letting a decoded namespace go a piece at a time ---------------------------
+
+def wide(leaves, per=100):
+    return {"FULL_PATH": "/", "ACCESS": 0, "CONTENTS": {
+        f"c{c}": {"FULL_PATH": f"/c{c}", "ACCESS": 0, "CONTENTS": {
+            f"l{i}": {"FULL_PATH": f"/c{c}/l{i}", "TYPE": "f", "VALUE": [0.5]} for i in range(per)}}
+        for c in range(leaves // per)}}
+
+
+def test_release_empties_the_document_and_hands_back_every_batch():
+    doc = wide(10000)
+    pauses = sum(1 for _ in jsonparts.release(doc, batch=1000))
+    assert pauses == 10
+    assert doc == {"FULL_PATH": "/", "ACCESS": 0, "CONTENTS": {}}
+
+
+def test_release_walks_nested_containers_and_leaves_what_is_not_a_node():
+    rnd = random.Random(7)
+    doc = tree(rnd)
+    list(jsonparts.release(doc, batch=1))
+    assert doc["CONTENTS"] == {}
+    assert list(jsonparts.release([1, 2], batch=1)) == [] and list(jsonparts.release("x")) == []
+
+
+def test_a_leaf_kept_elsewhere_survives_the_release():
+    doc = wide(200)
+    kept = doc["CONTENTS"]["c1"]["CONTENTS"]["l3"]
+    list(jsonparts.release(doc))
+    assert kept == {"FULL_PATH": "/c1/l3", "TYPE": "f", "VALUE": [0.5]}

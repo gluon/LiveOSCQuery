@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r11-only-what-changed",
+  "rule": "R11",
+  "title": "Of the values a host gives in one tick, only those that changed leave",
+  "role": "server",
+  "needs": ["host.set_many", "host.tick"],
+  "tree": {
+    "/a": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/b": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/c": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/a"}},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/b"}},
+    {"wait_ms": 200},
+    {"host": "set_many", "values": {"/a": [0.125], "/b": [0.5]}},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6100002c6600003e000000", "within_ms": 1000},
+    {"peer": "a", "do": "expect_no_osc", "address": "/b", "for_ms": 400}
+  ]
+}

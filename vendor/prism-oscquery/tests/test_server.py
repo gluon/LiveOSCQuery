@@ -274,7 +274,7 @@ def test_a_silent_client_is_dropped_once_and_gets_nothing_more():
     t += 1.0
     s.ws_pong("alive", now=t)
     actions = s.tick(t)
-    assert [a for a in actions if isinstance(a, CloseWs)] == [CloseWs("ghost")]
+    assert [a for a in actions if isinstance(a, CloseWs)] == [CloseWs("ghost", 1011, "answered nothing for 16 s")]
     assert [l.message for l in actions if isinstance(l, Log)] == ["client ghost answered nothing for 16 s: dropped"]
     assert sorted(s.clients) == ["alive"]
     assert not [a for a in s.tick(t + PING_PERIOD) if isinstance(a, (CloseWs, Log))]   # logged once
@@ -499,7 +499,7 @@ def test_a_pause_of_the_server_is_not_held_against_its_clients():
         t += 1.0
         assert not [x for x in s.tick(t) if isinstance(x, CloseWs)]
     t += 1.0
-    assert [x for x in s.tick(t) if isinstance(x, CloseWs)] == [CloseWs("a")]
+    assert [x for x in s.tick(t) if isinstance(x, CloseWs)] == [CloseWs("a", 1011, "answered nothing for 16 s")]
 
 
 def test_trace_shows_the_tree_changes_sent():

@@ -152,20 +152,6 @@ class Internals(unittest.TestCase):
         s._set_local("/tempo", (126.0,), 7)
         self.assertEqual(s._values["/tempo"], (126.0,))
 
-    def test_the_public_set_and_applied_need_a_leaf_object_per_leaf(self):
-        """What keeps this server off the core's public write API.
-
-        OscQueryServer.set() and applied() both start with
-        self._leaves[address], the registry add_*() fills. This server
-        publishes its tree through the core's tables instead, one shape per
-        kind of leaf and no object per leaf, so that registry is empty and
-        both raise KeyError. The values go through _set_local() and
-        core.applied() instead. If this test ever fails, the core takes an
-        address it does not own and this server can drop that detour."""
-        s = server()
-        with self.assertRaises(KeyError):
-            s.set("/tempo", 125.0, after=0)
-
     def test_a_datagram_carries_the_time_it_arrived(self):
         # 0.5.0: Server._receive(data, origin, udp, now=None), called with now by udp() and ws_data()
         from prism_oscquery.osc import encode_message

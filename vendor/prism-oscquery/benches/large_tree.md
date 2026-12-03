@@ -55,6 +55,7 @@ lot 5), and its JSON says which (`"path_changed": "emitted"` or
 | `mdns` | whether the device is announced again after its interfaces change; a recording announcer stands for zeroconf |
 | `connect` | `OscQueryClient` following the device for `--duration` seconds, with 5 s per step, then `--long-timeout` |
 | `stall` | a host thread that wants to tick every 100 ms, in the client's process: while the client reads the whole tree at its connection, while it reads `/tracks` again with the tree held, then `--stall-duration` seconds connected, the server setting `--churn` values per second; every gap over 150 ms and every full collection of the garbage collector |
+| `listen_reads` | the connection to the whole tree with the client's reading after `LISTEN` off, then on, `--passes` times each, alternated: when the server has applied every `LISTEN`, when the client holds every answer, the gaps of a host thread that wants to tick every 100 ms, the server's ticks |
 | `changes` | a connected client, then `--changes` `PATH_CHANGED` every `--interval` seconds: readings of the tree, and how many at once. The client's `MAX_QUEUED` is raised (`--client-max-queued`) so that the closing of `connect` does not hide this one |
 
 The server of `connect` and `changes` runs in a process of its own.
@@ -229,3 +230,19 @@ the change does not touch; the difference is not explained.
 
 The bench is run again for each change that touches these figures, and before
 each release.
+
+## The reading after `LISTEN` (0.6.0)
+
+`python benches/large_tree.py listen_reads --passes 2`, 342,992 leaves, Apple M1
+Max, Python 3.11.14, on mains, load 3.6 to 4.9, the code of 0.6.0 before its
+version was raised (the JSON says 0.5.3). Times from the connection:
+
+| Reading | Every `LISTEN` applied | Every answer held | Over the WebSocket | Server's tick p95, max | Host thread, max gap |
+| :- | -: | -: | -: | -: | -: |
+| off | 6.1 s | | | 18.0 ms, 73.9 ms | 359 ms (the full collection) |
+| on | 8.8 s | 8.9 s | 342,992 | 23.2 ms, 54.8 ms | 107 ms |
+| off | 5.6 s | | | 17.7 ms, 58.7 ms | 105 ms |
+| on | 9.3 s | 9.5 s | 342,992 | 23.1 ms, 63.3 ms | 109 ms |
+
+The reading makes the `LISTEN` of the whole tree 2.7 to 3.7 s longer here, one
+text frame more each way per leaf. No reading went over HTTP.

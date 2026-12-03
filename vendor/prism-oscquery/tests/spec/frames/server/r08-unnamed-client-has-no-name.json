@@ -1,0 +1,15 @@
+{
+  "frame": 1,
+  "id": "r08-unnamed-client-has-no-name",
+  "rule": "R8",
+  "title": "A field the server cannot fill is omitted, never null",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"wait_ms": 300},
+    {"peer": "b", "do": "http_get", "target": "/?PEERS", "expect": {"status": 200, "json": {"CLIENTS": [{}]}, "body_lacks": ["null", "\"NAME\"", "\"OSC_PORT\"", "\"SENDER_PORT\""]}}
+  ]
+}

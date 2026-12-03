@@ -134,11 +134,14 @@ def test_incoming_frames_update_values_and_unknown_addresses_are_ignored(connect
     assert connected.flush_in(now=2) == []
 
 
-def test_no_loop_a_received_value_is_not_sent_back(connected):
+def test_a_write_equal_to_a_received_value_goes_once(connected):
+    """JB, R2, A: a write equal to the last value received always goes;
+    only the repeat of our own last write is filtered."""
     connected.on_ws_binary(encode_message("/ui/gain", [-20.0]), now=1)
     connected.flush_in(now=1)
     assert connected.user_change("/ui/gain", [-20.0]) == []
-    assert connected.flush_out(now=0) == []
+    assert len(connected.flush_out(now=1.1)) == 1
+    assert connected.user_change("/ui/gain", [-20.0]) == [] and connected.flush_out(now=1.2) == []
 
 
 def test_user_change_goes_binary_on_the_websocket_when_streaming_is_announced(connected):
@@ -307,8 +310,8 @@ def test_only_the_last_value_of_each_address_is_applied(connected):
     assert dict(values.updates) == {"/ui/gain": (-10.0,), "/ui/voices": (3,)}
     assert connected.stats["received"] == 4 and connected.stats["replaced"] == 2
     assert connected.stats["applied"] == 2 and connected.stats["unknown"] == 0
-    # the last value applied is the one noted against echoes
-    assert connected.user_change("/ui/gain", [-10.0]) == [] and connected.flush_out(now=0) == []
+    # a write of the last value applied goes (JB, R2, A)
+    assert connected.user_change("/ui/gain", [-10.0]) == [] and len(connected.flush_out(now=0)) == 1
 
 
 def test_a_bundle_counts_as_its_messages(connected):
@@ -525,7 +528,8 @@ def test_a_value_that_crossed_our_write_reads_the_device_value_again(connected):
     assert of(connected.tick(now=1.3), Fetch) == []                 # once
     a = connected.on_fetch("value", True, '{"VALUE": 2.0}', now=1.25, path="/manual/level", attempt=1)
     assert a == [SetValues((("/manual/level", (2.0,)),))]
-    assert connected.user_change("/manual/level", [2.0]) == [] and connected.flush_out(now=1.3) == []
+    # the value read is the device's: a write of it goes (JB, R2, A)
+    assert connected.user_change("/manual/level", [2.0]) == [] and len(connected.flush_out(now=1.3)) == 1
 
 
 READING = Fetch("value", LAN, 7002, "/manual/level", "VALUE", attempt=1)

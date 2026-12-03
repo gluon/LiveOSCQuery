@@ -5,10 +5,19 @@
 
 A channel named after a leaf's address drives that leaf; a leaf of N
 components takes the channels `<address>:1` to `<address>:N`. Each frame,
-the leaves whose values moved become user changes, which the session then
-bounds, filters and bundles like any other. A Toggle is on from 0.5, an Int
+the leaves whose channels moved since their last reading become user
+changes, which the session then bounds, filters and bundles like any other.
+A channel is compared with its own last reading, never with the value the
+device holds: an input that comes back to the value received is a write
+(D-0108). A Toggle is on from 0.5, an Int
 is rounded, a Pulse fires when its channel crosses 0.5 upwards. A channel
-that names no leaf, or a leaf a CHOP cannot drive, is reported once.
+that names no leaf, or a leaf a CHOP cannot drive, is reported once. A
+channel that is not finite (NaN, an infinity) is refused, whatever the leaf
+(D-0105), a Pulse included, which does not fire; so is one outside what OSC
+carries for its component (D-0121): an integer outside int32, a float
+outside float32. Refused, it is reported once, counted in `refused` each time
+it becomes so, and never rounded nor sent, so the host's frame does not fall
+on OverflowError or struct.error.
 
 TouchDesigner turns a dot in a channel name into an underscore, so a leaf's
 channel is its address with dots replaced. Two leaves whose channels would
@@ -16,6 +25,11 @@ have the same name are reported, and that channel drives neither.
 """
 
 from __future__ import annotations
+
+import math
+import struct
+
+from .values import NOT_FINITE, OUT_OF_FLOAT32, OUT_OF_INT32
 
 SEP = ":"
 DRIVABLE = ("Float", "Int", "Toggle", "Pulse", "RGB", "RGBA")
@@ -35,7 +49,10 @@ def channel_names(address: str, size: int) -> list[str]:
 class ChopInput:
     def __init__(self):
         self.previous: dict[str, float] = {}    # channel -> value at the last frame, for pulses
+        self.last: dict[str, float] = {}        # channel -> value at its last reading, for the other leaves
         self.reported: set[str] = set()
+        self.refused = 0                        # readings refused, counted once per stretch
+        self._refusing: set[str] = set()        # channels whose last reading was refused
         self._specs = None
         self._by_channel: dict[str, str] = {}   # channel name -> address
         self.ambiguous: dict[str, tuple] = {}   # channel name -> the addresses it would name
@@ -73,7 +90,8 @@ class ChopInput:
     def frame(self, specs: dict, channels: dict, current: dict) -> tuple[list, list]:
         """Changes to send, as (address, values), and the channels to report,
         as (name, reason), each reported once. `current` holds the last known
-        values by address."""
+        values by address: it fills the components of a leaf whose channels
+        did not move, and never stops a write."""
         if specs is not self._specs:
             self.index(specs)
         changes, report, moved = [], [], {}
@@ -90,12 +108,25 @@ class ChopInput:
                     self.reported.add(name)
                     report.append((name, reason))
                 continue
+            refusal = _refusal(spec, index, value)
+            if refusal is not None:
+                if name not in self._refusing:
+                    self._refusing.add(name)
+                    self.refused += 1
+                    if name not in self.reported:
+                        self.reported.add(name)
+                        report.append((name, refusal))
+                continue                        # refused: never rounded, never sent, never fires
+            self._refusing.discard(name)
             if spec.style == "Pulse":
                 before = self.previous.get(name, 0.0)
                 self.previous[name] = value
                 if value > 0.5 >= before:
                     changes.append((address, (None,)))
                 continue
+            if name in self.last and self.last[name] == value:
+                continue                        # not moved since its last reading
+            self.last[name] = value
             values = moved.setdefault(address, list(current.get(address) or (0,) * spec.size))
             if spec.style == "Toggle":
                 values[index] = value >= 0.5
@@ -104,6 +135,22 @@ class ChopInput:
             else:
                 values[index] = float(value)
         for address, values in moved.items():
-            if tuple(values) != tuple(current.get(address) or ()):
-                changes.append((address, tuple(values)))
+            changes.append((address, tuple(values)))
         return changes, report
+
+
+def _refusal(spec, index, value) -> str | None:
+    """Why a channel's reading cannot go to the component it drives, or None."""
+    if not math.isfinite(value):
+        return NOT_FINITE
+    if spec.style in ("Pulse", "Toggle"):
+        return None
+    tag = spec.typetags[index]
+    if tag == "i" and not -2 ** 31 <= round(value) < 2 ** 31:
+        return OUT_OF_INT32
+    if tag == "f":
+        try:
+            struct.pack(">f", value)
+        except OverflowError:
+            return OUT_OF_FLOAT32
+    return None

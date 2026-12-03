@@ -1,0 +1,27 @@
+{
+  "frame": 1,
+  "id": "r13-osc-port-followed",
+  "rule": "R13",
+  "title": "The client writes over UDP to the OSC_PORT of the HOST_INFO, on every connection",
+  "role": "client",
+  "note": "OSC_PORT is not the HTTP port. Each write waits for the START_OSC_STREAMING of its connection: it shows the client has read the HOST_INFO, before which it may write on the WebSocket.",
+  "needs": ["client.udp"],
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true, "OSC_STREAMING": true}}
+  },
+  "steps": [
+    {"client": "connect"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "START_OSC_STREAMING"}, "within_ms": 3000},
+    {"client": "set", "address": "/f", "value": [0.25]},
+    {"device": "expect_osc", "osc": "2f6600002c6600003e800000", "via": "udp", "within_ms": 2000},
+    {"client": "disconnect"},
+    {"wait_ms": 300},
+    {"client": "connect"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "START_OSC_STREAMING"}, "within_ms": 3000},
+    {"client": "set", "address": "/f", "value": [0.75]},
+    {"device": "expect_osc", "osc": "2f6600002c6600003f400000", "via": "udp", "within_ms": 2000}
+  ]
+}

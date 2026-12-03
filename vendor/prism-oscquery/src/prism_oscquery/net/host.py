@@ -21,9 +21,11 @@ import logging
 import queue
 import threading
 import time
+from dataclasses import dataclass
 
 RATE = 60.0
-MAX_QUEUED = 65536          # frames waiting for one WebSocket peer; past it, the peer is closed
+MAX_QUEUED = 65536          # frames waiting for one WebSocket peer; past it, the peer is closed (1013)
+CLOSES_KEPT = 64            # closes a server keeps (OscQueryServer.closes)
 CLOSE_WAIT = 5.0            # seconds close() waits for the thread
 CLOSE_FLUSH = 0.25          # seconds a writer told to close keeps sending its queue; the rest is dropped
 PING = object()             # queued in the place of a frame
@@ -32,6 +34,36 @@ log = logging.getLogger("prism_oscquery")
 
 def zeroconf_installed() -> bool:
     return importlib.util.find_spec("zeroconf") is not None
+
+
+@dataclass(frozen=True)
+class Closed:
+    """Why a WebSocket closed. `by` is the side that sent the first closing
+    frame, "device" or "client", or "" when none came: the connection was
+    lost (code 1006). `code` and `reason` are those of that frame. `client`
+    names the peer on a server ("host:port"); `at` is time.monotonic()."""
+    by: str
+    code: int
+    reason: str = ""
+    client: str = ""
+    at: float = 0.0
+
+    def __str__(self) -> str:
+        if not self.by:
+            return f"lost without a closing frame ({self.code})"
+        return f"closed by the {self.by}: {self.code}" + (f" ({self.reason})" if self.reason else "")
+
+
+def closed(ws, here: str, there: str, client: str = "") -> Closed:
+    """The Closed of websockets' connection `ws`, once it is closed, seen
+    from `here` ("device" or "client"); `there` is the other side."""
+    p = ws.protocol
+    rcvd, sent = p.close_rcvd, p.close_sent
+    if rcvd is not None and (sent is None or p.close_rcvd_then_sent):
+        return Closed(there, rcvd.code, rcvd.reason, client, time.monotonic())
+    if sent is not None:
+        return Closed(here, sent.code, sent.reason, client, time.monotonic())
+    return Closed("", 1006, "", client, time.monotonic())
 
 
 def flat(values) -> tuple:
@@ -64,18 +96,25 @@ class Outgoing:
         self.items = collections.deque()
         self.wake = asyncio.Event()
         self.overflowed = self.closing = False
+        self.close_code, self.close_reason = 1000, ""
         self.dropped = 0
         self._pings = 0
 
     def put(self, item) -> None:
         limit = MAX_QUEUED if self.limit is ... else self.limit
         if limit is not None and len(self.items) >= limit:
+            if not self.overflowed:
+                self.close_code, self.close_reason = 1013, f"{len(self.items) + 1} frames waiting"
             self.overflowed = True
         else:
             self.items.append(item)
         self.wake.set()
 
-    def close(self) -> None:
+    def close(self, code: int = 1000, reason: str = "") -> None:
+        """Close once what is queued is sent (CLOSE_FLUSH s at most), with
+        this code and reason in the closing frame."""
+        if not self.closing:
+            self.close_code, self.close_reason = code, reason
         self.closing = True
         self.wake.set()
 
@@ -99,7 +138,7 @@ class Outgoing:
                     else:
                         await self.ws.send(item)
                 if self.overflowed or self.closing:
-                    await self.ws.close()
+                    await self.ws.close(self.close_code, self.close_reason)
                     return
         except Exception:           # the peer went: its reader reports it
             return
@@ -165,6 +204,19 @@ class Host:
         if callback is None:
             address, callback = None, address
         self._change.append((address, callback))
+
+    def after(self, callback) -> None:
+        """callback(), on the thread of this object, once every request made
+        before it from the same thread (set(), pulse(), listen(), ignore(),
+        applied()) has entered the core: a client's write is in its session,
+        on its way to the device. What on_change() reports before callback
+        runs was applied before those requests entered, and may be older than
+        a write among them; what it reports after comes from a core that holds
+        them. Nothing runs once the object is closed. It runs on the thread of
+        this object: it should not wait."""
+        if self._thread is None or self._closing:
+            return
+        self._ops.put(lambda: self._emit(callback))
 
     @property
     def owner(self) -> threading.Thread | None:

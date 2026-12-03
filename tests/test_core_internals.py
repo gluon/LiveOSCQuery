@@ -36,7 +36,7 @@ from prism_oscquery.server import Server, _command  # noqa: E402
 
 from app.server import CountingServer, LiveServer  # noqa: E402
 
-VERSION = "0.5.3"
+VERSION = "0.6.0"
 
 # the core's own tables, written by CountingServer.restructure() and read by its flush_in()
 # and frame_values(): name -> what it holds
@@ -45,7 +45,9 @@ TABLES = {
     "_out": dict,           # address -> (values, origin) to send at the next flush_out()
     "_absorb": dict,        # address -> [frames left, count], a pulse just fired
     "_fast": dict,          # the one-pass decoder's cache, dropped when the tree changes
-    "_sent": dict,          # (client, address) -> (frame, values) last sent
+    "_sent": dict,          # client -> {address: (frame, values) last sent}, since 0.6.0
+    "_crossings": dict,     # address -> the writer whose deferred write crossed a value sent to it (0.6.0)
+    "_unheld": set,         # leaves whose last value from the host the core did not take (0.6.0)
     "_texts": list,         # the tree commands waiting for the next flush_out()
     "_generation": int,     # raised by every change of the leaves or the values; names the ETag
 }

@@ -408,3 +408,40 @@ def test_listening_again_before_the_ignore_left_sends_neither():
     a = s.flush_out(now=1.1, backlog=0)
     assert ignores(a) == ["/p/2"] and listens(a) == []
     assert "/p/1" in s._listened and "/p/2" not in s._listened
+
+
+def test_the_client_lets_the_decoded_tree_go_a_piece_at_a_time(monkeypatch):
+    """Freeing the document of a reading of 342,992 leaves at once is one
+    chain of deallocations: 65 ms with the GIL held. The client empties it a
+    node at a time instead, the loop running between two batches."""
+    from prism_oscquery import jsonparts
+    from prism_oscquery.net import OscQueryClient, OscQueryServer
+    from prism_oscquery.net import client as client_mod
+    released = []
+    real = jsonparts.release
+
+    def spy(doc, *args, **kwargs):
+        released.append(doc.get("FULL_PATH") if isinstance(doc, dict) else doc)
+        yield from real(doc, *args, **kwargs)
+    monkeypatch.setattr(client_mod.jsonparts, "release", spy)
+    server = OscQueryServer("dev", http_port=0, osc_port=0, listen="localhost", announce=False)
+    for i in range(50):
+        server.add_float(f"/p/{i}", 0.5)
+    server.start()
+    client = OscQueryClient(host="127.0.0.1", port=server.http_port, name="py")
+    rebuilds, do = [], client._do
+
+    def seen(actions):
+        rebuilds.extend(a for a in actions if type(a).__name__ == "Rebuild")
+        do(actions)
+    client._do = seen
+    client.start()
+    try:
+        assert client.wait_connected(5)
+        assert len(client.parameters) == 50
+        assert released == ["/"]
+        # the table of names of the Rebuild, unused by this client, goes in pieces too
+        assert rebuilds and all(r.rows == [] for r in rebuilds)
+    finally:
+        client.close()
+        server.close()

@@ -127,19 +127,29 @@ def unavailable(error) -> str:
 class Discovery:
     def __init__(self, inbox, zeroconf_module=None, scope=""):
         """Lists the devices of `scope` (see in_scope); a scope this machine
-        does not have raises ValueError before anything starts."""
+        does not have raises ValueError before anything starts. The
+        interfaces, and the address of a scope given as an interface name,
+        are read again at each resolution: after a change of network, a
+        device is placed against the networks this machine has now."""
         self.inbox = inbox
+        self._fake = zeroconf_module
         if zeroconf_module is None:
             import zeroconf as zeroconf_module
-            interfaces = local_interfaces()
-            self.scope = scope_address(scope)
-        else:
-            interfaces = getattr(zeroconf_module, "local_interfaces", ())
-            self.scope = scope_address(scope, getattr(zeroconf_module, "adapters", {}))
-        self.interfaces = tuple(interfaces)
+        self._given = scope
+        self._where()                       # raises ValueError for a scope this machine does not have
         quiet_gone_addresses()
         self._zc = zeroconf_module.Zeroconf()
         self._browser = zeroconf_module.ServiceBrowser(self._zc, SERVICE, self)
+
+    def _where(self) -> None:
+        """Read this machine's interfaces and the address of the scope now."""
+        if self._fake is None:
+            interfaces = local_interfaces()
+            scope = scope_address(self._given)
+        else:
+            interfaces = getattr(self._fake, "local_interfaces", ())
+            scope = scope_address(self._given, getattr(self._fake, "adapters", {}))
+        self.interfaces, self.scope = tuple(interfaces), scope
 
     def _resolve(self, zc, type_, name):
         try:
@@ -149,6 +159,11 @@ class Discovery:
             return
         if info is None:
             self.inbox.put(("error", f"{name}: no answer"))
+            return
+        try:
+            self._where()
+        except ValueError as e:             # the interface of the scope has no address now
+            self.inbox.put(("error", f"{name}: {e}"))
             return
         host = in_scope(info.parsed_addresses(), self.scope, self.interfaces)
         if host is None:

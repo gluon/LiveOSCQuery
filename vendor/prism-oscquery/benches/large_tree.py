@@ -172,6 +172,7 @@ class BenchServer(OscQueryServer):
         self.queries = 0            # HTTP requests with a query
         self.ws_opened = 0
         self.listens = 0
+        self.ws_queries = 0         # queries on the WebSocket: the readings after LISTEN
 
     def _step(self, now):
         start = time.perf_counter()
@@ -200,6 +201,8 @@ class BenchServer(OscQueryServer):
         def ws_text(client, text, now=None):
             if '"LISTEN"' in text:
                 self.listens += 1
+            elif text.startswith("/"):
+                self.ws_queries += 1
             return received(client, text, now)
         self.core.ws_text = ws_text
         super()._open_core()
@@ -472,6 +475,7 @@ def serve(args):
             print(json.dumps({"ok": True}), flush=True)
         elif command == "stats":
             print(json.dumps({"ws_opened": server.ws_opened, "listens": server.listens,
+                              "ws_queries": server.ws_queries,
                               "tree_reads": len(server.tree_reads), "queries": server.queries,
                               "clients": len(server.core.clients),
                               "listened": sum(len(p) for p in server.core.clients.values()),
@@ -708,9 +712,49 @@ def scenario_stall(args):
     return out
 
 
+def scenario_listen_reads(args):
+    """The connection to the whole tree, the reading after LISTEN off then on,
+    --passes times each, alternated: until the server has applied every LISTEN,
+    until the client holds every answer, and the gaps of a host thread."""
+    out = []
+    for n in range(args.passes * 2):
+        on = n % 2 == 1
+        server = ServerProcess(args)
+        host = Ticker(0.1)
+        host.start()
+        try:
+            time.sleep(1.0)
+            client = OscQueryClient(host="127.0.0.1", port=server.info["port"], name="reads", read_after_listen=on)
+            start = time.perf_counter()
+            client.start()
+            assert client.wait_connected(300), client.status
+            connected = time.perf_counter()
+            while server.ask("stats")["listened"] < args.leaves and time.perf_counter() - start < 900:
+                time.sleep(0.25)
+            listened = time.perf_counter()
+            s = client.session
+            while on and (s._lr_waiting or s._lr_http or s._lr_reading) and time.perf_counter() - start < 900:
+                time.sleep(0.25)
+            answered = time.perf_counter()
+            stats = server.ask("stats")
+            gaps = host.gaps(connected, answered)
+            out.append({"read_after_listen": on, "connected_s": round(connected - start, 1),
+                        "listened_s": round(listened - connected, 1), "answered_s": round(answered - connected, 1),
+                        "mode": s._lr_mode, "listens": stats["listens"], "ws_queries": stats["ws_queries"],
+                        "http_queries": stats["queries"], "host_max_gap_ms": ms(max(gaps)) if gaps else None,
+                        "host_gaps_over_150_ms": len([g for g in gaps if g > 0.150]),
+                        "server_ticks": stats["server_ticks"], "load": round(os.getloadavg()[0], 1)})
+            print(f"listen_reads: {json.dumps(out[-1])}", file=sys.stderr, flush=True)
+            client.close()
+        finally:
+            host.running = False
+            server.close()
+    return out
+
+
 SCENARIOS = {"build": scenario_build, "serialize": scenario_serialize, "slow": scenario_slow,
              "mdns": scenario_mdns, "connect": scenario_connect, "changes": scenario_changes,
-             "stall": scenario_stall}
+             "stall": scenario_stall, "listen_reads": scenario_listen_reads}
 
 
 def main(argv=None):
@@ -725,6 +769,7 @@ def main(argv=None):
     parser.add_argument("--stall-duration", type=float, default=600.0, help="seconds connected in `stall`")
     parser.add_argument("--churn", type=float, default=1000.0, help="values the server sets per second in `stall`")
     parser.add_argument("--interval", type=float, default=0.5)
+    parser.add_argument("--passes", type=int, default=2, help="passes of each side in `listen_reads`")
     parser.add_argument("--client-max-queued", type=int, default=1 << 22,
                         help="the client's MAX_QUEUED in `changes` (0: as the package has it)")
     parser.add_argument("--build-sizes", type=int, nargs="+", default=[10000, 40000, 160000])

@@ -28,7 +28,11 @@ pytest.importorskip("websockets")
 from prism_oscquery.net import OscQueryClient  # noqa: E402
 
 LEAVES = 30_000
-BUSY_RATIO = 0.8            # here, 30,000 leaves, 10 cores: 0.5.2 0.68 and 0.69; 0.5.3 1.01 to 1.05
+# Here, 30,000 leaves, 10 cores. 0.5.2, the regression this test catches: 0.68
+# and 0.69. 0.5.3, its fix: 1.01 to 1.05 (27 November). 0.6 on 26 November:
+# 0.89 to 1.35. 0.6 at 4e4474f and 3e0410e on the night of 29 November, machine
+# calm: 0.69 to 0.74, as the regression; its cause is being sought (D-0124).
+BUSY_RATIO = 0.8
 ROUNDS = 3                  # each condition measured this many times, alternated; the fastest of each counts
 HOLD = 0.015                # seconds of every frame of 1/60 s the test's thread holds the GIL
 DEVICE = """

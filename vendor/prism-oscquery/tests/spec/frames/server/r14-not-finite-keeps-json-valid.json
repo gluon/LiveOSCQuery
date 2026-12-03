@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r14-not-finite-keeps-json-valid",
+  "rule": "R14",
+  "title": "After a client wrote NaN or an infinity, the tree is still valid JSON",
+  "role": "server",
+  "kind": "case",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6600002c6600007fc00000"},
+    {"wait_ms": 300},
+    {"peer": "a", "do": "http_get", "target": "/", "expect": {"status": 200, "strict_json": true}},
+    {"peer": "a", "do": "http_get", "target": "/f?VALUE", "expect": {"status": 200, "strict_json": true}},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6600002c6600007f800000"},
+    {"wait_ms": 300},
+    {"peer": "a", "do": "http_get", "target": "/", "expect": {"status": 200, "strict_json": true}},
+    {"peer": "a", "do": "http_get", "target": "/f?VALUE", "expect": {"status": 200, "strict_json": true}}
+  ]
+}

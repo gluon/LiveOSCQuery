@@ -1,0 +1,33 @@
+{
+  "frame": 1,
+  "id": "r16-any-frame-answers-the-ping",
+  "rule": "R16",
+  "title": "A device that answers no ping but sends values every 3 s is kept: any frame answers the ping",
+  "role": "client",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "LISTEN": true, "PATH_ADDED": true}},
+    "answers_pings": false
+  },
+  "steps": [
+    {"client": "connect"},
+    {"device": "send_osc", "osc": "2f6600002c6600003e800000", "via": "ws"},
+    {"device": "expect_ws_open", "for_ms": 3000},
+    {"device": "send_osc", "osc": "2f6600002c6600003f400000", "via": "ws"},
+    {"device": "expect_ws_open", "for_ms": 3000},
+    {"device": "send_osc", "osc": "2f6600002c6600003e800000", "via": "ws"},
+    {"device": "expect_ws_open", "for_ms": 3000},
+    {"device": "send_osc", "osc": "2f6600002c6600003f400000", "via": "ws"},
+    {"device": "expect_ws_open", "for_ms": 3000},
+    {"device": "send_osc", "osc": "2f6600002c6600003e800000", "via": "ws"},
+    {"device": "expect_ws_open", "for_ms": 3000},
+    {"device": "send_osc", "osc": "2f6600002c6600003f400000", "via": "ws"},
+    {"device": "expect_ws_open", "for_ms": 3000},
+    {"device": "send_osc", "osc": "2f6600002c6600003e800000", "via": "ws"},
+    {"device": "expect_ws_open", "for_ms": 3000},
+    {"client": "expect", "address": "/f", "value": [0.25], "within_ms": 2000},
+    {"device": "expect_ws_ping", "within_ms": 1000}
+  ]
+}

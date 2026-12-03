@@ -130,3 +130,73 @@ def test_without_defer_the_host_is_told_after_the_write_is_applied(served):
         assert until(lambda: writes)
         assert writes[0].values == (pytest.approx(0.3),) and server.get("/a") == (pytest.approx(0.3),)
         assert values_of(other) == [("/a", (0.3,))]
+
+
+@pytest.mark.parametrize("defer", [True, False])
+def test_the_host_is_told_whether_a_write_was_bounded(served, defer):
+    """as_written: the write as the client sent it, or bounded as CLIPMODE says,
+    so that a host that applies it later can tell the writer the bound."""
+    server, writes = served
+    server.on_write(writes.append, defer=defer)
+    server.start()
+    with clients(server) as (writer, other):
+        writer.send(encode_message("/a", [3.0]))
+        assert until(lambda: len(writes) == 1)
+        writer.send(encode_message("/a", [0.25]))
+        assert until(lambda: len(writes) == 2)
+    assert (writes[0].values, writes[0].as_written) == ((1.0,), False)
+    assert (writes[1].values, writes[1].as_written) == ((0.25,), True)
+
+
+def test_the_core_hands_whether_a_write_was_bounded():
+    from prism_oscquery.publish import ParDesc
+    from prism_oscquery.server import Server, Written
+    s = Server(defer_writes=True)
+    s.update([ParDesc("A", "A", "Float", min=(0.0,), max=(1.0,), clamp_min=(True,), clamp_max=(True,),
+                      address="/a")],
+             {"/a": (0.5,)})
+    s.ws_open("c")
+    s.ws_binary("c", encode_message("/a", [-2.0]))
+    (w,) = [a for a in s.flush_in() if isinstance(a, Written)]
+    assert (w.values, w.as_written) == ((0.0,), False)
+    s.ws_binary("c", encode_message("/a", [0.5]))
+    (w,) = [a for a in s.flush_in() if isinstance(a, Written)]
+    assert w.as_written is True
+
+
+@pytest.fixture
+def owned():
+    """A host that keeps its own tree: its leaves go to the core, not through
+    add_*(), whose registry stays empty."""
+    from prism_oscquery.publish import ParDesc, leaf_of
+    server = OscQueryServer("w", http_port=0, osc_port=0, listen="localhost", announce=False)
+    desc = ParDesc("", "/a", "Float", min=(0.0,), max=(1.0,), clamp_min=(True,), clamp_max=(True,), address="/a")
+    server.core.change({"/a": leaf_of(desc)}, values={"/a": (0.5,)})
+    writes = []
+    yield server, writes
+    server.close()
+
+
+def test_applied_and_set_after_work_without_the_registry(owned):
+    server, writes = owned
+    server.on_write(writes.append, defer=True)
+    server.start()
+    with clients(server) as (writer, other):
+        writer.send(encode_message("/a", [0.7]))
+        assert until(lambda: len(writes) == 1)
+        server.applied(writes[0], 0.7)
+        assert values_of(other) == [("/a", (0.7,))]
+        writer.send(encode_message("/a", [0.8]))
+        assert until(lambda: len(writes) == 2)
+        server.set("/a", 0.6, after=writes[0].number)       # read before the second write: dropped
+        assert values_of(other) == []
+        server.applied(writes[1], 0.8)
+        assert values_of(other) == [("/a", (0.8,))]
+        server.set("/a", 2.0, after=writes[1].number)       # a change of the host, bounded as the leaf says
+        assert values_of(other) == [("/a", (1.0,))]
+
+
+def test_set_without_the_registry_still_refuses_an_unknown_address(owned):
+    server, _ = owned
+    with pytest.raises(KeyError):
+        server.set("/nowhere", 1.0)

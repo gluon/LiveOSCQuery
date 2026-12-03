@@ -103,7 +103,7 @@ class Archive(unittest.TestCase):
         out = subprocess.run([sys.executable, "-I", "-S", "-c", code, os.path.join(self.tmp.name, package.FOLDER)],
                              capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual(out.stdout.split(), [package.version(), "0.5.3", "True"])
+        self.assertEqual(out.stdout.split(), [package.version(), "0.6.0", "True"])
 
 
 class Refusal(unittest.TestCase):

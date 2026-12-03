@@ -22,14 +22,23 @@ and all PATH_ADDED and PATH_REMOVED of the frame make one rebuild. Values
 are kept for known leaves only, those of the tree and those added in the
 frame, so the values waiting never outnumber the leaves and the last value
 of a known leaf is never dropped; values for unknown addresses are rejected
-when decoded and counted. User changes are held until flush_out(), which
+when decoded and counted. A value that does not suit the type of its leaf (a
+string for a float, a number no int holds) is ignored, counted (mistyped)
+and said once per address, whether it comes as a value, as the answer to a
+reading or as the VALUE of the tree; the other values are applied. User
+changes are held until flush_out(), which
 sends them as one bundle on the WebSocket, or as bundles under 1400 bytes
 over UDP. The server sends each value back to every client, the sender
 included: a frame whose bytes are those of a message this session sent
 within the last ECHO_TIMEOUT seconds is its echo, dropped before decoding,
 so that an older value never comes back over a newer one. Each message sent
 cancels one echo at most; past the timeout the same bytes are a change from
-the device again.
+the device again. A value received for an address ends the wait for the echo
+of every write to it: what the device sends for that address afterwards is
+its own value, even with the bytes of our write. A server that sends nothing
+back to its writer leaves the echo unused, and a device that went to another
+value and came back to ours within the timeout was not followed; the value
+by which a server settles a crossing has the bytes of our write too.
 
 A server that does not send a value back to its sender (ossia-max, the
 Unity package) leaves the two sides apart when a write of this session and
@@ -50,7 +59,9 @@ device's value is read once the gesture is over, as after a crossing.
 What is listened to is the host's choice: `listening` is "all" (as before),
 "none", or the addresses it wants; listen() and ignore() change it while
 connected, and an address chosen before it exists is listened to when it
-appears. Under "all", ignore() leaves an address out.
+appears. Under "all", ignore() leaves an address out. A write to an address
+the host does not want the values of is never a repeat: the device may have
+changed it since the tree was read, without saying so.
 
 LISTEN and IGNORE go LISTEN_BATCH addresses per frame at most, IGNORE
 first: the first batch when the WebSocket opens or when listen() or ignore()
@@ -91,20 +102,36 @@ which port its values leave from, so the session then declares the port of the
 host's UDP socket (udp_port, udp_bound()) with START_OSC_STREAMING when the
 WebSocket opens, before any LISTEN. The server may then send its values to that
 port: the host reads the socket and hands every datagram to on_udp().
+
+A device sends nothing for a leaf nobody listens to: a value it changes between
+the reading of the tree and the moment a LISTEN reaches it is never sent. With
+read_after_listen, each LISTEN of a leaf that has a value is followed, on the
+same WebSocket, by `<address>?VALUE&FULL_PATH`, which the device answers once
+the LISTEN is applied. The answer is matched to its reading by its FULL_PATH,
+never by its rank: a device answers nothing for a path it no longer has. Only
+an object of FULL_PATH and VALUE alone is taken for an answer, never the node
+of a tree change. A value of that leaf that arrives before the answer is newer
+than it, and so is a write of this session since the reading: the answer is
+then dropped. An answer is applied at flush_in(), as a value of the device.
+A device that answers nothing on the WebSocket within LISTEN_READ_PROBE seconds
+of the first reading is read over HTTP (?VALUE) from then on, LISTEN_READS_HTTP
+readings at a time; an answer on the WebSocket later brings it back. A reading
+left unanswered for LISTEN_READ_TIMEOUT seconds is asked again over HTTP, once.
 """
 
 from __future__ import annotations
 
 import collections
 import json
+from urllib.parse import quote
 from dataclasses import dataclass, field, replace
 
 from .names import NameTable
 from .osc import OscError, decode_packet, encode_bundle, split_bundles
 from .params import ParSpec, specs_for
 from .protocol import client_name, ignore, listen, parse_command, prism_name, start_osc_streaming
-from .tree import Tree, parse_host_info, parse_tree, per_value
-from .values import Refusal, RepeatFilter, encode_write, note_incoming, prepare_write
+from .tree import ACCESS_SET, Tree, parse_host_info, parse_tree, per_value
+from .values import Refusal, RepeatFilter, encode_write, fits, note_incoming, prepare_write
 
 STEP_TIMEOUT = 5.0
 RETRY_FIRST = 1.0
@@ -120,6 +147,9 @@ NOT_MODIFIED = object()     # the body of a reply 304: the tree read with that E
 GESTURE_HOLD = 0.5          # seconds after its last change by hand during which a parameter ignores values
 LISTEN_BATCH = 1024         # LISTEN sent in one frame at most
 LISTEN_ROOM = 4096          # frames waiting for the WebSocket under which a batch of LISTEN may go
+LISTEN_READ_PROBE = 1.0     # seconds the first reading after LISTEN waits for an answer on the WebSocket
+LISTEN_READ_TIMEOUT = 5.0   # seconds a reading after LISTEN waits before it is asked over HTTP
+LISTEN_READS_HTTP = 8       # readings after LISTEN under way over HTTP at once
 
 
 @dataclass(frozen=True)
@@ -249,13 +279,16 @@ class Session:
     write_udp: bool = False             # write over UDP to a server that also streams on the WebSocket
     max_pending: int = MAX_PENDING
     stats: dict = field(default_factory=lambda: dict.fromkeys(
-        ("received", "echoes", "unknown", "replaced", "applied", "sent", "packets", "held", "pulses_dropped"), 0))
+        ("received", "echoes", "unknown", "replaced", "applied", "sent", "packets", "held", "pulses_dropped",
+         "mistyped"), 0))
     _in: dict = field(default_factory=dict)         # address -> args, last received
     _pulses_in: list = field(default_factory=list)  # addresses of the pulses received, every one
     _tree_ops: list = field(default_factory=list)   # ("node", path, Tree) or ("remove", path)
     _added: set = field(default_factory=set)        # leaves added by the tree changes waiting
     _attrs: dict = field(default_factory=dict)      # paths whose attributes changed, read at flush_in()
     _echoes: dict = field(default_factory=dict)     # message bytes sent -> deadlines of the echoes expected
+    _echo_at: dict = field(default_factory=dict)    # address -> the messages sent to it whose echo is expected
+    _mistyped: set = field(default_factory=set)     # addresses whose value of another type was said
     echo_timeout: float = ECHO_TIMEOUT
     settle_delay: float = SETTLE_DELAY
     read_timeout: float = READ_TIMEOUT
@@ -281,6 +314,21 @@ class Session:
     _changing: str | None = None                    # the path being read
     _listened: set = field(default_factory=set)     # addresses LISTEN was sent for on this connection
     _left_out: set = field(default_factory=set)     # under "all", the addresses ignore() left out
+    read_after_listen: bool = False     # read each value again behind its LISTEN
+    listen_read_probe: float = LISTEN_READ_PROBE
+    listen_read_timeout: float = LISTEN_READ_TIMEOUT
+    listen_reads_http: int = LISTEN_READS_HTTP
+    _now: float = 0.0                               # the last time the host gave
+    _lr_mode: str = "unknown"                       # how the device answers: unknown, ws or http
+    # address -> when its reading went on the WebSocket, oldest first: a time, or a list of them when
+    # several wait (a time, a float, is no object the garbage collector tracks: 342,992 lists were
+    # enough to start one more full collection)
+    _lr_waiting: dict = field(default_factory=dict)
+    _lr_http: dict = field(default_factory=dict)        # address -> time asked, to read over HTTP, in order
+    _lr_reading: dict = field(default_factory=dict)     # address -> time asked, read over HTTP now
+    _lr_value_at: dict = field(default_factory=dict)    # address -> when a value came while it was read
+    _wrote: dict = field(default_factory=dict)          # address -> time of our last write sent
+    _lr_answers: dict = field(default_factory=dict)     # address -> (values, time asked), applied at flush_in()
 
     def __post_init__(self):
         if self.listening not in ("all", "none"):
@@ -334,6 +382,7 @@ class Session:
             self.deadline = max(self.deadline, now + self.timeout)
 
     def tick(self, now: float) -> list:
+        self._now = now
         if self.state in ("fetching", "opening") and self.deadline is not None and now >= self.deadline:
             return self._fail(f"{self.state}: nothing from the device for {self.timeout:g} s", now)
         if self.state == "waiting" and self.retry_at is not None and now >= self.retry_at:
@@ -355,7 +404,7 @@ class Session:
                 self._reads[address] = self._reads.get(address, 0) + 1
                 self._settling[address] = now
                 actions.append(Fetch("value", self.host, self.port, address, "VALUE", self.attempt))
-        return actions
+        return actions + self._listen_reads_due(now)
 
     # -- HTTP ----------------------------------------------------------------
 
@@ -368,6 +417,9 @@ class Session:
         if not ok:
             if purpose == "value":
                 return self._read_again(path, now, f"failed: {body}")
+            if purpose == "listened":
+                self._lr_reading.pop(path, None)
+                return [Log(f"reading {path} after LISTEN failed: {body}")] + self._listen_reads_http()
             if purpose == "node":
                 if body == "HTTP 404":          # gone since it was announced
                     return self._queue_tree(("remove", path)) + self._read_done(path)
@@ -383,6 +435,11 @@ class Session:
             return self._fail(f"{purpose}: invalid JSON ({e})", now)
         if purpose == "value":
             return self._settled(path, doc, now)
+        if purpose == "listened":
+            asked = self._lr_reading.pop(path, None)
+            if asked is not None and isinstance(doc, dict):
+                self._listen_read_answered(path, doc, asked)
+            return self._listen_reads_http()
         if purpose == "host_info":
             if self.state != "fetching":
                 return []
@@ -435,7 +492,9 @@ class Session:
             self.ws_open = False
             return [CloseWs(), Log("WebSocket opened outside a connection attempt; closed")]
         self.ws_open = True
+        self._now = now
         self.state, self.deadline, self.retry_delay = "connected", None, 0.0
+        self._lr_clear()
         actions = []
         if self.client_name and self.info is not None:
             if self.info.supports("CLIENT_NAME"):
@@ -449,17 +508,21 @@ class Session:
         actions += self._listens()
         return actions + [Status("connected", self._summary())]
 
-    def on_ws_close(self, now: float) -> list:
+    def on_ws_close(self, now: float, why: str = "") -> list:
         """The connection is lost: the WebSocket is deactivated at once, so that
-        it does not reconnect by itself before the session's next attempt."""
+        it does not reconnect by itself before the session's next attempt.
+        `why`, when given, says who closed it and why; the status says it."""
         was_open, self.ws_open = self.ws_open, False
         if self.state in ("connected", "opening"):
-            return [CloseWs()] + self._fail("WebSocket closed" if was_open else "WebSocket did not open",
-                                            now, close=False)
+            said = "WebSocket closed" if was_open else "WebSocket did not open"
+            return [CloseWs()] + self._fail(f"{said}: {why}" if why and was_open else said, now, close=False)
         return []
 
     def on_ws_text(self, text: str, now: float) -> list:
+        self._now = now
         cmd = parse_command(text)
+        if cmd.kind == "UNKNOWN" and self._lr_answer(cmd.raw):
+            return []
         if cmd.kind == "PATH_ADDED":
             if cmd.node is not None:
                 return self._queue_tree(("node", cmd.path, parse_tree(cmd.node)))
@@ -489,7 +552,8 @@ class Session:
         replaces the one waiting for the same address. Only known leaves are
         kept, so what waits never outnumbers them; unknown addresses are
         rejected and counted. The echo of a message this session sent is
-        dropped before decoding."""
+        dropped before decoding; a value for an address ends the wait for the
+        echoes of what was written to it."""
         data = bytes(data)
         deadlines = self._echoes.get(data)
         if deadlines is not None:
@@ -498,16 +562,22 @@ class Session:
             if deadlines:
                 deadlines.pop(0)            # one message sent, one echo dropped
                 if not deadlines:
-                    del self._echoes[data]
+                    self._echo_over(data)
                 self.stats["echoes"] += 1
                 return []
-            del self._echoes[data]
+            self._echo_over(data)
         try:
             messages = decode_packet(data)
         except OscError as e:
             return [Log(f"undecodable OSC frame: {e}")]
         for m in messages:
             self.stats["received"] += 1
+            if m.address in self._echo_at:
+                # a value of the device: what comes next for this address is no echo of an earlier write
+                for packet in self._echo_at.pop(m.address):
+                    self._echoes.pop(packet, None)
+            if m.address in self._lr_waiting or m.address in self._lr_http or m.address in self._lr_reading:
+                self._lr_value_at[m.address] = now      # newer than a reading of it asked before
             if m.address not in self.specs and m.address not in self._added:
                 self.stats["unknown"] += 1
                 continue
@@ -523,6 +593,16 @@ class Session:
                 self.stats["replaced"] += 1
             self._in[m.address] = m.args
         return []
+
+    def _echo_over(self, packet: bytes) -> None:
+        """No echo of `packet`, a message this session sent, is expected any more."""
+        del self._echoes[packet]
+        address = packet[:packet.index(b"\0")].decode("utf-8")
+        waiting = self._echo_at.get(address)
+        if waiting is not None:
+            waiting.discard(packet)
+            if not waiting:
+                del self._echo_at[address]
 
     def on_udp(self, data: bytes, now: float) -> list:
         """A datagram received on the port declared to the server: a frame like
@@ -591,12 +671,17 @@ class Session:
         for p in attrs:
             self._to_read(p)
         actions += self._next_read()
+        if self._lr_answers:
+            self._lr_take()
         if self._in:
             pending, self._in = self._in, {}
             updates = []
             for address, args in pending.items():
                 spec = self.specs.get(address)
                 if spec is None or spec.style == "Pulse" or len(args) != spec.size:
+                    continue
+                if not fits(spec, args):
+                    actions += self._unfit(spec, args)
                     continue
                 gesture = self._gesture.get(address)
                 if gesture is not None and now - gesture < self.gesture_hold:
@@ -662,7 +747,10 @@ class Session:
         spec = self.specs.get(address)
         if spec is None:
             return [Log(f"no parameter for {address}")]
-        packet = prepare_write(spec, list(values), self.repeats)
+        try:
+            packet = prepare_write(spec, list(values), self.repeats, self.wants(address))
+        except ValueError as e:                 # outside its OSC type (D-0126): said, never sent
+            return [Log(f"refused {address}: {e}")]
         if isinstance(packet, Refusal):
             return [Log(f"refused {address}: {packet.reason}")]
         if packet is None:
@@ -679,6 +767,7 @@ class Session:
         counts them), then the user changes held since the last call, as one
         bundle on the WebSocket, or as bundles under 1400 bytes over UDP. A
         single change goes as a plain message."""
+        self._now = now
         self._budget, self._backlog = self.listen_batch, backlog
         listens = self._listens()
         if not self._out:
@@ -701,12 +790,21 @@ class Session:
             self._echoes = {p: d for p, d in self._echoes.items() if d[-1] >= now}
             if len(self._echoes) + len(packets) > MAX_ECHOES:
                 self._echoes = {}   # still too many: stop expecting them
+            self._echo_at = {a: left for a, waiting in self._echo_at.items()
+                             if (left := {p for p in waiting if p in self._echoes})}
         deadline = now + self.echo_timeout
-        for p in packets:
+        for key, p in sent.items():
+            if not isinstance(key, tuple):          # a pulse is no value: nothing received ends the wait for its echo
+                waiting = self._echo_at.setdefault(key, set())
+                for late in [q for q in waiting if self._echoes[q][-1] < now]:
+                    waiting.discard(late)           # sent too long ago: its echo is no longer expected
+                    del self._echoes[late]
+                waiting.add(p)
             self._echoes.setdefault(p, []).append(deadline)
         for key, p in sent.items():
             if not isinstance(key, tuple):          # pulses are keyed (address, n): never crossed
                 self._sent[key] = (now, p)
+                self._wrote[key] = now
                 self._touched[key] = now
                 self._reads.pop(key, None)
         return listens + out
@@ -728,7 +826,134 @@ class Session:
                 self._listened.add(address)
                 self._budget -= 1
                 out.append(SendText(listen(address)))
+                out += self._read_after(address)
         self._backlog += len(out)
+        return out
+
+    # -- reading after LISTEN ------------------------------------------------
+
+    def _lr_clear(self) -> None:
+        self._lr_mode = "unknown"
+        self._lr_answers = {}
+        self._lr_waiting, self._lr_http, self._lr_reading, self._lr_value_at = {}, {}, {}, {}
+
+    def _read_after(self, address) -> list:
+        """The reading that follows the LISTEN of `address`, if it has a value."""
+        spec = self.specs[address]
+        if not self.read_after_listen or spec.style == "Pulse" or spec.access == ACCESS_SET:
+            return []
+        if self._lr_mode == "http":
+            self._lr_http.pop(address, None)
+            self._lr_http[address] = self._now
+            return self._listen_reads_http()
+        self._lr_wait(address, self._now)
+        return [SendText(quote(address, safe="/") + "?VALUE&FULL_PATH")]
+
+    def _lr_wait(self, address, asked) -> None:
+        sent = self._lr_waiting.get(address)
+        if sent is None:
+            self._lr_waiting[address] = asked
+        elif isinstance(sent, list):
+            sent.append(asked)
+        else:
+            self._lr_waiting[address] = [sent, asked]
+
+    def _lr_first(self, address) -> float:
+        sent = self._lr_waiting[address]
+        return sent[0] if isinstance(sent, list) else sent
+
+    def _lr_pop(self, address) -> float | None:
+        """The time of the oldest reading of `address` waiting, taken out."""
+        sent = self._lr_waiting.get(address)
+        if sent is None:
+            return None
+        if not isinstance(sent, list):
+            del self._lr_waiting[address]
+            return sent
+        asked = sent.pop(0)
+        if len(sent) == 1:
+            self._lr_waiting[address] = sent[0]
+        return asked
+
+    def _lr_answer(self, doc) -> bool:
+        """Whether `doc` answers a reading after LISTEN; if so, it is taken."""
+        if not isinstance(doc, dict) or not isinstance(doc.get("FULL_PATH"), str) \
+                or not set(doc) <= {"FULL_PATH", "VALUE"}:
+            return False
+        if not (self._lr_waiting or self._lr_http or self._lr_reading or self._lr_mode != "unknown"):
+            return False                # this session asked nothing of the kind
+        address = doc["FULL_PATH"]
+        if self._lr_mode != "ws":
+            # the device answers on the WebSocket: what waits for HTTP waits for its answer again
+            self._lr_mode = "ws"
+            if self._lr_http:
+                for a, asked in self._lr_http.items():
+                    self._lr_wait(a, asked)
+                self._lr_http = {}
+                # oldest first again, as the scan for late readings expects
+                self._lr_waiting = dict(sorted(self._lr_waiting.items(), key=lambda item: self._lr_first(item[0])))
+        asked = self._lr_pop(address)
+        if asked is None:
+            return True                 # asked again over HTTP meanwhile, or not asked
+        self._listen_read_answered(address, doc, asked)
+        return True
+
+    def _listen_read_answered(self, address, doc, asked) -> None:
+        overtaken = self._lr_value_at.get(address, -1.0) >= asked
+        if address not in self._lr_waiting and address not in self._lr_http and address not in self._lr_reading:
+            self._lr_value_at.pop(address, None)
+        if overtaken or "VALUE" not in doc:
+            return                      # a newer value came first; or the leaf has none
+        spec = self.specs.get(address)
+        if spec is None or address in self._in or not self.wants(address):
+            return                      # gone, not wanted, or a newer value waits
+        args = per_value(spec.typetags, doc["VALUE"])
+        if args is not None and len(args) == spec.size:
+            self._lr_answers[address] = (list(args), asked)
+
+    def _lr_take(self) -> None:
+        """At flush_in(), the answers to apply: not one a write of ours since
+        its reading makes older, queued in this frame or sent."""
+        answers, self._lr_answers = self._lr_answers, {}
+        for address, (args, asked) in answers.items():
+            if address in self._in or address in self._out or self._wrote.get(address, -1.0) >= asked:
+                continue
+            self._in[address] = args
+
+    def _listen_reads_due(self, now) -> list:
+        """The readings the device left unanswered on the WebSocket, asked over HTTP."""
+        if not self._lr_waiting:
+            return self._listen_reads_http()
+        if self._lr_mode == "unknown":
+            if self._lr_first(next(iter(self._lr_waiting))) + self.listen_read_probe <= now:
+                self._lr_mode = "http"
+                late = {a: self._lr_first(a) for a in self._lr_waiting}
+                self._lr_waiting = {}
+                self._lr_http.update(late)
+                return [Log(f"the device answers no reading on the WebSocket within {self.listen_read_probe:g} s: "
+                            "values read after LISTEN over HTTP")] + self._listen_reads_http()
+            return []
+        late = []
+        for address in self._lr_waiting:        # oldest first: the scan stops at the first in time
+            if self._lr_first(address) + self.listen_read_timeout > now:
+                break
+            late.append(address)
+        for address in late:
+            asked = self._lr_first(address)
+            del self._lr_waiting[address]
+            if address not in self._lr_reading:
+                self._lr_http[address] = asked
+        return self._listen_reads_http()
+
+    def _listen_reads_http(self) -> list:
+        out = []
+        while self._lr_http and len(self._lr_reading) < self.listen_reads_http and self.state == "connected":
+            address = next(iter(self._lr_http))
+            asked = self._lr_http.pop(address)
+            if address not in self.specs:
+                continue
+            self._lr_reading[address] = asked
+            out.append(Fetch("listened", self.host, self.port, address, "VALUE", self.attempt))
         return out
 
     # -- internals -----------------------------------------------------------
@@ -745,8 +970,27 @@ class Session:
         if write is None:
             if address in self._settle:         # a reading is due: after the last value
                 self._settle[address] = now + self.settle_delay
-        elif encode_write(spec, list(args)) != write:
+        elif self._encoded(spec, args) != write:
             self._settle[address] = now + self.settle_delay
+
+    @staticmethod
+    def _encoded(spec, args):
+        """A value received as the leaf would send it; None if it could not
+        send it (D-0126): it differs from any write."""
+        try:
+            return encode_write(spec, list(args))
+        except ValueError:
+            return None
+
+    def _unfit(self, spec, args) -> list:
+        """A value of the device that does not suit its leaf: counted, never
+        applied, and said the first time for that address."""
+        self.stats["mistyped"] += 1
+        if spec.address in self._mistyped:
+            return []
+        self._mistyped.add(spec.address)
+        return [Log(f"ignored a value of {spec.address}: {tuple(args)!r} does not suit its type {spec.typetags!r} "
+                    "(said once for this address)")]
 
     def _read_again(self, path, now, why) -> list:
         """A reading that gave nothing: asked again, or given up on, which is
@@ -771,8 +1015,9 @@ class Session:
             return []           # the proposal's answer for a value not yet defined
         value = doc.get("VALUE") if isinstance(doc, dict) else None
         args = per_value(spec.typetags, value)
-        if value is None or args is None or len(args) != spec.size:
-            return [Log(f"reading {path}: the device gives no VALUE of {spec.size} value(s) ({value!r}): "
+        if value is None or args is None or len(args) != spec.size or not fits(spec, args):
+            return [Log(f"reading {path}: the device gives no VALUE of {spec.size} value(s) of type "
+                        f"{spec.typetags!r} ({value!r}): "
                         "a write that crossed one of the device may leave the two apart")]
         note_incoming(spec, args, self.repeats)
         return [SetValues(((path, tuple(args)),))]
@@ -791,10 +1036,13 @@ class Session:
         self._in, self._out, self._tree_ops, self._tree_overflow, self._added = {}, {}, [], False, set()
         self._pulses_in = []
         self._attrs, self._echoes, self._to_listen, self._listened = {}, {}, collections.deque(), set()
+        self._echo_at, self._mistyped = {}, set()
         self._to_ignore = {}
         self._changes, self._changing = {}, None
         self._sent, self._touched, self._settle, self._settling, self._reads = {}, {}, {}, {}, {}
         self._gesture, self._held = {}, set()
+        self._wrote = {}
+        self._lr_clear()
         self.state, self.deadline, self.retry_at = "fetching", now + self.timeout, None
         return [Fetch("host_info", self.host, self.port, "/", "HOST_INFO", self.attempt),
                 Status("fetching", f"reading {self.host}:{self.port}")]
@@ -828,6 +1076,9 @@ class Session:
                 continue            # the host moves the value it holds
             leaf = tree.leaves[a]
             if leaf.value is not None and specs[a].style != "Pulse":
+                if not fits(specs[a], leaf.value):
+                    actions += self._unfit(specs[a], leaf.value)
+                    continue
                 note_incoming(specs[a], leaf.value, self.repeats)
                 values.append((a, tuple(leaf.value)))
         if values:

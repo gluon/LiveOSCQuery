@@ -12,6 +12,263 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
+A client reads each value again behind its `LISTEN`, keeps a device that answers
+its pings late, and says why a WebSocket closed; the server and the client refuse
+what OSC cannot carry; the frames of the PRISM OSCQuery specification are
+replayed. Two changes can break existing code: see Breaking.
+
+### Breaking
+
+- Client and server: a WebSocket that this package closes carries a code and a
+  reason of its own instead of 1000 (D-0113): the server closes with 1013 a
+  client with more than 65,536 frames waiting and with 1011 a client silent
+  15 s; the client closes with 1011 a device from which nothing came for 15 s.
+  A peer that took any close from this package for a normal end, 1000, now
+  sees 1011 or 1013. Migration: treat 1011 and 1013 as the end of the
+  connection by the other side, reconnect as after a connection lost, and
+  read why in the reason, or in `Closed` on this side
+  (`OscQueryClient.last_close`, `OscQueryServer.closes`).
+- `encode_write`, and every write that goes through it (`set()`, `Write()` of
+  the TouchDesigner component, the CHOP input), checks each argument against
+  its OSC type (D-0126): `i` an int32, `h` an int64, `f` a finite value that
+  float32 holds, `d` a finite double. A value outside is refused: a call to
+  `encode_write` raises `ValueError`, where it raised `struct.error`,
+  `OverflowError` or `OscError`, and a write of the client is not sent and is
+  logged once, `refused <address>: <reason>`, where it raised in the client's
+  loop. Migration: code that calls `encode_write` catches `ValueError`; a host
+  that may write such values bounds them first (int32, float32), or uses a
+  leaf of type `h` or `d`.
+
+### Added
+
+- Tests: `tests/spec/` replays the frames of the PRISM OSCQuery
+  specification against `OscQueryServer` and `OscQueryClient`, on real
+  sockets on the loopback. A frame is one case of a rule our OSCQuery tools
+  share, written as data: a JSON file with HTTP requests and replies,
+  WebSocket frames and OSC packets in hexadecimal. `tests/spec/frames/` is a
+  copy of `spec/frames` of libossia PRISM, pinned to the commit `SPEC` names
+  (the tag `spec/v1.0.0`, version 1.0.0) and checked against `SHA256SUMS`; `tests/spec/update_frames.py` takes
+  another one. The frames this package is known to fail would be listed with
+  the reason in `tests/spec/known_gaps.json`: none today, see README, "Tests".
+  Nothing changes in the package itself.
+- Client and server: why a WebSocket closed is kept, as `Closed`: the side
+  that sent the first closing frame, its code and reason, or a connection
+  lost without one (1006). `OscQueryClient.last_close` holds the last one and
+  its `waiting` status says it (`WebSocket closed: closed by the device: 1013
+  (65537 frames waiting); retry in 1 s`); `OscQueryServer.closes` holds the
+  last 64, with the client's address, each logged (`WARNING` unless the
+  client said goodbye). Each side now closes with a code and a reason of its
+  own instead of 1000: the server 1013 for a client with more than 65,536
+  frames waiting, 1011 for a client silent 15 s; the client 1011 for a device
+  from which nothing came for 15 s (D-0113).
+
+- Server: a query on the WebSocket, `<address>?VALUE&FULL_PATH` or other
+  attributes of a leaf, is answered on that WebSocket, after the `LISTEN`
+  sent before it. Not with `proposal_only`.
+- Client and server: `after(callback)`, called on the object's thread once
+  every request made before it (`set()`, `listen()`, `ignore()` and the
+  others) has entered the core: a host knows when its write is in the
+  client's session, without the private `_ops` queue.
+- Server: `set()`, `set(after=)` and `applied()` take a leaf a host put in the
+  core itself (`core.leaves`) when `add_*()` did not declare it; they raised
+  `KeyError` for it.
+- Server: `Write.as_written`, and `Written.as_written` in the core: `False`
+  when `CLIPMODE` bounded the value the client wrote, so that a host that
+  applies writes later (`on_write(defer=True)`) knows the writer is to be
+  told the bound. `True` by default for code that builds them.
+- Core: `Server.reindex(added, removed, renamed)`, for a host that keeps its
+  own table of leaves and writes `Server.leaves` and `Server.values` itself:
+  the index of the containers that `tree_json()` and `node()` read and the
+  JSON kept of each leaf follow what it says changed, and `etag()` changes.
+  Without arguments, the index is made again from every key of `leaves`.
+  Nothing is sent to the clients.
+- Core: `Session(read_after_listen=)`, off by default, and the `Fetch`
+  purpose `"listened"` for its readings over HTTP.
+- Bench: `benches/writes.py`, what a client writes with and without bundles,
+  through a Python device or one already running (Max, TouchDesigner), read
+  by a second client.
+- Bench: `benches/large_tree.py listen_reads`, the connection to the whole
+  tree with the reading off and on.
+
+### Changed
+
+- Client: any frame from the device counts as an answer to its pings (JB,
+  D-0113, A; spec R16). The client still pings every 5 s, without waiting
+  for the last pong, but takes a device as gone only after 15 s with no frame
+  at all from it, closing with 1011 `nothing came from the device in 15 s`
+  (was `the device stopped answering pings`). A busy device whose pongs come
+  late behind its backlog is kept while its values come; the TD bench of the
+  27th saw the old rule close such a device every 9 to 11 minutes. A device
+  that never answers pings is no longer left alone: kept while it sends
+  values, closed after 15 s of silence like any other. Its unanswered pings
+  are forgotten after 15 s, so they do not pile up.
+
+- Client: a write equal to the last value received from the device, or to the
+  value read with the tree, is sent (JB, R2, A). Only the repeat of the
+  client's own last write is filtered, for a leaf listened to, and a value
+  received makes the next write go. A host that writes back every value it is
+  given now sends each one once; the device's echo, if it sends one, is still
+  dropped.
+- Client: two HTTP connections at most (JB, R9, A): one lane for the tree and
+  its nodes, one for the values read, `HOST_INFO` and the rest, each in the
+  order asked. The readings after `LISTEN` over HTTP wait their turn there.
+- CHOP input (`ChopInput.frame`): a channel is compared with its own last
+  reading, never with the value the device holds (D-0108). An input that
+  comes back to the value received is sent; the first reading of a channel
+  is sent, whatever the device holds; a channel that did not move is not.
+
+### Fixed
+
+- CHOP input (`ChopInput.frame`): a channel that is not finite (NaN, `inf`,
+  `-inf`, `1e999`) is refused, on every leaf a CHOP drives (D-0105): reported
+  once, counted in `ChopInput.refused` each time it becomes so, and never
+  sent. On an int leaf it was rounded and raised `OverflowError`, which
+  ended the host's frame (TouchDesigner); NaN on a Toggle was sent as off.
+
+- CHOP input (`ChopInput.frame`): a channel outside what OSC carries for its
+  component is refused the same way (D-0121): an integer outside int32
+  (`1e10` on an int leaf raised `struct.error` in `encode_write`), a float
+  outside float32 (`1e300` on a Float leaf raised `OverflowError`), each
+  ending the host's frame. A Pulse whose channel is not finite no longer
+  fires: `inf` was above 0.5.
+
+- `encode_write` checks each argument against its OSC type (D-0126): `i` an
+  int32, `h` an int64, `f` a finite float32 within its bounds, `d` a finite
+  double, and raises `ValueError` naming the type, where `struct` raised
+  `struct.error` or `OverflowError`. `Session.user_change` (the path of
+  `set()`, of `Write()` in the TD component and of the CHOP input) refuses
+  such a write with a log line and sends nothing; a value received that its
+  leaf could not send counts as differing from the write held. `encode_message`
+  encodes `h` and `d`; the decoder still reads neither, and the client still
+  skips `h` and `d` leaves.
+
+- Server: the keys of an HTTP query are read in any case: `?host_info` and
+  `?peers` answered 204. `?VALUE&TYPE`
+  gives every attribute asked that the node has, as on the WebSocket, not the
+  first alone.
+- Server: a value written to a write-only leaf is no longer sent to the
+  clients that listen to it, nor back to its writer when it was bounded.
+- Client: `close()` ends an HTTP reading under way; a device that accepted
+  the connection and sent nothing kept the client's thread alive past
+  `close()`.
+- Client: a discovery limited to an interface reads the interfaces again at
+  each device found; after a change of network, every device was outside it
+  until the client was made again.
+- Client: a value the device changed between the reading of the tree and the
+  moment a `LISTEN` reached it was never sent, and stayed stale on the client
+  until the device changed it again (the device sends nothing for a leaf
+  nobody listens to). `OscQueryClient` now reads each value again behind its
+  `LISTEN`, on the same WebSocket (`<address>?VALUE&FULL_PATH`, as libossia's
+  server answers it), matched to its reading by `FULL_PATH`; an answer that a
+  value of the device or a write of the client overtook is dropped. A device
+  that answers nothing on the WebSocket within 1 s is read over HTTP instead.
+  `read_after_listen=False` sends nothing after `LISTEN`, as before. On
+  342,992 leaves every `LISTEN` is applied 8.8 to 9.3 s after the connection
+  instead of 5.6 to 6.1 s, and every answer is in by 9.5 s
+  (`benches/large_tree.md`). On idle cores a client sends about half as many
+  `LISTEN` per second: 6,164 against 12,277 per second without the reading,
+  medians of five alternated pairs of `tests/test_client_contention.py`, 30,000
+  leaves (D-0129); the reading is kept on by default. A test on
+  20,000 leaves that the device changes once, when the first `LISTEN` reaches
+  it: without the reading most leaves stay stale, with it every leaf holds
+  its own value.
+- Client: at the end of each reading of a large tree, the document decoded,
+  then the table of names of the rebuild, were freed at once: one chain of
+  deallocations each, the GIL held 65 ms and 21 ms for 342,992 leaves, a host
+  thread held as long (probable cause of the frames of 53 to 67 ms seen in
+  TouchDesigner). Both are now let go a node, or 4,096 rows, at a time, the
+  client's loop running between two batches, before the garbage collector
+  runs again. Measured with a thread that wants to run every millisecond in
+  the client's process, the device in a process of its own, Apple M1 Max,
+  Python 3.11: gaps over 20 ms at the connection, 4 or 5 per reading before,
+  33 to 42 ms; 0 to 3 after, 26 ms at most. The one full collection after
+  the reading stays (README, Limits).
+- Client: a value of the device that had the bytes of a write of the client,
+  less than 1 s after that write, was taken for the echo of that write and
+  dropped, whenever the echo had not come first: a server that sends nothing
+  back to its writer (this one does not) never uses the echo up. A device
+  that went to 5 and came back to the 2 the client had written left the
+  client on 5, with nothing to read it again; the value by which a server
+  settles a crossing, which has the bytes of the client's write, was dropped
+  the same way. A value received for an address now ends the wait for the
+  echo of every write to it. An echo that comes first is dropped as before.
+- Server: with `on_write(defer=True)`, a write that crossed a different
+  value the server had just sent to its writer was not sent back to that
+  writer once the host had applied it, as it is without `defer`: the writer
+  kept showing the server's older value while the device held the write.
+  `applied()` now answers the writer of a write that crossed. Whether it
+  crossed is decided when the write is handed to the host, so the answer
+  does not depend on how long the host takes.
+- Server: a client could write NaN or an infinity. On a float leaf without
+  bounds the value was applied and the tree then carried the token `NaN`,
+  which is not JSON: a strict reader refused the whole tree, for every
+  client, until the value changed. On an int leaf the write raised, which
+  ended the WebSocket of that client, or lost the whole datagram. A number
+  that is not finite is now refused for every leaf, counted in `refused`
+  and logged once per address, and its writer gets the value the server
+  holds, as for any refused write; the other values of its bundle are
+  applied. `OscQueryServer.set()`, `applied()` and `add_*()` raise
+  `ValueError` for one.
+- Client and server: an OSC string that is not UTF-8 (an address, or an
+  argument such as a file path in Latin-1) raised `UnicodeDecodeError`
+  instead of `OscError`. On the client it ended the reader of the WebSocket,
+  and the client reconnected each time the device sent that value; on the
+  server it ended the WebSocket of the client that sent it. It is now an
+  undecodable packet like any other: logged, counted by the server
+  (`undecodable`), and the connection stays.
+- Client: a value of the device that did not suit the type of its leaf (a
+  string for a float leaf, NaN or a float beyond 32 bits for an int leaf)
+  raised when the values of the tick were applied, and the other values
+  received in that tick, already taken out of what waited, were lost. The
+  same value as the answer to a reading (`?VALUE`) or as the `VALUE` of the
+  tree raised too. Such a value is now ignored, counted
+  (`Session.stats["mistyped"]`) and logged once per address; the other
+  values are applied, and a leaf whose `VALUE` in the tree does not suit it
+  is created without a value.
+- Client: a write to a leaf that is not listened to (`listen="none"`, or a
+  leaf outside the addresses chosen) was not sent when it equalled the value
+  last known of that leaf, the one read with the tree: the device, which
+  says nothing of a leaf nobody listens to, may have moved since, and the
+  same write could be repeated without ever reaching it. A repeat is now
+  filtered only for a leaf the client listens to; every write to another
+  leaf is sent.
+- Server: renaming a container made the table of the values last sent to
+  the clients again for every leaf below it: 4,000 leaves a client listens
+  to took 0.5 s with the GIL held, and twice as many four times that. The
+  table is kept per client, and a renaming, a client that leaves or one
+  dropped for silence now cost what they touch: 0.03 s for the same 4,000
+  leaves, 0.16 s for 16,000 (Python 3.12).
+- Server: each unknown address received left an entry in the cache of the
+  one-pass decoding and one among the lines logged once, and each unknown
+  WebSocket command one among those lines, for as long as the server ran: a
+  sender that followed an older tree made both grow without end. The cache
+  now holds the addresses of leaves only, and the lines logged once are the
+  last 1,024 (`MAX_LOGGED`); an older one is logged again if it comes back.
+- Client: after a `set()` the client refused (a read-only leaf, a name that
+  is not one of a menu's), `get()` gave the value refused, which the device
+  never held. It keeps the value of the device.
+- Server: a value of the host itself that is not finite, read from one of
+  its parameters and given to the core (`Server.frame_values()`, `update()`,
+  `change()`, `applied()`), put the token `NaN` in the tree as a client's
+  write did, and reading the tree raised for an int leaf; a number 32 bits
+  do not hold, given for an int leaf, raised when it was encoded for the
+  listeners at the end of the tick. Both are now ignored: the leaf keeps the
+  value it had, or has none yet; it is counted in
+  `Server.stats["host_ignored"]` each time the value of a leaf becomes one,
+  and logged once per address. After `applied()` with such a value the
+  writer gets the value the server holds.
+- Server: a float that 32 bits do not hold, written to an int leaf that does
+  not bound it (`,f 1e12`), was applied, and encoding it for the listeners
+  raised at the end of the tick: the values of that tick were lost. It is
+  refused as any other write is, counted in `refused`, and its writer gets
+  the value the server holds. On a leaf that clamps, it is bounded as
+  before.
+- Client: `set()` with NaN or an infinity sent it to the device for a float
+  leaf, and raised for an int leaf. It is refused and logged, nothing is
+  sent, and `get()` keeps the value of the device.
+
 ## [0.5.3] - 2026-11-20
 
 LISTEN as fast as in 0.5.1 again, on a busy machine too. No change of API.
@@ -246,7 +503,8 @@ This release adds the repository, its documentation and two examples.
 - Tests: the addresses of `tests/test_peers.py` are in the documentation range
   `192.0.2.0/24`.
 
-[Unreleased]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/compare/v0.5.3...main
+[Unreleased]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/compare/v0.6.0...main
+[0.6.0]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.6.0
 [0.5.3]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.3
 [0.5.2]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.2
 [0.5.1]: https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.5.1

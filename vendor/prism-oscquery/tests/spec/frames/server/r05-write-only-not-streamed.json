@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r05-write-only-not-streamed",
+  "rule": "R5",
+  "title": "The value of a write-only parameter is not given by LISTEN",
+  "role": "server",
+  "kind": "case",
+  "tree": {
+    "/wo": {"TYPE": "f", "ACCESS": 2, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/wo"}},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/wo"}},
+    {"wait_ms": 200},
+    {"peer": "b", "do": "send_osc", "via": "ws", "osc": "2f776f002c6600003f400000"},
+    {"host": "expect", "address": "/wo", "value": [0.75], "within_ms": 1000},
+    {"peer": "a", "do": "expect_no_osc", "address": "/wo", "for_ms": 400}
+  ]
+}

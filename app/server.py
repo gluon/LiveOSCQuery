@@ -304,8 +304,9 @@ class CountingServer(Server):
             gone = [a for a in self.leaves if any(_under(a, r) for r in removed)]
             for a in gone:
                 del self.leaves[a]
-                for d in (self.values, self._in, self._out, self._absorb):
+                for d in (self.values, self._in, self._out, self._absorb, self._crossings):
                     d.pop(a, None)
+                self._unheld.discard(a)
             for paths in self.clients.values():
                 for p in [p for p in paths if any(_under(p, r) for r in removed)]:
                     paths.discard(p)
@@ -327,6 +328,9 @@ class CountingServer(Server):
             self._in = {a: v for a, v in self._in.items() if move(a) == a}
             self._out = {a: v for a, v in self._out.items() if move(a) == a}
             self._sent = {}
+            # as the core's _rename(): what waited on a moved leaf is dropped, not moved (0.6.0)
+            self._crossings = {a: c for a, c in self._crossings.items() if move(a) == a}
+            self._unheld = {a for a in self._unheld if move(a) == a}
             up = sorted([r for r in renames if _index(r[1]) > _index(r[0])], key=lambda r: _index(r[0]), reverse=True)
             down = sorted([r for r in renames if _index(r[1]) <= _index(r[0])], key=lambda r: _index(r[0]))
             texts += [json.dumps({"COMMAND": "PATH_RENAMED", "DATA": {"OLD": old, "NEW": new}}) for old, new in up + down]
@@ -670,8 +674,8 @@ class LiveServer(OscQueryServer):
         if any(k in ("HOST_INFO", "PEERS", "PRISM_CONNECTIONS") for k in keys):
             return []
         attributes = [k for k in keys if k in ATTRIBUTES]
-        if keys and (not attributes or attributes[0] != "VALUE"):
-            return []
+        if keys and "VALUE" not in attributes:
+            return []       # since 0.6.0 the core answers every attribute asked, VALUE among them in any place
         path = unquote(uri or "/")
         path = "/" + path.strip("/") if path.strip("/") else "/"
         leaves = self.core.leaves

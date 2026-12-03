@@ -11,6 +11,12 @@ or a container whose CONTENTS is not in its first CONTAINER_WINDOW characters.
 No call lasts longer than a node takes, and the GIL passes between two. A text
 that is not an object, or that json.loads() refuses, is decoded by it as is,
 so that its error is the same.
+
+Letting such a document go is as long a call: its last reference dropped, its
+millions of objects are freed in one chain of deallocations, 65 ms with the
+GIL held for 342,992 leaves. release() empties it a node at a time instead,
+and yields every RELEASE_BATCH leaves, so that its caller can let its loop
+run in between.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ import json
 import re
 
 CONTAINER_WINDOW = 2048     # characters after a node's "{" in which its "CONTENTS" is looked for
+RELEASE_BATCH = 4096        # leaves freed by release() between two yields
 _WS = re.compile(r"[ \t\n\r]*")
 _DECODER = json.JSONDecoder()
 _scanstring = json.decoder.scanstring
@@ -94,3 +101,26 @@ def _contents(s: str, i: int):
             return out, i + 1
         else:
             raise ValueError("expected ',' or '}'")
+
+
+def release(doc, batch: int = RELEASE_BATCH):
+    """Empty `doc`, a namespace as loads() gives it, in place, a child node at
+    a time, deepest first; a generator that yields after every `batch` leaves
+    freed. What is not a node is left as it is; a node that something else
+    still holds lives on."""
+    stack = [doc] if isinstance(doc, dict) else []
+    freed = 0
+    while stack:
+        contents = stack[-1].get("CONTENTS")
+        if not isinstance(contents, dict) or not contents:
+            stack.pop()
+            continue
+        _, child = contents.popitem()
+        if isinstance(child, dict) and isinstance(child.get("CONTENTS"), dict) and child["CONTENTS"]:
+            stack.append(child)
+            continue
+        del child               # a leaf, or an empty container: freed here, on its own
+        freed += 1
+        if freed >= batch:
+            freed = 0
+            yield
