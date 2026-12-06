@@ -104,6 +104,14 @@ have run (2026-12-03 and 2026-12-06).
   from its tag, `tests/test_core_060.py`, every test outside Live green.
 - The phase 1 bench against the installed copy (`checks/install.md`, step
   5) is part of `tools/offline_auto.py`, section F, 2026-12-06.
+- The tests outside Live, 181, and the phase 1 bench against
+  `tools/fake_live.py`, under the bench lock, 2026-12-06 at commit
+  `9aa676a`, twice (the first while another job cleared disk caches):
+  5 of 8 criteria proven both times. The 3 others were not proven on
+  2026-12-03 either, on 0.6.0 and on 0.5.3: the fake Live's address space,
+  4 of 25 changes missing at the second listening client, and the listener
+  lines of Log.txt. `tools/offline_auto.py --dry-run`: ready, but for the
+  lock, which this run held.
 - `void/publication`'s two commits are in this branch: the acceptance
   checklist as it was, and the Phase 4 criteria under another hash, `2de42f0`.
 - The grep of the whole history for machine identifiers and assistance
@@ -127,6 +135,13 @@ have run (2026-12-03 and 2026-12-06).
 - The decision rows still marked "default, not yet confirmed" in
   [decisions.md](decisions.md), among them the zip attached to a GitHub
   release (2026-11-13) and the settings file (2026-11-25).
+- The phase 1 bench's "no freeze and no exception" counts every `WARNING`
+  in Log.txt, and 0.6.0 writes one when a WebSocket is lost without a
+  closing frame (1006). Against the fake Live it failed on 2026-12-03 for
+  that line alone, the bench's own second client changing interface (0.5.3
+  did the same without a line), and passed on 2026-12-06, when it did not
+  happen. Whether the criterion leaves out that line is Julien Bayle's
+  decision.
 - The release date in the CHANGELOG (`[0.1.0] - not released yet`, and the
   `[Unreleased]` entries moved under it), the merge into `main`, the tag,
   and making the repository and the release public.
@@ -144,12 +159,6 @@ have run (2026-12-03 and 2026-12-06).
   Live, and Phase 4 names no client as working unless tested; it has never
   been checked, on any core ([checks/touchdesigner.md](checks/touchdesigner.md),
   session 5). Either it passes, or the README stops naming it.
-- **The phase 1 bench's "no freeze and no exception"** fails on 0.6.0
-  against the fake Live, for one line alone: the `WARNING` 0.6.0 writes when
-  a WebSocket is lost without a closing frame (1006), caused by the bench's
-  own second client changing interface (0.5.3 did the same without a line).
-  Whether the criterion leaves out that line is Julien Bayle's decision;
-  until then the bench cannot pass.
 - **The history, before the repository goes public.** This Mac's address on
   the local network is in commits `30edf92` and `e258a59`, and a home folder
   path with a note on who ran a check is in `ac25b44`. Each is fixed in the
