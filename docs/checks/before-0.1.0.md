@@ -1,0 +1,121 @@
+# Before 0.1.0: the checks in Live, in order
+
+Written 2026-12-06 for Julien Bayle at the Mac, on the branch
+`void/release-0.1.0`, core prism-oscquery 0.6.0. Nothing below has run on
+0.6.0 in Live yet. Six sessions, each standing alone; do them in this order,
+since a later one counts on the earlier ones passing. Note each result in
+[../acceptance.md](../acceptance.md), Record, with the commit.
+
+Every session: Live 12.4.16, on mains power, Max and TouchDesigner quit unless
+the session uses them, and the bench lock free (`ls` below says "No such
+file"). Live's dialogs are yours to answer.
+
+## 0. Once, before the first session
+
+1. Variables, in every terminal used below:
+   ```
+   W=~/DATA/WORK/_REPOS/_WORKTREE/LiveOSCQuery-core-0.6
+   PY=~/DATA/WORK/_REPOS/LiveOSCQuery/.venv/bin/python
+   R=~/Music/Ableton/User\ Library/Remote\ Scripts
+   K=~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d
+   cd "$W" && git branch --show-current && git status --short && ls "$K"
+   ```
+   Expected: on `void/release-0.1.0`, nothing changed, the lock free.
+2. Quit Live. Point Live at the release branch (the link points at your clone,
+   on `void/oscquery-050`, core 0.5.3):
+   ```
+   ls -l "$R/LiveOSCQuery"
+   ln -sfn "$W" "$R/LiveOSCQuery"
+   ```
+   It goes back in section 7.
+3. Check disk space: `df -h /`. Expected: 5 GB or more free.
+
+## 1. The automated offline run, about 45 minutes
+
+Install from the archive, the settings, the guid and `guid_from_file`, the
+schema, the phase 1 bench on the installed copy
+([offline.md](offline.md), Automated). It takes and gives back the lock, and
+puts Remote Scripts and the settings back.
+
+1. `$PY tools/offline_auto.py --dry-run`. Expected: `dry run: READY`.
+2. `$PY tools/offline_auto.py --yes`, in `$W`. It asks its questions
+   through files: when `bench/out/offline-auto-question.json` asks, write
+   `y`, `n` or `done` into `bench/out/offline-auto-answer-<n>.txt`.
+3. Answer Live's dialogs: Don't Save when Live quits (the set is a copy);
+   allow the terminal to control System Events if macOS asks.
+4. Expected: every line passes but SAVE.1 and SAVE.2, which measure Live and
+   failed on 2026-11-25 (a guid alone, or with a rename through the API, is
+   not a change Live counts; decided as option A). If they pass now, note it.
+   `bench/out/offline-auto-<stamp>/result.json` holds every line. Look first
+   at GF.1 to GF.3 (`guid_from_file`, true after a save with a duplicated
+   track), C.4 (a write at -70 dB), and F, one line per criterion of the
+   phase 1 bench (see section 2, step 4, on "no freeze and no exception").
+5. If it stopped: quit Live, then `$PY tools/offline_auto.py --restore`.
+
+## 2. The phase 1 to 3 benches, about 153 minutes
+
+The figures of 0.5.3 measured again on 0.6.0, and the late own values of the
+properties bench. Do not touch Live while it runs.
+
+1. Open the base set
+   (`~/Music/Ableton/LiveOSCQuery-benches/phase3-base-set Project`), with
+   LiveOSCQuery selected as the Control Surface.
+2. Take the lock for 3 hours:
+   ```
+   mkdir "$K" && printf 'session=JB\nmotif=LiveOSCQuery 0.1.0: step2 benches on 0.6.0\npid=%s\nhote=%s\ndebut=%s\nfin=%s\n' $$ "$(hostname -s)" $(date +%s) $(( $(date +%s) + 10800 )) > "$K/owner"
+   ```
+3. `PY=$PY tools/step2_benches.sh --dry-run`, then `PY=$PY tools/step2_benches.sh`.
+   Expected: each run timed, the JSON of each in `bench/out/`, no `STOPPED`.
+4. Note for the phase 1 bench: since 0.6.0, Log.txt writes a `WARNING`
+   when a WebSocket is lost without a closing frame (1006). The bench's own
+   second client causes one when it changes interface, and the criterion "no
+   freeze and no exception" counts every `WARNING`: on the fake Live it fails
+   for that reason alone. Note whether it does in Live; whether the criterion
+   should leave out that line is your decision.
+5. `rm -rf "$K"`.
+6. Expected for 0.1.0: the README's Performance figures replaced by these,
+   and in the properties bench, the writer's late own values counted.
+
+## 3. Max, about 20 minutes
+
+1. Take the lock as in section 2 (1 hour: `+ 3600`).
+2. On a new, small set: `$PY tools/step4_max_auto.py --dry-run`, then
+   `$PY tools/step4_max_auto.py`. Expected: exit 0, the four steps passed
+   ([max.md](max.md), Automated). Quit that Max yourself.
+3. Open a large set of yours (a copy), wait for Live to load it, then run
+   step 2 again. Expected: the four steps passed; note how long the client
+   took to connect, and whether Log.txt shows the tree read again at every
+   structure change (acceptance section 7, step 2).
+4. `rm -rf "$K"`.
+
+## 4. The Inspector, about 30 minutes
+
+[../acceptance.md](../acceptance.md), sections 0, 2, 3, 4, 5, 6, 7b and 9,
+in that order, by hand, with the OSCQuery Inspector. Section 7b now expects
+`guid_from_file` and a counted change before the save (step 6). Take the
+lock for 1 hour, give it back at the end.
+
+## 5. TouchDesigner, about 30 minutes
+
+[touchdesigner.md](touchdesigner.md), parts 1 to 4, and acceptance section 1.
+Never run before, on any core.
+
+## 6. The network, when it can be done
+
+1. A real network change: [network.md](network.md) (acceptance section 10).
+2. Another machine on the same network (optional, acceptance section 8): the
+   device found by name, the tempo changed from there.
+3. The macOS firewall prompt: on this Mac Live is already allowed, so it is
+   seen only on a machine where it is not. Optional; the README says what it
+   looks like.
+
+## 7. Back as it was
+
+1. Quit Live. Point the link back at your clone:
+   ```
+   ln -sfn ~/DATA/WORK/_REPOS/LiveOSCQuery "$R/LiveOSCQuery"
+   ```
+2. `ls "$K"`: "No such file".
+3. Write down what passed and what did not; the
+   results go into [../release-notes-0.1.0.md](../release-notes-0.1.0.md),
+   Not ready yet.

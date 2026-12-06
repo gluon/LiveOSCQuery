@@ -19,7 +19,18 @@ Every notable change of LiveOSCQuery. Format:
   `tests/test_schema.py`, 30 tests.
 - `/tracks/<n>/guid`, a track's identity stored in the set the first time a
   client reads it by its own address (`GET ?VALUE`), never on a `LISTEN` or
-  a reading of the tree, and the setting `track_guid` to turn it off.
+  a reading of the tree, and the setting `track_guid` to turn it off. The
+  guid lasts across sessions only if the set is saved after a change Live
+  counts: Live 12.4.16 does not count a guid stored alone, and Cmd-S then
+  writes nothing (2026-11-25, `docs/track-identity.md`).
+- `/tracks/<n>/guid_from_file`, read only: `true` when the track's guid was
+  read from the set as it was opened, `false` when it has none yet or was
+  stored in this session, so a client knows whether its guid may be gone
+  next time. Not part of the schema (`docs/decisions.md`, 2026-11-26).
+- A track's and a send's `volume` in the schema go from -70 dB, the floor
+  Live 12.4.16 reports at a fader's minimum, to 12 dB. Anything at or below
+  -70 (Live's -inf included) is served as -70, and a write at or below -70
+  sets the fader to its minimum.
 - `UNIT` on a leaf that has one.
 
 - Settings without editing Python, in

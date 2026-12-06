@@ -38,8 +38,10 @@ At the Mac, most of this sheet runs by itself: `tools/offline_auto.py`
 installs the archive in place of the link, starts Live 12 on a copy of the
 base set, drives the checks through OSCQuery (the settings, the guid on a
 GET only, save and reopen, `guid_from_file`, a duplicated track, the schema
-beside `/live`, a write in dB), quits that Live and puts everything back, under the bench lock.
-JB answers the dialogs, and says in the terminal whether Live asked to save.
+beside `/live`, a write in dB), runs the phase 1 bench against the installed
+copy (`checks/install.md`, step 5), quits that Live and puts everything back,
+under the bench lock. JB answers the dialogs, and says in the terminal whether
+Live asked to save.
 
 ```
 .venv/bin/python tools/offline_auto.py --dry-run
@@ -49,6 +51,24 @@ JB answers the dialogs, and says in the terminal whether Live asked to save.
 
 What stays by hand, and why, is at the top of the script. This sheet stays
 for a run with no Mac to come back to: on a train, alone.
+
+**Run so far.** Once, 2026-11-25 at 16:47, commit c97372d, prism-oscquery
+0.5.3, Live 12.4.16, before `guid_from_file` and the phase 1 bench were
+added: 32 checks passed, 4 failed, 6 noted (`bench/out/offline-auto-20261125-164715/result.json`,
+not committed, rebuilt from the printed lines).
+
+- Passed: A.1 to A.5 (the archive of 194 files installed, `HOST_INFO`, the
+  version line in Log.txt, the packages loaded from the installed folder),
+  D.1, D.2, D.3, B.1 to B.5, C.1 to C.3 and C.5 to C.8, E.1 (no traceback).
+- Failed: SAVE.1 and SAVE.2, the guid gone after save and reopen; Cmd-S
+  wrote nothing, a guid or a rename through the API alone is not a change
+  Live counts (`docs/track-identity.md`, decided 2026-11-26). C.4, a write of
+  -150 dB: the fader went to its minimum and Live reported -70.0, below the
+  -150 the schema then served; the floor is -70 since.
+- It stopped at question 4: Live did not quit at the end, and the script
+  waited 30 minutes. It now writes `result.json` before quitting Live.
+- Not run since: on prism-oscquery 0.6.0, with `guid_from_file` (GF.*) and
+  the phase 1 bench (F).
 
 ## 0. Before
 
@@ -120,7 +140,7 @@ it. If it closes, run the block of step 1 again; `L` is kept in a file.
    unzip -q dist/LiveOSCQuery-*.zip -d "$R"
    ls "$A"
    ```
-   Expected: `$L` is `/Users/julien/DATA/WORK/_REPOS/LiveOSCQuery`; `rm`
+   Expected: `$L` is the path of your clone of this repository; `rm`
    removes the link only; `ls` shows `CHANGELOG.md LICENSE README.md
    __init__.py app docs vendor` and nothing else (`docs` holds only the
    README's images, `docs/img`).
@@ -427,7 +447,8 @@ asks for a licence online, note which, and go on.
    ln -s "$(cat bench/out/link-before.txt)" "$A"
    ls -la "$R" | grep LiveOSCQuery
    ```
-   Expected: `LiveOSCQuery -> /Users/julien/DATA/WORK/_REPOS/LiveOSCQuery`.
+   Expected: `LiveOSCQuery -> ` followed by the path of your clone, as in
+   `bench/out/link-before.txt`.
 3. Start Live; `"$V" tools/live.py log 4` shows `serving LiveOSCQuery`.
 4. The lock back, the record kept:
    ```

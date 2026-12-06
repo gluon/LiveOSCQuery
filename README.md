@@ -519,10 +519,11 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
   [docs/acceptance.md](docs/acceptance.md). What is left before it is
   published, checks by hand and work not done, one list:
   [docs/release-notes-0.1.0.md](docs/release-notes-0.1.0.md), Not ready yet.
-  In short: the benches in Live on 0.6.0, TouchDesigner, Max on the large set, a real network
-  change and the install from the archive are not checked; the settings
-  file, the version at load, the packaging command and `checks/install.md`
-  are written, not yet run in Live.
+  In short (2026-12-06): the archive, the settings and the schema passed in
+  Live on 0.5.3; on 0.6.0 nothing has run in Live yet. Left: the benches on
+  0.6.0, TouchDesigner, Max on a large set, the Inspector checks, a real
+  network change, and the history rewrite before going public. The checks
+  in order: [docs/checks/before-0.1.0.md](docs/checks/before-0.1.0.md).
   Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
   their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19;
   a Max client on 0.5.3 and the base set, found by name, 2026-11-22

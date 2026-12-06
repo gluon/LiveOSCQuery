@@ -52,6 +52,15 @@ class Reading(unittest.TestCase):
         self.assertFalse(auto.from_file_agrees([g, None], [False, False])[0])
         self.assertFalse(auto.from_file_agrees([g], [None])[0], "not served is not false")
 
+    def test_the_bench_summary_gives_one_line_per_criterion(self):
+        out = ("[  41.31] results: bench/out/phase1-LiveOSCQuery-20261206.json\n\n"
+               "PROVEN      discovered by name\n"
+               "NOT PROVEN  second listening client receives every change\n"
+               "[   7.42]     PROVEN in a line that is not the summary\n")
+        self.assertEqual(auto.bench_summary(out), [("PROVEN", "discovered by name"),
+                                                   ("NOT PROVEN", "second listening client receives every change")])
+        self.assertEqual(auto.bench_summary("Traceback (most recent call last):\n"), [])
+
     def test_a_write_carries_the_type_of_its_value(self):
         self.assertEqual([auto.tag_of(v) for v in (True, False, 0, -6.0, "x")], ["T", "F", "i", "f", "s"])
 

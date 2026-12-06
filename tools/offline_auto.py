@@ -47,6 +47,9 @@ The run, in order, under the bench lock:
      write of -6 dB on /tracks/1/volume, read back on display_value, with no
      echo to the writer; the fader's minimum; a device parameter from 0 to 1;
      enabled; play and stop; the tempo written over OSC on UDP 7121.
+  F. The phase 1 bench, bench/phase1.py, against the installed copy, as
+     checks/install.md, step 5, runs it by hand: one line per criterion; its
+     output in the run's folder, phase1.txt, its JSON in bench/out/.
   E. Quits the Live it started (JB answers Don't Save: the set is a copy),
      puts Remote Scripts and the settings back, gives the lock back, writes
      bench/out/offline-auto-<stamp>/result.json.
@@ -112,7 +115,7 @@ BASE_SET = os.path.join(HOME, "Music", "Ableton", "LiveOSCQuery-benches", "phase
 OUT = os.path.join(ROOT, "bench", "out")
 STATE = os.path.join(OUT, "offline-auto-state.json")
 PORTS = (7120, 7121, 7220, 7221)
-MINUTES = 45                # the lock's announced length
+MINUTES = 50                # the lock's announced length
 GUID = re.compile(r"^[0-9a-f]{32}$")
 LISTED = ["CHANGELOG.md", "LICENSE", "README.md", "__init__.py", "app", "docs", "vendor"]
 
@@ -232,6 +235,14 @@ def value(address, port=7120):
 def from_file(n, port=7120):
     """/tracks/<n>/guid_from_file: True, False, or None when it is not served. Reading it stores nothing."""
     return value(f"/tracks/{n}/guid_from_file", port)
+
+
+SUMMARY = re.compile(r"^(PROVEN|NOT PROVEN) +(\S.*)$")
+
+
+def bench_summary(out):
+    """[(status, criterion)] from the summary bench/phase1.py prints at its end."""
+    return [(m[1], m[2].strip()) for m in map(SUMMARY.match, out.splitlines()) if m]
 
 
 def from_file_agrees(stored_by_track, flags):
@@ -653,6 +664,21 @@ class Run:
         ok, lines, found = self.setting(None, "settings: no file at")
         self.check("B.5", "no file: defaults", bool(found) and self.serving(timeout=30) is not None, found[:1])
 
+    # F. the phase 1 bench against the installed copy
+    def bench(self):
+        """checks/install.md, step 5: bench/phase1.py on the installed archive, as it is run by
+        hand; one line per criterion, its output kept in the run's folder, its JSON in bench/out/."""
+        os.makedirs(self.dir, exist_ok=True)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "bench", "phase1.py"), "--dir", TARGET,
+                            "--log", self.log_path], capture_output=True, text=True, timeout=900)
+        with open(os.path.join(self.dir, "phase1.txt"), "w", encoding="utf-8") as f:
+            f.write(r.stdout + r.stderr)
+        summary = bench_summary(r.stdout)
+        for status, criterion in summary:
+            self.check("F", criterion, status == "PROVEN", status, "PROVEN")
+        if not summary:
+            self.check("F", "the phase 1 bench ran to its summary", False, (r.stdout + r.stderr)[-300:])
+
     # C. the schema beside /live
     def schema(self):
         pairs = [("/transport/tempo", "/live/tempo"),
@@ -739,7 +765,8 @@ class Run:
 
     # the whole run
     def run(self):
-        sections = [("A", self.install), ("D", self.guid), ("B", self.settings), ("C", self.schema)]
+        sections = [("A", self.install), ("D", self.guid), ("B", self.settings), ("C", self.schema),
+                    ("F", self.bench)]
         failed = None
         try:
             for name, step in sections:
@@ -872,7 +899,8 @@ def main():
                 target, paths = package.build(tmp)
                 say(f"archive: {os.path.basename(target)}, {len(paths)} files (built in a temporary folder, removed)")
         say("the run would: A install and start Live 12 on a copy of the base set; D the guid; B the settings; "
-            "C the schema beside /live; E quit that Live and put everything back")
+            "C the schema beside /live; F the phase 1 bench on the installed copy; "
+            "E quit that Live and put everything back")
         for problem in problems:
             say(f"PROBLEM: {problem}")
         say("dry run: READY" if not problems else "dry run: NOT READY")

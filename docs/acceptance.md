@@ -155,7 +155,7 @@ Setup: the Inspector, as in section 2. Live on a set with at least one track hol
 5. On a new set, saved once, pin `/tracks/1/guid` (a `LISTEN`).
    Expected: the row shows no value. Close the set: Live does not ask to save. If the Inspector reads a value when it pins (a `GET`), the guid is stored and the row shows it: note it, it is the Inspector's read and not the `LISTEN`.
 6. Open it again, pin `/tracks/1/guid`, then read its value by its own address: `curl -s http://localhost:7120/tracks/1/guid?VALUE`.
-   Expected: 32 hexadecimal characters, and the pinned row shows the same value. Save the set, close it, open it again, read it again: the same value.
+   Expected: 32 hexadecimal characters, the pinned row shows the same value, and `/tracks/1/guid_from_file` reads false. Duplicate the last track in Live (a change Live counts; a guid alone is not one, [track-identity.md](track-identity.md)), save the set, close it, open it again, read it again: the same value, and `guid_from_file` reads true.
 7. Open a set and browse its whole tree in the Inspector, pinning every `/tracks/<n>/guid`, then close the set.
    Expected: Live does not ask to save. If it does, note it: something wrote into the set ([schema.md](schema.md), the track's identity).
 8. Duplicate track 1 in Live, then read `/tracks/2/guid`.
