@@ -174,6 +174,57 @@ class Ending(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(run.dir, "result.json")))
 
 
+class SaveNotes(unittest.TestCase):
+    """Decided 2026-12-09 (1A): SAVE.1 and SAVE.2 measure what Live keeps, a behaviour
+    option A accepts (docs/track-identity.md). They are notes, not failures, and still
+    say what they measured; a run where Live behaves as on 2026-11-25 can pass."""
+
+    def run_(self):
+        class A:
+            answer = None
+        run = auto.Run(A())
+        run.sets = ["a.als", "b.als", "c.als"]
+        run.save = lambda als: {"file_written": False}
+        run.open_set = lambda als, question=False: False
+        run.stored = lambda: [None]
+        return run
+
+    def setUp(self):
+        self.saved = (auto.from_file, auto.value, auto.Client)
+        auto.from_file = lambda n: False
+
+    def tearDown(self):
+        auto.from_file, auto.value, auto.Client = self.saved
+
+    def test_a_guid_live_did_not_keep_is_a_note_that_says_so(self):
+        run = self.run_()
+        run.save_alone("281dc27f57614de7a3c14eb47369abae")
+        save = [r for r in run.results if r["id"] == "SAVE.1"]
+        self.assertEqual([r["ok"] for r in save], [None, None])
+        self.assertIs(save[-1]["seen"]["kept"], False)
+        self.assertEqual(save[-1]["seen"]["guid_before"], "281dc27f57614de7a3c14eb47369abae")
+
+    def test_a_rename_live_did_not_keep_is_a_note_too(self):
+        class Client:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def write(self, path, v):
+                pass
+        auto.Client = Client
+        names = iter(["LiveOSCQuery save test", "2-707 Core Kit", "2-707 Core Kit"])
+        auto.value = lambda path: "caf8eeda4eed404da6aad1f315c52c7d" if path.endswith("guid") else next(names)
+        run = self.run_()
+        run.save_with_change()
+        save = [r for r in run.results if r["id"] == "SAVE.2"]
+        self.assertEqual([r["ok"] for r in save], [None, None, None])
+        self.assertIs(save[-1]["seen"]["kept"], False)
+        self.assertEqual(save[-1]["seen"]["after"], "2-707 Core Kit")
+
+
 class Restore(unittest.TestCase):
     """restore() on folders standing for Remote Scripts, the settings and the lock."""
 

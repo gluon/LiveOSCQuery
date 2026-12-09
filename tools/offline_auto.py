@@ -20,8 +20,9 @@ The run, in order, under the bench lock:
      the first log lines, HOST_INFO, and the name over mDNS on this Mac.
   D. The track's guid, on the set as it was opened: reading the whole tree
      and listening to every leaf write nothing; a LISTEN on a guid sends
-     nothing until a GET of it stores it. Then two save tests, each with its
-     own PASS or FAIL line and the guid before and after:
+     nothing until a GET of it stores it. Then two save tests, each a NOTE
+     line with the guid before and after and whether Live kept it (`kept`),
+     never a FAIL: option A accepts that Live keeps neither (1A, 2026-12-09):
        SAVE.1  the guid alone, the set otherwise untouched: Cmd-S (does it
                write the file? its mtime before and after), close (did Live
                ask to save? JB says), reopen: is the guid still there?
@@ -544,28 +545,32 @@ class Run:
         self.save_with_change()
         self.duplicate()
 
-    def kept(self, als, ident, what, guid_before, extra):
+    def kept(self, als, ident, what, guid_before, extra, note=False):
         """Close `als` (Live asked to save it? JB says), open it again, and read what track 1 stores,
-        on Live's side and before any GET: a GET of a guid not stored would store a new one."""
+        on Live's side and before any GET: a GET of a guid not stored would store a new one.
+        With note, what Live kept is recorded (`kept`) and nothing passes or fails on it."""
         asked = self.open_set(self.sets[1], question=True)
         self.open_set(als)
         stored = self.stored() or [None]
         guid_after = stored[0]
         flags = [from_file(n) for n in range(1, len(stored) + 1)]       # stores nothing: after stored()
-        facts = dict(extra, guid_before=guid_before, guid_after=guid_after,
+        facts = dict(extra, guid_before=guid_before, guid_after=guid_after, kept=guid_after == guid_before,
                      asked_to_save_on_close=asked)
-        self.check(ident, what, guid_after == guid_before, facts)
+        self.check(ident, what, None if note else facts["kept"], facts)
         agrees, expected = from_file_agrees(stored, flags)
         self.check(f"GF.{ident}", "after reopen, guid_from_file says what the set holds", agrees,
                    {"stored": stored, "guid_from_file": flags}, expected)
         return facts
 
+    # SAVE.1 and SAVE.2 measure what Live keeps; option A accepts that it keeps neither a guid
+    # alone nor a rename through the API (docs/track-identity.md). Notes since 2026-12-09 (1A):
+    # they say what Live did and fail nothing. GF.SAVE.1 and GF.SAVE.2 stay checks.
     def save_alone(self, g1):
         """SAVE.1: the guid alone, the set otherwise untouched, then Cmd-S, close, reopen."""
         facts = self.save(self.sets[0])
         self.check("SAVE.1", "Cmd-S wrote the file, guid alone", None, facts)
-        self.kept(self.sets[0], "SAVE.1", "guid alone, set otherwise untouched: the same guid after reopen",
-                  g1, facts)
+        self.kept(self.sets[0], "SAVE.1", "guid alone, set otherwise untouched: the same guid after reopen?",
+                  g1, facts, note=True)
 
     def save_with_change(self):
         """SAVE.2: on a fresh copy, the guid plus one real change (a track's name, through
@@ -580,9 +585,11 @@ class Run:
         facts = self.save(self.sets[2])
         facts.update(change="/tracks/2/name", name_before_save=changed)
         self.check("SAVE.2", "Cmd-S wrote the file, guid plus one change", None, facts)
-        facts = self.kept(self.sets[2], "SAVE.2", "guid plus one real change: the same guid after reopen", g, facts)
-        self.check("SAVE.2", "the change itself kept after reopen", value("/tracks/2/name") == name,
-                   value("/tracks/2/name"), name)
+        facts = self.kept(self.sets[2], "SAVE.2", "guid plus one real change: the same guid after reopen?", g,
+                          facts, note=True)
+        after = value("/tracks/2/name")
+        self.check("SAVE.2", "the change itself kept after reopen?", None,
+                   {"kept": after == name, "after": after, "written": name})
 
     def duplicate(self):
         """D.3, on the copy saved with a change: a duplicated track is given a new guid."""

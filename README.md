@@ -1,7 +1,7 @@
 # LiveOSCQuery
 
 LiveOSCQuery lets other programs see and control an Ableton Live set: Max,
-TouchDesigner, a Python script, or any tool that speaks
+TouchDesigner (not tested yet), a Python script, or any tool that speaks
 [OSCQuery](https://github.com/Vidvox/OSCQueryProposal). OSC is a simple
 message format many creative tools use to send values to each other, such as
 `/live/tempo 128`. OSCQuery adds what plain OSC lacks. A program finds Live
@@ -519,10 +519,10 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
   [docs/acceptance.md](docs/acceptance.md). What is left before it is
   published, checks by hand and work not done, one list:
   [docs/release-notes-0.1.0.md](docs/release-notes-0.1.0.md), Not ready yet.
-  In short (2026-12-06): the archive, the settings and the schema passed in
+  In short (2026-12-09): the archive, the settings and the schema passed in
   Live on 0.5.3; on 0.6.0 nothing has run in Live yet. Left: the benches on
-  0.6.0, TouchDesigner, Max on a large set, the Inspector checks, a real
-  network change, and the history rewrite before going public. The checks
+  0.6.0, Max on a large set, the Inspector checks and a real network
+  change. TouchDesigner is not tested yet and blocks nothing. The checks
   in order: [docs/checks/before-0.1.0.md](docs/checks/before-0.1.0.md).
   Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
   their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19;

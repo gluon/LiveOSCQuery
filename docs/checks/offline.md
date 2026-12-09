@@ -65,6 +65,9 @@ not committed, rebuilt from the printed lines).
   Live counts (`docs/track-identity.md`, decided 2026-11-26). C.4, a write of
   -150 dB: the fader went to its minimum and Live reported -70.0, below the
   -150 the schema then served; the floor is -70 since.
+- Since 2026-12-09 (1A), SAVE.1 and SAVE.2 are notes, not failures: they
+  record what Live kept (`kept`) and fail nothing. Read that way, the run
+  of 2026-11-25 had 1 failure, C.4.
 - It stopped at question 4: Live did not quit at the end, and the script
   waited 30 minutes. It now writes `result.json` before quitting Live.
 - Not run since: on prism-oscquery 0.6.0, with `guid_from_file` (GF.*) and

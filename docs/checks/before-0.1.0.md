@@ -43,9 +43,10 @@ puts Remote Scripts and the settings back.
    `y`, `n` or `done` into `bench/out/offline-auto-answer-<n>.txt`.
 3. Answer Live's dialogs: Don't Save when Live quits (the set is a copy);
    allow the terminal to control System Events if macOS asks.
-4. Expected: every line passes but SAVE.1 and SAVE.2, which measure Live and
-   failed on 2026-11-25 (a guid alone, or with a rename through the API, is
-   not a change Live counts; decided as option A). If they pass now, note it.
+4. Expected: `PASSED`. SAVE.1 and SAVE.2 are notes since 2026-12-09 (1A):
+   they measure what Live keeps and fail nothing. On 2026-11-25 Live kept
+   neither the guid alone nor a rename through the API (`kept: false`); if
+   a note now reads `kept: true`, Live behaves differently: note it.
    `bench/out/offline-auto-<stamp>/result.json` holds every line. Look first
    at GF.1 to GF.3 (`guid_from_file`, true after a save with a duplicated
    track), C.4 (a write at -70 dB), and F, one line per criterion of the
@@ -99,7 +100,9 @@ lock for 1 hour, give it back at the end.
 ## 5. TouchDesigner, about 30 minutes
 
 [touchdesigner.md](touchdesigner.md), parts 1 to 4, and acceptance section 1.
-Never run before, on any core.
+Never run before, on any core. It blocks nothing (2026-12-09): the README
+names TouchDesigner as not tested yet until this session passes; then that
+mention goes.
 
 ## 6. The network, when it can be done
 

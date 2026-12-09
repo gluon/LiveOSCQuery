@@ -68,7 +68,7 @@ Windows and Linux are not tested.
 ## Not ready yet
 
 This release cannot go out until every item below marked **blocking** or
-**JB's** is closed. Where each stands on 2026-12-06, on the branch
+**JB's** is closed. Where each stands on 2026-12-09, on the branch
 `void/release-0.1.0` (core prism-oscquery 0.6.0). Julien Bayle then makes
 the repository public and publishes the release himself. His checks in Live,
 in order and step by step: [checks/before-0.1.0.md](checks/before-0.1.0.md).
@@ -112,11 +112,18 @@ have run (2026-12-03 and 2026-12-06).
   4 of 25 changes missing at the second listening client, and the listener
   lines of Log.txt. `tools/offline_auto.py --dry-run`: ready, but for the
   lock, which this run held.
+- `tools/offline_auto.py`: SAVE.1 and SAVE.2 are notes since 2026-12-09
+  (1A). They record what Live kept and fail nothing, so a run where Live
+  behaves as on 2026-11-25 can pass. Tested outside Live.
 - `void/publication`'s two commits are in this branch: the acceptance
   checklist as it was, and the Phase 4 criteria under another hash, `2de42f0`.
 - The grep of the whole history for machine identifiers and assistance
-  traces: run again 2026-12-06 over 75 commits of every branch. Its findings
-  are under Blocking.
+  traces: run again 2026-12-06 over 75 commits of every branch. This Mac's
+  address on the local network is in commits `30edf92` and `e258a59`, and a
+  home folder path with a note on who ran a check is in `ac25b44`; each is
+  fixed in the files. Commits are signed by two names, "Gluon" and "Julien
+  Bayle", with one email. Nothing else was found. The history is not
+  rewritten (Julien Bayle, 2026-12-09, [decisions.md](decisions.md)).
 
 ### JB's
 
@@ -155,18 +162,13 @@ have run (2026-12-03 and 2026-12-06).
 - **The writer's late own values**, seen in the properties bench of phase 2,
   are not traced to their source ([phase3.md](phase3.md)). A Phase 4
   criterion of [DESIGN.md](DESIGN.md). It needs session 2's data, then work.
-- **TouchDesigner.** The README names it among the programs that control
-  Live, and Phase 4 names no client as working unless tested; it has never
-  been checked, on any core ([checks/touchdesigner.md](checks/touchdesigner.md),
-  session 5). Either it passes, or the README stops naming it.
-- **The history, before the repository goes public.** This Mac's address on
-  the local network is in commits `30edf92` and `e258a59`, and a home folder
-  path with a note on who ran a check is in `ac25b44`. Each is fixed in the
-  files and still in those commits. Rewriting them is Julien Bayle's
-  decision. Commits are signed by two names, "Gluon" and "Julien Bayle", with
-  one email. Nothing else was found: no machine name, no other address.
 
 ### Not proven, and not a criterion
+
+TouchDesigner, never checked on any core, blocks nothing (decided
+2026-12-09): the README names it as not tested yet until session 5 of
+[checks/before-0.1.0.md](checks/before-0.1.0.md) passes
+([checks/touchdesigner.md](checks/touchdesigner.md)).
 
 Listed in the README, Performance: a second listening client receiving every
 change of a client's drag, and a client that reads `/tracks` again at every
