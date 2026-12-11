@@ -7,8 +7,7 @@
 #   tools/diagrams.sh install tree   only docs/diagrams/install.html and tree.html
 #
 # Needs node and Playwright with its Chromium, installed globally
-# (npm install -g playwright; npx playwright install chromium). The approach is
-# that of prism-ir's scripts/organisation-code.sh.
+# (npm install -g playwright; npx playwright install chromium).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

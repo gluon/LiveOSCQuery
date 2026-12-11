@@ -1,8 +1,8 @@
 /* Shared by every diagram of docs/diagrams/. tools/diagrams.sh renders each
    page twice, light then dark (prefers-color-scheme), at deviceScaleFactor 2,
-   and keeps only #diagram. The visual language is that of the architecture
-   schemas of prism-ir (scripts/schemas/): rounded groups with a coloured
-   border on a pale fill, white boxes, monospace names, grey descriptions. */
+   and keeps only #diagram. The visual language: rounded groups with a
+   coloured border on a pale fill, white boxes, monospace names, grey
+   descriptions. */
 
 :root {
   --ink: #2C2C2A; --muted: #5F5E5A; --line: #B4B2A9; --soft: #888780;

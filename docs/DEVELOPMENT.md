@@ -56,7 +56,7 @@ twice the page's size: the dark one with the page's `prefers-color-scheme:
 dark` colours. The documents show them with `<picture>`, the dark one when
 the reader's system is dark. It needs node and Playwright with its Chromium,
 installed globally (`npm install -g playwright`, then `npx playwright install
-chromium`); it is the approach of prism-ir's `scripts/organisation-code.sh`.
+chromium`).
 A change to a diagram is a change to its HTML, then `tools/diagrams.sh`, then
 a look at both images, and the three are committed together.
 
