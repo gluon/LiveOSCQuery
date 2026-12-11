@@ -70,8 +70,25 @@ not committed, rebuilt from the printed lines).
   of 2026-11-25 had 1 failure, C.4.
 - It stopped at question 4: Live did not quit at the end, and the script
   waited 30 minutes. It now writes `result.json` before quitting Live.
-- Not run since: on prism-oscquery 0.6.0, with `guid_from_file` (GF.*) and
-  the phase 1 bench (F).
+- On prism-oscquery 0.6.0: 2026-12-11 at 19:45, commit ba7766b, Live
+  12.4.16, on mains power, Julien Bayle at the Mac: NOT PASSED, 39 checks
+  passed, 1 failed, 10 noted (`bench/out/offline-auto-20261211-194509/`,
+  not committed). Passed: A.1 to A.5, D.1 to D.3, GF.1, GF.2, GF.SAVE.1,
+  GF.SAVE.2, GF.3, B.1 to B.5, C.1 to C.8 (C.4: -70 sets the fader to its
+  minimum, `display_value` -70.0), E.1. Noted: Live kept neither the guid
+  alone nor the guid with a rename through the API (SAVE.1, SAVE.2: Cmd-S
+  wrote nothing, `kept: false`, Live did not ask to save at close, as on
+  2026-11-25); a duplicated track holds its original's guid until read
+  (Live copies the data); saved with that change, both guids kept and
+  `guid_from_file` true on both. Failed: F, the phase 1 bench did not reach
+  its summary: 17 s after it started, its `GET /` got no answer within its
+  5 s, while its client A was adding a Live listener on every leaf of the
+  set (the base set plus a duplicated track, 27,520 properties). On 0.5.1,
+  2026-11-19, the same bench on the base set (29,054 leaves) ran to its
+  summary. Cause not traced. Live showed one dialog at the first set change,
+  "the audio playback will stop", answered yes.
+- An earlier try the same day, 17:50, stopped at question 1 when the Mac
+  went to sleep; its result is not counted.
 
 ## 0. Before
 

@@ -79,9 +79,9 @@ in order and step by step: [checks/before-0.1.0.md](checks/before-0.1.0.md).
 - **Blocking**: something known to be missing or wrong in what would be
   released; it must change before release, whoever changes it.
 
-Everything done in Live below was done on 0.5.3, in Live 12.4.16. On 0.6.0
-only the tests outside Live and the phase 1 bench against `tools/fake_live.py`
-have run (2026-12-03 and 2026-12-06).
+Before 2026-12-11, everything done in Live was done on 0.5.3, in Live
+12.4.16. On 0.6.0, session 1 ran in Live on 2026-12-11 (below); the rest of
+the checks in Live have not.
 
 ### Done
 
@@ -127,9 +127,14 @@ have run (2026-12-03 and 2026-12-06).
 
 ### JB's
 
-- [checks/before-0.1.0.md](checks/before-0.1.0.md), session 1:
-  `tools/offline_auto.py` on 0.6.0, with `guid_from_file` (GF.1 to GF.3) and
-  the phase 1 bench on the installed copy (F). Not run since these were added.
+- [checks/before-0.1.0.md](checks/before-0.1.0.md), session 1, on 0.6.0
+  in Live 12.4.16, 2026-12-11, commit `ba7766b`: every section passed but F
+  (39 passed, 1 failed, 10 noted; [checks/offline.md](checks/offline.md),
+  Run so far): the archive, the guid with `guid_from_file`, the settings,
+  the schema with C.4 at -70 dB. F, the phase 1 bench on the installed copy,
+  stopped before its summary: its `GET /` got no answer in 5 s while its
+  own client was listening to every leaf of the base set. Cause not traced;
+  to trace before session 2, whose benches run on the same set.
 - Session 3, Max: `tools/step4_max_auto.py` on 0.6.0, then on a large set
   (acceptance section 7, step 2, never checked).
 - Session 4, the Inspector: acceptance sections 0, 2 to 6, 7b and 9. No run

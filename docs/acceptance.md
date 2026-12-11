@@ -209,4 +209,4 @@ Build the archive with `python3 tools/package.py`, then follow [checks/install.m
 | 8. Another machine | | |
 | 9. Restart Live | | |
 | 10. Network change | | |
-| 11. Release archive | | |
+| 11. Release archive | 2026-12-11, 0.6.0, `ba7766b`, by `tools/offline_auto.py`: archive installed and loaded, each setting read; the phase 1 bench against it not finished | F: `GET /` unanswered in 5 s while the bench's client listened to every leaf ([checks/offline.md](checks/offline.md), Run so far) |
