@@ -133,8 +133,8 @@ the checks in Live have not.
   Run so far): the archive, the guid with `guid_from_file`, the settings,
   the schema with C.4 at -70 dB. F, the phase 1 bench on the installed copy,
   stopped before its summary: its `GET /` got no answer in 5 s while its
-  own client was listening to every leaf of the base set. Cause not traced;
-  to trace before session 2, whose benches run on the same set.
+  own client was listening to every leaf of the base set. Traced the same
+  day, below, Blocking.
 - Session 3, Max: `tools/step4_max_auto.py` on 0.6.0, then on a large set
   (acceptance section 7, step 2, never checked).
 - Session 4, the Inspector: acceptance sections 0, 2 to 6, 7b and 9. No run
@@ -164,6 +164,20 @@ the checks in Live have not.
   above, were measured before 0.6.0 (on 0.5.3, 2026-11-21, for the phases 1
   to 3). The benches have not run on 0.6.0 (session 2, about 153 minutes);
   the figures are to replace once they have.
+- **A client that listens to everything holds the server's other replies
+  for seconds.** The cause of F above, traced 2026-12-11 outside Live. The
+  core's client reads each value again behind its `LISTEN` since 0.6.0
+  (`read_after_listen`, on by default in `OscQueryClient`), so the server
+  answers one frame per leaf; the core's writer (`net/host.py`,
+  `Outgoing.run()`) sends a client's whole queue without letting the loop
+  run, and every HTTP query and every other client waits for it. In Live,
+  where the server's thread has the GIL only when Live calls Python, that
+  is seconds. Reproduced with prism-oscquery alone, Live's GIL emulated,
+  31,487 leaves: `GET /` 0.51 to 0.55 s on 0.5.1, 3.7 to 4.3 s on 0.6.0,
+  0.53 to 0.57 s on 0.6.0 without the reading. The fix belongs to
+  prism-oscquery: a writer that lets the loop run once per 20 ms of sending
+  brings it to 1.33 to 1.37 s (a test that fails on 0.6.0 and passes with
+  it); not released, not yet in Live.
 - **The writer's late own values**, seen in the properties bench of phase 2,
   are not traced to their source ([phase3.md](phase3.md)). A Phase 4
   criterion of [DESIGN.md](DESIGN.md). It needs session 2's data, then work.

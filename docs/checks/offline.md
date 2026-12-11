@@ -85,7 +85,9 @@ not committed, rebuilt from the printed lines).
   5 s, while its client A was adding a Live listener on every leaf of the
   set (the base set plus a duplicated track, 27,520 properties). On 0.5.1,
   2026-11-19, the same bench on the base set (29,054 leaves) ran to its
-  summary. Cause not traced. Live showed one dialog at the first set change,
+  summary. Traced the same day outside Live: the core's writer holds the
+  server's replies while it answers the readings after `LISTEN` of 0.6.0
+  ([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking). Live showed one dialog at the first set change,
   "the audio playback will stop", answered yes.
 - An earlier try the same day, 17:50, stopped at question 1 when the Mac
   went to sleep; its result is not counted.
