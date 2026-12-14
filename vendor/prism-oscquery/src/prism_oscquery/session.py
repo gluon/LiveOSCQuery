@@ -107,16 +107,20 @@ A device sends nothing for a leaf nobody listens to: a value it changes between
 the reading of the tree and the moment a LISTEN reaches it is never sent. With
 read_after_listen, each LISTEN of a leaf that has a value is followed, on the
 same WebSocket, by `<address>?VALUE&FULL_PATH`, which the device answers once
-the LISTEN is applied. The answer is matched to its reading by its FULL_PATH,
-never by its rank: a device answers nothing for a path it no longer has. Only
-an object of FULL_PATH and VALUE alone is taken for an answer, never the node
-of a tree change. A value of that leaf that arrives before the answer is newer
-than it, and so is a write of this session since the reading: the answer is
-then dropped. An answer is applied at flush_in(), as a value of the device.
-A device that answers nothing on the WebSocket within LISTEN_READ_PROBE seconds
-of the first reading is read over HTTP (?VALUE) from then on, LISTEN_READS_HTTP
-readings at a time; an answer on the WebSocket later brings it back. A reading
-left unanswered for LISTEN_READ_TIMEOUT seconds is asked again over HTTP, once.
+the LISTEN is applied. LISTEN_READS_WS readings at most wait for their answer
+at once: the others are held, and go in order as answers come, ahead of the
+next LISTEN. A device then answers a few at a time, not one per leaf of the
+tree at once, which held its HTTP and its other clients (0.6.0). The answer is
+matched to its reading by its FULL_PATH, never by its rank: a device answers
+nothing for a path it no longer has. Only an object of FULL_PATH and VALUE
+alone is taken for an answer, never the node of a tree change. A value of that
+leaf that arrives before the answer is newer than it, and so is a write of this
+session since the reading: the answer is then dropped. An answer is applied at
+flush_in(), as a value of the device. A device that answers nothing on the
+WebSocket within LISTEN_READ_PROBE seconds of the first reading is read over
+HTTP (?VALUE) from then on, LISTEN_READS_HTTP readings at a time; an answer on
+the WebSocket later brings it back. A reading left unanswered for
+LISTEN_READ_TIMEOUT seconds is asked again over HTTP, once.
 """
 
 from __future__ import annotations
@@ -150,6 +154,7 @@ LISTEN_ROOM = 4096          # frames waiting for the WebSocket under which a bat
 LISTEN_READ_PROBE = 1.0     # seconds the first reading after LISTEN waits for an answer on the WebSocket
 LISTEN_READ_TIMEOUT = 5.0   # seconds a reading after LISTEN waits before it is asked over HTTP
 LISTEN_READS_HTTP = 8       # readings after LISTEN under way over HTTP at once
+LISTEN_READS_WS = 256       # readings after LISTEN waiting for their answer on the WebSocket at once
 
 
 @dataclass(frozen=True)
@@ -318,6 +323,7 @@ class Session:
     listen_read_probe: float = LISTEN_READ_PROBE
     listen_read_timeout: float = LISTEN_READ_TIMEOUT
     listen_reads_http: int = LISTEN_READS_HTTP
+    listen_reads_ws: int = LISTEN_READS_WS
     _now: float = 0.0                               # the last time the host gave
     _lr_mode: str = "unknown"                       # how the device answers: unknown, ws or http
     # address -> when its reading went on the WebSocket, oldest first: a time, or a list of them when
@@ -326,6 +332,7 @@ class Session:
     _lr_waiting: dict = field(default_factory=dict)
     _lr_http: dict = field(default_factory=dict)        # address -> time asked, to read over HTTP, in order
     _lr_reading: dict = field(default_factory=dict)     # address -> time asked, read over HTTP now
+    _lr_held: collections.deque = field(default_factory=collections.deque)  # readings not asked yet, in order
     _lr_value_at: dict = field(default_factory=dict)    # address -> when a value came while it was read
     _wrote: dict = field(default_factory=dict)          # address -> time of our last write sent
     _lr_answers: dict = field(default_factory=dict)     # address -> (values, time asked), applied at flush_in()
@@ -522,7 +529,7 @@ class Session:
         self._now = now
         cmd = parse_command(text)
         if cmd.kind == "UNKNOWN" and self._lr_answer(cmd.raw):
-            return []
+            return self._lr_release()   # the place it frees goes to the next reading held, at once
         if cmd.kind == "PATH_ADDED":
             if cmd.node is not None:
                 return self._queue_tree(("node", cmd.path, parse_tree(cmd.node)))
@@ -814,7 +821,7 @@ class Session:
         (`_budget`) and while fewer than LISTEN_ROOM frames wait."""
         if not self.ws_open or self._backlog >= LISTEN_ROOM:
             return []
-        out = []
+        out = self._lr_release()        # they take no LISTEN of the budget
         while self._to_ignore and self._budget > 0:
             address = next(iter(self._to_ignore))
             del self._to_ignore[address]
@@ -836,6 +843,7 @@ class Session:
         self._lr_mode = "unknown"
         self._lr_answers = {}
         self._lr_waiting, self._lr_http, self._lr_reading, self._lr_value_at = {}, {}, {}, {}
+        self._lr_held = collections.deque()
 
     def _read_after(self, address) -> list:
         """The reading that follows the LISTEN of `address`, if it has a value."""
@@ -846,8 +854,28 @@ class Session:
             self._lr_http.pop(address, None)
             self._lr_http[address] = self._now
             return self._listen_reads_http()
+        if self._lr_held or len(self._lr_waiting) >= self.listen_reads_ws:
+            self._lr_held.append(address)
+            return []
         self._lr_wait(address, self._now)
         return [SendText(quote(address, safe="/") + "?VALUE&FULL_PATH")]
+
+    def _lr_release(self) -> list:
+        """The readings held back, in order, while fewer than listen_reads_ws
+        wait for their answer on the WebSocket; over HTTP if the device
+        answers there."""
+        out = []
+        while self._lr_held and len(self._lr_waiting) < self.listen_reads_ws:
+            address = self._lr_held.popleft()
+            if address not in self.specs or address not in self._listened:
+                continue                # gone, or ignored since its LISTEN
+            if self._lr_mode == "http":
+                self._lr_http.pop(address, None)
+                self._lr_http[address] = self._now
+                continue
+            self._lr_wait(address, self._now)
+            out.append(SendText(quote(address, safe="/") + "?VALUE&FULL_PATH"))
+        return out
 
     def _lr_wait(self, address, asked) -> None:
         sent = self._lr_waiting.get(address)
@@ -880,7 +908,7 @@ class Session:
         if not isinstance(doc, dict) or not isinstance(doc.get("FULL_PATH"), str) \
                 or not set(doc) <= {"FULL_PATH", "VALUE"}:
             return False
-        if not (self._lr_waiting or self._lr_http or self._lr_reading or self._lr_mode != "unknown"):
+        if not (self._lr_waiting or self._lr_http or self._lr_reading or self._lr_held or self._lr_mode != "unknown"):
             return False                # this session asked nothing of the kind
         address = doc["FULL_PATH"]
         if self._lr_mode != "ws":

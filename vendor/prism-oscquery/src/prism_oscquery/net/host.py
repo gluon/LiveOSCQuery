@@ -28,6 +28,7 @@ MAX_QUEUED = 65536          # frames waiting for one WebSocket peer; past it, th
 CLOSES_KEPT = 64            # closes a server keeps (OscQueryServer.closes)
 CLOSE_WAIT = 5.0            # seconds close() waits for the thread
 CLOSE_FLUSH = 0.25          # seconds a writer told to close keeps sending its queue; the rest is dropped
+TURN = 0.02                 # seconds a server's writer or reader of a client works before it lets the loop run once
 PING = object()             # queued in the place of a frame
 log = logging.getLogger("prism_oscquery")
 
@@ -80,18 +81,25 @@ class Outgoing:
     does not keep encoding for a client that does not read.
 
     websockets' send() waits only when the socket's buffer is full, which a
-    peer on this machine almost never makes it: the writer sends its queue
-    whole, and the loop runs once it is empty. It does not let the loop run
-    in between: on a machine whose cores are busy, each time this thread
-    gives up the GIL it may wait long to get it back, and a writer that let
-    the loop run every 64 frames (0.5.2) sent half as fast in TouchDesigner.
+    peer on this machine almost never makes it. With `write_slice` None the
+    writer sends its queue whole, and the loop runs once it is empty: on a
+    machine whose cores are busy, each time this thread gives up the GIL it
+    may wait long to get it back, and a client's writer that let the loop
+    run every 64 frames (0.5.2) sent half as fast in TouchDesigner. A
+    client's queue is bounded by its batches of LISTEN; a server's is not: a
+    client that reads each value again behind its LISTEN has it answer
+    31,487 readings at once on a tree of 31,487 leaves, and a writer that
+    sent them whole held every other client and every HTTP query until they
+    were sent, seconds where the server's thread seldom has the GIL. With
+    `write_slice` (TURN on a server) the writer lets the loop run once per
+    `write_slice` seconds of sending, not per number of frames.
     Told to close, by close() or by `stopping()` (the host's close(), read
     from the writer itself, which the loop may not reach while the queue
     goes), it sends what is queued for CLOSE_FLUSH seconds at most, drops the
     rest (counted in `dropped`) and lets the loop run."""
 
-    def __init__(self, ws, on_pong, limit=..., stopping=None):
-        self.ws, self.on_pong, self.limit = ws, on_pong, limit
+    def __init__(self, ws, on_pong, limit=..., stopping=None, write_slice=None):
+        self.ws, self.on_pong, self.limit, self.write_slice = ws, on_pong, limit, write_slice
         self.stopping = stopping or (lambda: False)
         self.items = collections.deque()
         self.wake = asyncio.Event()
@@ -124,6 +132,7 @@ class Outgoing:
                 await self.wake.wait()
                 self.wake.clear()
                 until = None
+                turn = None if self.write_slice is None else time.monotonic() + self.write_slice
                 while self.items and not self.overflowed:
                     if self.closing or self.stopping():
                         until = until or time.monotonic() + CLOSE_FLUSH
@@ -137,6 +146,9 @@ class Outgoing:
                         await self._ping()
                     else:
                         await self.ws.send(item)
+                    if turn is not None and self.items and time.monotonic() >= turn:
+                        await asyncio.sleep(0)      # the other clients, the HTTP queries, the tick
+                        turn = time.monotonic() + self.write_slice
                 if self.overflowed or self.closing:
                     await self.ws.close(self.close_code, self.close_reason)
                     return

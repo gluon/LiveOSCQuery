@@ -12,6 +12,47 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-12
+
+A device's HTTP queries no longer wait behind the readings that a client
+sends after its `LISTEN`.
+
+### Changed
+
+- Client: at most 256 readings after `LISTEN` wait for their answer at once
+  (`Session.listen_reads_ws`); the others are held, and each goes as soon as
+  an answer frees its place, in the order of their `LISTEN`. 0.6.0 asked one
+  per leaf at once, and the device answered 31,487 readings on a tree of
+  31,487 leaves while its HTTP queries waited. Measured as the fix of the
+  server below, with it, three runs alternated: `GET /` 0.41 to 0.55 s,
+  against 0.48 to 0.54 s in 0.5.1, 1.02 to 1.08 s with the fix of the server
+  alone and 3.6 to 3.9 s in 0.6.0; every `LISTEN` sent 2.0 s after the client
+  started, as in 0.5.1 (1.9 s), against 4.0 to 4.1 s and 5.5 to 6.6 s; every
+  reading answered after 10.7 to 13.4 s, against 8.3 to 8.8 s and 8.1 to
+  8.7 s. Without the GIL constraint, on 342,992 leaves (the core's bench
+  `listen_reads`, two runs each): every `LISTEN` applied 5.6 to 5.7 s after
+  the connection, as without the reading, against 8.9 to 9.2 s in 0.6.0;
+  every reading answered after 9.6 to 9.8 s, against 9.3 s
+  (`benches/large_tree.md`). `test_listen_is_not_slowed_by_busy_cores`
+  fails at times here, as in 0.6.0 (D-0124): three runs alternated, 0.6.0
+  failed three times (0.66 to 0.80), this version once (0.67), the
+  threshold being 0.8; its `LISTEN` per second when quiet are about 15,000,
+  against 8,000.
+
+### Fixed
+
+- Server: HTTP queries and other clients waited while the server answered a
+  client that reads each value again behind its `LISTEN` (`OscQueryClient`'s
+  default since 0.6.0). The server answers one reading per leaf, and both the
+  task that writes to a client's WebSocket and the one that reads it ran
+  without letting the loop run as long as frames were there. Each now lets it
+  run once per 20 ms of work (`TURN`). A client's writer still sends its queue
+  whole, which its batches of `LISTEN` bound (0.5.3). Measured on 31,487
+  leaves, the server's thread given the GIL as in Ableton Live (about 0.2 ms
+  every 10 ms), a client listening to every leaf, `GET /` asked as it
+  connects, six to nine runs each, alternated: 0.5.1 0.43 to 0.52 s, 0.6.0 2.9
+  to 3.8 s, this fix 0.97 to 1.08 s; without the reading, 0.44 to 0.56 s.
+
 ## [0.6.0] - 2026-12-03
 
 A client reads each value again behind its `LISTEN`, keeps a device that answers

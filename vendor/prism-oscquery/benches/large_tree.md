@@ -246,3 +246,23 @@ version was raised (the JSON says 0.5.3). Times from the connection:
 
 The reading makes the `LISTEN` of the whole tree 2.7 to 3.7 s longer here, one
 text frame more each way per leaf. No reading went over HTTP.
+
+## The window of readings (0.6.1)
+
+The same command, the code of 0.6.1 before its version was raised (3e14f17)
+and the tag v0.6.0, two runs of each alternated, on mains, load 2.7 to 5.7.
+0.6.1 keeps 256 readings at most waiting for their answer, the next one going
+as an answer comes. Times from the connection, reading on:
+
+| Version | Every `LISTEN` applied | Every answer held | Over the WebSocket | Server's tick p95, max | Host thread, max gap |
+| :- | -: | -: | -: | -: | -: |
+| 0.6.0 | 8.9 to 9.2 s | 9.3 s | 342,992 | 23.0 to 23.4 ms, 53.7 to 72.9 ms | 109 to 224 ms |
+| 0.6.1 | 5.6 to 5.7 s | 9.6 to 9.8 s | 342,992 | 18.1 to 18.2 ms, 53.0 to 63.5 ms | 134 to 232 ms |
+
+Reading off, both versions: every `LISTEN` applied 5.6 to 6.1 s after the
+connection. The `LISTEN` of the whole tree go as without the reading, the
+readings end 0.3 to 0.5 s later than in 0.6.0, and the host thread's longest
+gap is over 150 ms in three runs of four, against one in four. With the
+readings held until the client's next tick (60 per second, 256 each), as at
+982e25e, they ended after 22.6 to 22.7 s; the scenario did not wait for them
+before f577686.

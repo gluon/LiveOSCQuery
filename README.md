@@ -297,7 +297,7 @@ the device works.
 
 ### Python
 
-With prism-oscquery 0.6.0 (MIT), the OSCQuery library bundled under
+With prism-oscquery 0.6.1 (MIT), the OSCQuery library bundled under
 `vendor/prism-oscquery`:
 
 ```python
@@ -335,7 +335,7 @@ for p in ("vendor/prism-oscquery/src", "vendor/websockets", "vendor/zeroconf", "
     sys.path.insert(0, f"{folder}/{p}")
 ```
 
-Or install prism-oscquery 0.6.0 with its `mdns` extra from its own project.
+Or install prism-oscquery 0.6.1 with its `mdns` extra from its own project.
 
 Without a client library, the device speaks plain HTTP and OSC:
 
@@ -367,8 +367,8 @@ and extensions; a client that uses none of them loses nothing but those.
 The figures below were measured before the common schema was served beside
 the object model (2026-11-25): the tree now holds more leaves, about one more
 per device parameter, so a full reading and `LISTEN` on everything cost more
-than they say. They are to measure again. The bundled library is 0.6.0 since
-2026-12-03; nothing has been measured in Live on it yet.
+than they say. They are to measure again. The bundled library is 0.6.1 since
+2026-12-14; nothing has been measured in Live on it yet.
 
 Measured inside Live 12.4.16, on an Apple M1 Max, macOS 15.7.7, on mains
 power, with the bundled library at 0.5.3 as server and client: the device
@@ -487,14 +487,16 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-- Core: prism-oscquery 0.6.0 (MIT), bundled under `vendor/prism-oscquery`
-  since 2026-12-03; tested outside Live, not yet in Live: `tests/`, and the
-  phase 1 bench against `tools/fake_live.py`, which proved the same 4 of its
-  8 criteria as on 0.5.3 the same day (the other 4 are not proven against the
-  fake on either core). The server takes the
+- Core: prism-oscquery 0.6.1 (MIT), bundled under `vendor/prism-oscquery`
+  since 2026-12-14; tested outside Live, not yet in Live. 0.6.0, bundled
+  from 2026-12-03, ran in Live once, 2026-12-11: a client listening to
+  every leaf held the device's HTTP replies for seconds, which 0.6.1 fixes
+  (`tests/test_core_061.py`). On 0.6.0 the phase 1 bench against
+  `tools/fake_live.py` proved the same 4 of its 8 criteria as on 0.5.3
+  (the other 4 are not proven against the fake on either core). The server takes the
   listeners, the writes and the echo rule from its extension points; the tree
   goes through the core's own tables, not `change()`, which would need an
-  object per leaf. 0.6.0 offers what [docs/core-requests.md](docs/core-requests.md)
+  object per leaf. Since 0.6.0 the core offers what [docs/core-requests.md](docs/core-requests.md)
   asked for; this project does not use it yet.
 - Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's
   Python client, 2026-11-12, with the server inside Live, and again in Live
@@ -519,9 +521,10 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
   [docs/acceptance.md](docs/acceptance.md). What is left before it is
   published, checks by hand and work not done, one list:
   [docs/release-notes-0.1.0.md](docs/release-notes-0.1.0.md), Not ready yet.
-  In short (2026-12-09): the archive, the settings and the schema passed in
-  Live on 0.5.3; on 0.6.0 nothing has run in Live yet. Left: the benches on
-  0.6.0, Max on a large set, the Inspector checks and a real network
+  In short (2026-12-14): the archive, the settings and the schema passed in
+  Live on 0.5.3, and again on 0.6.0 (2026-12-11), where the phase 1 bench
+  stopped; on 0.6.1, which fixes it, nothing has run in Live yet. Left:
+  that session again on 0.6.1, the benches on 0.6.1, Max on a large set, the Inspector checks and a real network
   change. TouchDesigner is not tested yet and blocks nothing. The checks
   in order: [docs/checks/before-0.1.0.md](docs/checks/before-0.1.0.md).
   Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
@@ -538,13 +541,13 @@ The linked install, reload, the tools, the benches and the tests:
 
 Copied unmodified under `vendor/`, each with its own license:
 
-- `vendor/prism-oscquery`: prism-oscquery 0.6.0 (MIT), the tree of its tag `v0.6.0`.
+- `vendor/prism-oscquery`: prism-oscquery 0.6.1 (MIT), the tree of its tag `v0.6.1`.
 - `vendor/websockets`: websockets 17.4 (BSD-3-Clause), pure Python, built with `BUILD_EXTENSION=no`.
 - `vendor/zeroconf`: zeroconf 0.154.0 (LGPL-2.1-or-later), pure Python, built with `SKIP_CYTHON=1`.
 - `vendor/ifaddr`: ifaddr 0.2.0 (MIT).
 - `vendor/cpython-ctypes`: the `ctypes` package of CPython 3.11.14 (PSF-2.0), used only by a Python that lacks it, as Live's does.
 
-The versions satisfy what prism-oscquery 0.6.0 requires, as 0.5.3 did: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
+The versions satisfy what prism-oscquery 0.6.1 requires, as 0.6.0 did: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
 
 ## License
 

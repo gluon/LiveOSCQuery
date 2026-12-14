@@ -51,8 +51,8 @@ Every notable change of LiveOSCQuery. Format:
 - The README's install from the release archive, the macOS firewall,
   updating, uninstalling, and a troubleshooting table by the lines of Live's
   log. The development documentation moves to `docs/DEVELOPMENT.md`.
-- The bundled OSCQuery library moves to prism-oscquery 0.6.0 (MIT), by way of
-  0.5.0, 0.5.1 and 0.5.3. Since 0.5.0 the server takes the listeners
+- The bundled OSCQuery library moves to prism-oscquery 0.6.1 (MIT), by way of
+  0.5.0, 0.5.1, 0.5.3 and 0.6.0. Since 0.5.0 the server takes the listeners
   (`on_listen()`), the writes (`on_write(defer=True)` and `applied()`) and the
   echo rule from its extension points; about 300 lines, four method overrides
   and two tables written here for 0.4.0 are gone, and the echo rule of phase 3
@@ -116,8 +116,16 @@ Every notable change of LiveOSCQuery. Format:
     client: 1000` (`INFO`), or `lost without a closing frame (1006)` (a
     `WARNING`), before `client <address> disconnected`. README,
     Troubleshooting.
-- The bundled Python client (prism-oscquery 0.6.0), used by the benches and
-  `tools/`: it reads each value again behind its `LISTEN`, so it holds the
+- With prism-oscquery 0.6.1, the device answers its HTTP queries and its
+  other clients while it answers a client that reads each value again
+  behind its `LISTEN`, or reads many frames of one client. On 0.6.0 they
+  waited until it was done: seconds in Live on a large set, where the phase
+  1 bench's `GET /` got no answer in 5 s (2026-12-11). Outside Live, Live's
+  GIL emulated, 31,487 leaves: `GET /` 0.52 to 0.58 s, against 0.41 s on
+  0.5.1 and 3.7 to 4.3 s on 0.6.0. `tests/test_core_061.py`.
+- The bundled Python client (prism-oscquery 0.6.1), used by the benches and
+  `tools/`: it reads each value again behind its `LISTEN`, 256 readings at
+  most waiting for their answer at once (0.6.1), so it holds the
   value of the moment it listened (slower to listen to a whole large tree,
   per its own CHANGELOG); it keeps a device that answers its pings late while
   values come; it sends a write equal to the value last received; it refuses
@@ -140,7 +148,7 @@ Every notable change of LiveOSCQuery. Format:
   where 0.4.0 answered 204.
 - The versions tested are Live 12.4.16 and its Python 3.11.6. The figures of
   phases 1 to 3 in the README were measured in it on prism-oscquery 0.5.3,
-  2026-11-21, and not yet again on 0.6.0; those of 0.4.0, in Live 12.4.6,
+  2026-11-21, and not yet again on 0.6.1; those of 0.4.0, in Live 12.4.6,
   stay in `docs/` and say so.
 
 ### Fixed

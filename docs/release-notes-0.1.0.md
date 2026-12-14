@@ -55,7 +55,7 @@ README lists all of it.
 
 ## Built on
 
-prism-oscquery 0.6.0 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
+prism-oscquery 0.6.1 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
 0.154.0 (LGPL-2.1-or-later) and ifaddr 0.2.0 (MIT), each bundled unmodified
 under `vendor/` with its own licence file. LiveOSCQuery itself is MIT, see
 `LICENSE`.
@@ -69,7 +69,7 @@ Windows and Linux are not tested.
 
 This release cannot go out until every item below marked **blocking** or
 **JB's** is closed. Where each stands on 2026-12-09, on the branch
-`void/release-0.1.0` (core prism-oscquery 0.6.0). Julien Bayle then makes
+`void/release-0.1.0` (core prism-oscquery 0.6.1 since 2026-12-14). Julien Bayle then makes
 the repository public and publishes the release himself. His checks in Live,
 in order and step by step: [checks/before-0.1.0.md](checks/before-0.1.0.md).
 
@@ -81,7 +81,8 @@ in order and step by step: [checks/before-0.1.0.md](checks/before-0.1.0.md).
 
 Before 2026-12-11, everything done in Live was done on 0.5.3, in Live
 12.4.16. On 0.6.0, session 1 ran in Live on 2026-12-11 (below); the rest of
-the checks in Live have not.
+the checks in Live have not. Nothing has run in Live on 0.6.1, bundled
+2026-12-14.
 
 ### Done
 
@@ -102,6 +103,12 @@ the checks in Live have not.
   troubleshooting), `docs/DEVELOPMENT.md`, `LICENSE`, the CHANGELOG.
 - The core moved to prism-oscquery 0.6.0, 2026-12-03: vendored byte for byte
   from its tag, `tests/test_core_060.py`, every test outside Live green.
+- The core moved to prism-oscquery 0.6.1, 2026-12-14: vendored byte for byte
+  from its tag `v0.6.1` (`61db842`), which fixes the cause of F below.
+  `tests/test_core_061.py`, 2 tests, both failing on 0.6.0; the 181 tests
+  outside Live green, under the bench lock. Outside Live, Live's GIL
+  emulated, 31,487 leaves, a client listening to every leaf: `GET /` 0.52
+  and 0.58 s, against 0.41 s on 0.5.1 and 3.7 to 4.3 s on 0.6.0.
 - The phase 1 bench against the installed copy (`checks/install.md`, step
   5) is part of `tools/offline_auto.py`, section F, 2026-12-06.
 - The tests outside Live, 181, and the phase 1 bench against
@@ -134,8 +141,16 @@ the checks in Live have not.
   the schema with C.4 at -70 dB. F, the phase 1 bench on the installed copy,
   stopped before its summary: its `GET /` got no answer in 5 s while its
   own client was listening to every leaf of the base set. Traced the same
-  day, below, Blocking.
-- Session 3, Max: `tools/step4_max_auto.py` on 0.6.0, then on a large set
+  day outside Live to prism-oscquery 0.6.0: its client reads each value
+  again behind its `LISTEN` (`read_after_listen`, on by default in
+  `OscQueryClient`), so the server answers one frame per leaf, and the
+  server's writer and reader of a client ran without letting the loop run:
+  every HTTP query and every other client waited, seconds where the
+  server's thread has the GIL only when Live calls Python. Reproduced with
+  the core alone, Live's GIL emulated, 31,487 leaves: `GET /` 0.51 to
+  0.55 s on 0.5.1, 3.7 to 4.3 s on 0.6.0. Fixed in 0.6.1 (Done); session 1
+  to run again on 0.6.1, which has not run in Live.
+- Session 3, Max: `tools/step4_max_auto.py` on 0.6.1, then on a large set
   (acceptance section 7, step 2, never checked).
 - Session 4, the Inspector: acceptance sections 0, 2 to 6, 7b and 9. No run
   recorded; section 9 comes closest by script (cold starts on 0.5.3, 6 of 6,
@@ -162,22 +177,8 @@ the checks in Live have not.
 
 - **The performance figures.** The README's figures, and the 48 MB and 3 s
   above, were measured before 0.6.0 (on 0.5.3, 2026-11-21, for the phases 1
-  to 3). The benches have not run on 0.6.0 (session 2, about 153 minutes);
+  to 3). The benches have not run on 0.6.0 or 0.6.1 (session 2, about 153 minutes);
   the figures are to replace once they have.
-- **A client that listens to everything holds the server's other replies
-  for seconds.** The cause of F above, traced 2026-12-11 outside Live. The
-  core's client reads each value again behind its `LISTEN` since 0.6.0
-  (`read_after_listen`, on by default in `OscQueryClient`), so the server
-  answers one frame per leaf; the core's writer (`net/host.py`,
-  `Outgoing.run()`) sends a client's whole queue without letting the loop
-  run, and every HTTP query and every other client waits for it. In Live,
-  where the server's thread has the GIL only when Live calls Python, that
-  is seconds. Reproduced with prism-oscquery alone, Live's GIL emulated,
-  31,487 leaves: `GET /` 0.51 to 0.55 s on 0.5.1, 3.7 to 4.3 s on 0.6.0,
-  0.53 to 0.57 s on 0.6.0 without the reading. The fix belongs to
-  prism-oscquery: a writer that lets the loop run once per 20 ms of sending
-  brings it to 1.33 to 1.37 s (a test that fails on 0.6.0 and passes with
-  it); not released, not yet in Live.
 - **The writer's late own values**, seen in the properties bench of phase 2,
   are not traced to their source ([phase3.md](phase3.md)). A Phase 4
   criterion of [DESIGN.md](DESIGN.md). It needs session 2's data, then work.

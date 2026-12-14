@@ -322,3 +322,66 @@ def test_late_readings_are_found_without_walking_the_others(demo_tree, demo_host
     late = sorted(f.path for f in of(s.tick(5.4), Fetch) if f.purpose == "listened")
     assert "/ui/voices" not in late and late
     assert "/ui/voices" in s._lr_waiting
+
+
+# -- readings waiting at once on the WebSocket (LISTEN_READS_WS) -------------------
+
+def path_of(reading):
+    return reading.split("?")[0]
+
+
+def test_at_most_listen_reads_ws_readings_wait_at_once(demo_tree, demo_host_info):
+    """A device answers a few readings at a time, not one per leaf at once:
+    31,487 at once held a server's HTTP for seconds (0.6.0)."""
+    _, a = session(demo_tree, demo_host_info)
+    every = reads(a)
+    assert len(every) > 3
+    s, a = session(demo_tree, demo_host_info, listen_reads_ws=2)
+    asked = reads(a)
+    assert len(asked) == 2                                  # the others are held
+    answered, now = 0, 0.4
+    while answered < len(asked):
+        asked += reads(s.on_ws_text(json.dumps({"FULL_PATH": path_of(asked[answered])}), now=now))
+        answered += 1
+        asked += reads(s.flush_out(now))
+        assert len(asked) - answered <= 2
+        now += 0.01
+    assert asked == every                                   # every one, in the order of their LISTEN
+
+
+def test_readings_held_go_over_http_when_the_device_answers_none(demo_tree, demo_host_info):
+    _, a = session(demo_tree, demo_host_info)
+    every = {path_of(r) for r in reads(a)}
+    s, a = session(demo_tree, demo_host_info, listen_reads_ws=2)
+    assert len(reads(a)) == 2
+    s.tick(1.4)                                             # nothing came: the device is read over HTTP
+    assert s._lr_mode == "http"
+    assert reads(s.flush_out(1.5)) == []                    # none on the WebSocket any more
+    assert set(s._lr_http) | set(s._lr_reading) == every and not s._lr_held
+
+
+def test_a_leaf_ignored_before_its_reading_went_is_not_read(demo_tree, demo_host_info):
+    s, a = session(demo_tree, demo_host_info, listen_reads_ws=1)
+    first = reads(a)[0]
+    held = s._lr_held[0]
+    s.ignore([held])
+    s.flush_out(0.35)
+    s.on_ws_text(json.dumps({"FULL_PATH": path_of(first)}), now=0.4)
+    assert held not in [path_of(r) for r in reads(s.flush_out(0.45))]
+
+
+def test_an_answer_lets_the_next_reading_held_go_at_once(demo_tree, demo_host_info):
+    """A reading held goes when an answer frees its place, not at the next tick:
+    one tick of the client's 60 per second let 256 go, and 342,992 readings
+    took 22.6 s where every LISTEN took 5.6 s."""
+    _, a = session(demo_tree, demo_host_info)
+    every = reads(a)
+    s, a = session(demo_tree, demo_host_info, listen_reads_ws=2)
+    asked = reads(a)
+    answered, now = 0, 0.4
+    while answered < len(asked):
+        asked += reads(s.on_ws_text(json.dumps({"FULL_PATH": path_of(asked[answered])}), now=now))
+        answered += 1
+        assert len(asked) - answered == min(2, len(every) - answered)   # the window stays full, no tick between
+        now += 0.01
+    assert asked == every

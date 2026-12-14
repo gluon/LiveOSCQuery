@@ -34,7 +34,8 @@ from ..server import (CloseWs, Listening, Log, Ping, Pulse, Reply, SendBinary, S
                       Written)
 from ..values import clamp
 from . import announce as announce_mod
-from .host import CLOSES_KEPT, MAX_QUEUED, PING, RATE, Closed, Host, Outgoing, closed, flat, log, zeroconf_installed  # noqa: F401
+from .host import CLOSES_KEPT, MAX_QUEUED, PING, RATE, TURN, Closed, Host, Outgoing, closed, flat, log, \
+    zeroconf_installed  # noqa: F401
 
 _ADDRESS = re.compile(r"^(/[^\s/#*,?\[\]{}]+)+$")
 CLIPS = {"none": (False, False), "low": (True, False), "high": (False, True), "both": (True, True)}
@@ -619,15 +620,20 @@ class OscQueryServer(Host):
         host, port = ws.remote_address[:2]
         client = f"{host}:{port}"
         peer = self._peers[client] = Outgoing(ws, lambda: self._do(self.core.ws_pong(client, time.monotonic())),
-                                              stopping=self._stop.is_set)
+                                              stopping=self._stop.is_set, write_slice=TURN)
         self._do(self.core.ws_open(client, time.monotonic(), host, port))
         writer = asyncio.create_task(peer.run())
+        turn = time.monotonic() + TURN
         try:
             async for message in ws:
                 if isinstance(message, str):
                     self._do(self.core.ws_text(client, message, time.monotonic()))
                 else:
                     self._do(self.core.ws_binary(client, bytes(message), time.monotonic()))
+                if time.monotonic() >= turn:
+                    # the frames websockets already holds come without a wait: the loop runs once per TURN
+                    await asyncio.sleep(0)
+                    turn = time.monotonic() + TURN
         except ConnectionClosed:
             pass
         finally:

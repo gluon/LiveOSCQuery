@@ -20,8 +20,8 @@ turns them off with every other extension of the package (see
 
 Made at [PRISM](https://www.prism.cnrs.fr/) (CNRS). MIT licence.
 
-Version 0.6.0, 2026-12-03:
-[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.6.0).
+Version 0.6.1, 2026-12-12:
+[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.6.1).
 The same code is the core of the TouchDesigner component
 `oscquery` of [prism-td-components](https://gitlab.prism.cnrs.fr/labo/outils/prism-td-components),
 which embeds a frozen copy of a version of this package and is not where it is
@@ -49,12 +49,12 @@ token, as in the lab's GitLab onboarding guide). `pip` also needs PyPI, for
 `websockets`, `zeroconf` and the build backend `hatchling`. The package is not
 on PyPI.
 
-In a venv, at a version tag, here `v0.6.0` (the tags are listed on the
+In a venv, at a version tag, here `v0.6.1` (the tags are listed on the
 repository's GitLab page; `@main` takes the latest work, untagged):
 
 ```
 python3 -m venv .venv
-.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.6.0"
+.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.6.1"
 ```
 
 or from a clone:
@@ -284,6 +284,8 @@ which makes it a package, came with 0.4.0.
 | Client: a device of 340,000 leaves followed: `LISTEN` in batches, a step timed out without a byte, a tree kept by its ETag, decoded without stalling its host | | 0.5.0 | [API](docs/api.md#oscqueryclient) | `tests/test_client_large_tree.py`, `tests/test_client_stall.py` |
 | Client: `IGNORE` in batches as `LISTEN`; `close()` not held by what waits to be sent, the thread ended and the client freed without the garbage collector | `ignore`, `close` | 0.5.2 | [API](docs/api.md#oscqueryclient) | `tests/test_client_close.py`, `test_ignore_goes_in_batches_as_listen`, `test_ignore_waits_while_the_websocket_has_frames_waiting`, `test_one_address_at_a_time_still_goes_one_batch_per_frame`, `test_listening_again_before_the_ignore_left_sends_neither` |
 | Client: `LISTEN` as fast on a machine whose cores are busy; `close()` not held by what the device still sends; a request left at `close()` does not hold the client | `listen`, `close` | 0.5.3 | [Limits](#limits) | `test_listen_is_not_slowed_by_busy_cores`, `test_close_is_not_held_by_the_closing_handshake_while_the_device_sends`, `test_a_request_left_at_close_does_not_hold_the_client` |
+| Server: HTTP queries and other clients answered while a client's frames go or come; its writer and its reader let the loop run every 20 ms | `TURN` | 0.6.1 | [CHANGELOG](CHANGELOG.md#061---2026-12-12) | `tests/test_server_turns.py` |
+| Client: at most 256 readings after `LISTEN` wait for their answer at once, the next one going as an answer comes | `Session.listen_reads_ws` | 0.6.1 | [API](docs/api.md#oscqueryclient) | `test_at_most_listen_reads_ws_readings_wait_at_once`, `test_readings_held_go_over_http_when_the_device_answers_none`, `test_a_leaf_ignored_before_its_reading_went_is_not_read`, `test_an_answer_lets_the_next_reading_held_go_at_once` |
 | Client: each value read again behind its `LISTEN`, on the WebSocket, matched by `FULL_PATH`; over HTTP for a device that answers nothing there | `read_after_listen` | 0.6.0 | [API](docs/api.md#oscqueryclient) | `tests/test_read_after_listen.py` |
 | Client: the document of a reading, and the table of names, let go a piece at a time | `jsonparts.release` | 0.6.0 | [Limits](#limits) | `test_the_client_lets_the_decoded_tree_go_a_piece_at_a_time`, `test_release_empties_the_document_and_hands_back_every_batch` |
 | Client and server: a host told when its requests have entered the core | `after` | 0.6.0 | [API](docs/api.md#oscqueryclient) | `tests/test_after.py` |
@@ -372,10 +374,14 @@ which makes it a package, came with 0.4.0.
   more than 15 s apart.
 - A client reads each value again behind its `LISTEN` (0.6.0,
   `read_after_listen`): one more text frame each way per leaf listened to,
-  about half as many `LISTEN` per second on idle cores, measured (D-0129). A
-  device that answers no query on the WebSocket is read over HTTP instead,
-  eight readings at a time, which on a device of hundreds of thousands of
-  leaves takes minutes; such a device is told after 1 s without an answer.
+  about half as many `LISTEN` per second on idle cores in 0.6.0, measured
+  (D-0129). Since 0.6.1, 256 readings at most wait for their answer at once:
+  the `LISTEN` of a large tree go as without the reading, and its readings
+  end some seconds later than in 0.6.0 under a host's GIL, about as soon
+  without it. A device that answers no query on the WebSocket is read over
+  HTTP instead, eight readings at a time, which on a device of hundreds of
+  thousands of leaves takes minutes; such a device is told after 1 s without
+  an answer.
   With `read_after_listen=False`, or with the core's `Session`, whose default
   is off, a value the device changes between the reading of the tree and the
   moment the `LISTEN` reaches it stays stale until the device changes it
