@@ -1,6 +1,6 @@
 #!/bin/bash
-# Point 4, step 2: the phase 1, 2 and 3 benches on the bundled core (0.6.0 since
-# 2026-12-03; the figures of 2026-11-21 are 0.5.3's), in the order
+# Point 4, step 2: the phase 1, 2 and 3 benches on the bundled core (0.6.1 since
+# 2026-12-14; the figures of 2026-11-21 are 0.5.3's), in the order
 # and with the arguments the 0.4.0 figures were taken with, so the tables compare.
 #
 #   tools/step2_benches.sh              the whole run
@@ -57,11 +57,11 @@ die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
 field() { "$PY" -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1" 2>/dev/null || echo 0; }
 
 # the set Live has open, read from the device: a figure has to say which set it was taken on
-set_file() { curl -s -m 30 "http://$HOST:$PORT/file_path?VALUE" 2>/dev/null \
+set_file() { curl -s -m 30 "http://$HOST:$PORT/live/file_path?VALUE" 2>/dev/null \
   | "$PY" -c 'import json,sys
 try: print(json.load(sys.stdin)["VALUE"][0])
 except Exception: print("")' 2>/dev/null; }
-set_name() { curl -s -m 30 "http://$HOST:$PORT/name?VALUE" 2>/dev/null \
+set_name() { curl -s -m 30 "http://$HOST:$PORT/live/name?VALUE" 2>/dev/null \
   | "$PY" -c 'import json,sys
 try: print(json.load(sys.stdin)["VALUE"][0])
 except Exception: print("")' 2>/dev/null; }

@@ -209,4 +209,4 @@ Build the archive with `python3 tools/package.py`, then follow [checks/install.m
 | 8. Another machine | | |
 | 9. Restart Live | | |
 | 10. Network change | | |
-| 11. Release archive | 2026-12-11, 0.6.0, `ba7766b`, by `tools/offline_auto.py`: archive installed and loaded, each setting read; the phase 1 bench against it not finished | F: `GET /` unanswered in 5 s while the bench's client listened to every leaf ([checks/offline.md](checks/offline.md), Run so far) |
+| 11. Release archive | 2026-12-15, 0.6.1, `a126002`, by `tools/offline_auto.py`: archive installed and loaded, each setting read; the phase 1 bench against it ran to its summary, 4 of 8 criteria proven | F: changes late and lost for about 53 s after two clients that listen to everything connect ([checks/offline.md](checks/offline.md), Run so far). On 0.6.0, 2026-12-11, `ba7766b`: the same but for F, not finished |

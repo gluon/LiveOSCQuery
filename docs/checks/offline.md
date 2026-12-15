@@ -87,9 +87,37 @@ not committed, rebuilt from the printed lines).
   2026-11-19, the same bench on the base set (29,054 leaves) ran to its
   summary. Traced the same day outside Live: the core's writer holds the
   server's replies while it answers the readings after `LISTEN` of 0.6.0,
-  fixed in prism-oscquery 0.6.1, bundled 2026-12-14, not yet run in Live
-  ([../release-notes-0.1.0.md](../release-notes-0.1.0.md), JB's). Live showed one dialog at the first set change,
-  "the audio playback will stop", answered yes.
+  fixed in prism-oscquery 0.6.1, bundled 2026-12-14. Live showed one dialog
+  at the first set change, "the audio playback will stop", answered yes.
+- On prism-oscquery 0.6.1: 2026-12-15, 22:59 to 23:06, commit a126002, Live
+  12.4.16, on mains power, Julien Bayle at the Mac: NOT PASSED, 43 checks
+  passed, 4 failed, 10 noted (`bench/out/offline-auto-20261215-225917/`,
+  not committed). A to E as on 2026-12-11, all passed, SAVE.1 and SAVE.2
+  noted the same. F, the phase 1 bench, ran to its summary: `GET /` is
+  answered while a client listens to every leaf. 4 of its 8 criteria were
+  not proven:
+  - three by the bench's own checks, two of them not moved when the object
+    model went under `/live` (2026-11-25): it looked for `/tempo` in the
+    tree and in Log.txt, and its client without `LISTEN` still sent the
+    reading that follows each `LISTEN` since 0.6.0. Fixed in
+    `bench/phase1.py`;
+  - one real: the second listening client received 12 of 25 changes, and a
+    write reached it after 959 ms at the median, against 65 ms on 0.5.3.
+
+  Traced at once, in the same Live on the base set (31,487 leaves,
+  `LiveOSCQuery` linked to the branch), one write every 200 ms, two clients
+  listening to everything, per 4 s:
+
+  | Clients | Write to the second client, median | Lost | Server tick, median |
+  | :- | -: | -: | -: |
+  | reading each value after `LISTEN` (the default), while they read | 420 to 1,095 ms after the first 4 s | 0 to 5 of 19 or 20 | 58 to 69 ms |
+  | the same, once every reading is answered (about 53 s after connecting) | 58 to 67 ms | 0 | 19 to 20 ms |
+  | not reading (`read_after_listen=False`) | 57 to 78 ms | 0 | 19 to 20 ms |
+
+  The phase 1 bench so corrected, its clients not reading: 8 of 8 proven,
+  25 changes of 25, 62 ms at the median. With its clients as they are by
+  default it has not been run again
+  ([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking).
 - An earlier try the same day, 17:50, stopped at question 1 when the Mac
   went to sleep; its result is not counted.
 

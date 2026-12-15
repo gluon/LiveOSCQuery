@@ -81,8 +81,8 @@ in order and step by step: [checks/before-0.1.0.md](checks/before-0.1.0.md).
 
 Before 2026-12-11, everything done in Live was done on 0.5.3, in Live
 12.4.16. On 0.6.0, session 1 ran in Live on 2026-12-11 (below); the rest of
-the checks in Live have not. Nothing has run in Live on 0.6.1, bundled
-2026-12-14.
+the checks in Live have not. On 0.6.1, bundled 2026-12-14, session 1 ran in
+Live on 2026-12-15 (below).
 
 ### Done
 
@@ -134,22 +134,15 @@ the checks in Live have not. Nothing has run in Live on 0.6.1, bundled
 
 ### JB's
 
-- [checks/before-0.1.0.md](checks/before-0.1.0.md), session 1, on 0.6.0
-  in Live 12.4.16, 2026-12-11, commit `ba7766b`: every section passed but F
-  (39 passed, 1 failed, 10 noted; [checks/offline.md](checks/offline.md),
-  Run so far): the archive, the guid with `guid_from_file`, the settings,
-  the schema with C.4 at -70 dB. F, the phase 1 bench on the installed copy,
-  stopped before its summary: its `GET /` got no answer in 5 s while its
-  own client was listening to every leaf of the base set. Traced the same
-  day outside Live to prism-oscquery 0.6.0: its client reads each value
-  again behind its `LISTEN` (`read_after_listen`, on by default in
-  `OscQueryClient`), so the server answers one frame per leaf, and the
-  server's writer and reader of a client ran without letting the loop run:
-  every HTTP query and every other client waited, seconds where the
-  server's thread has the GIL only when Live calls Python. Reproduced with
-  the core alone, Live's GIL emulated, 31,487 leaves: `GET /` 0.51 to
-  0.55 s on 0.5.1, 3.7 to 4.3 s on 0.6.0. Fixed in 0.6.1 (Done); session 1
-  to run again on 0.6.1, which has not run in Live.
+- [checks/before-0.1.0.md](checks/before-0.1.0.md), session 1, its section
+  F again once the first Blocking item below is closed. It ran in Live
+  12.4.16 on 0.6.1, 2026-12-15, commit `a126002` (43 passed, 4 failed, 10
+  noted; [checks/offline.md](checks/offline.md), Run so far): the archive,
+  the guid with `guid_from_file`, the settings and the schema passed, as on
+  0.6.0 on 2026-12-11. F, the phase 1 bench, stopped on 0.6.0 (`GET /`
+  unanswered in 5 s, fixed in 0.6.1, Done) and ran to its summary on 0.6.1,
+  4 of 8 criteria proven: three failed by the bench's own checks, since
+  corrected, one is the Blocking item.
 - Session 3, Max: `tools/step4_max_auto.py` on 0.6.1, then on a large set
   (acceptance section 7, step 2, never checked).
 - Session 4, the Inspector: acceptance sections 0, 2 to 6, 7b and 9. No run
@@ -175,10 +168,22 @@ the checks in Live have not. Nothing has run in Live on 0.6.1, bundled
 
 ### Blocking
 
+- **Changes arrive late, and some are lost, for about 53 s after two clients
+  that listen to everything connect.** In Live on 0.6.1, 2026-12-15, base
+  set, 31,487 leaves: a write reaches the other client after 420 to 1,095 ms
+  at the median, against 57 to 78 ms, and up to 5 of 20 never do (14 of 20 in the first
+  4 s). The cause
+  is the reading of each value after its `LISTEN` by the bundled client
+  (`read_after_listen`, on by default since prism-oscquery 0.6.0): with it
+  off, none of this, and it ends when the last reading is answered. A client
+  that listens to a few addresses sends as many readings and was not
+  measured. 0.6.1 let HTTP through during the readings; it did not make them
+  cheap. Where to fix it, the core or the clients, is not decided.
 - **The performance figures.** The README's figures, and the 48 MB and 3 s
   above, were measured before 0.6.0 (on 0.5.3, 2026-11-21, for the phases 1
-  to 3). The benches have not run on 0.6.0 or 0.6.1 (session 2, about 153 minutes);
-  the figures are to replace once they have.
+  to 3). The benches have not run on 0.6.0 or 0.6.1 (session 2, 47 minutes
+  on 2026-11-21); put off on 2026-12-15 until the item above is closed,
+  since it changes them.
 - **The writer's late own values**, seen in the properties bench of phase 2,
   are not traced to their source ([phase3.md](phase3.md)). A Phase 4
   criterion of [DESIGN.md](DESIGN.md). It needs session 2's data, then work.

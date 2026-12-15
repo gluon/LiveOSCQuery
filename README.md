@@ -368,7 +368,7 @@ The figures below were measured before the common schema was served beside
 the object model (2026-11-25): the tree now holds more leaves, about one more
 per device parameter, so a full reading and `LISTEN` on everything cost more
 than they say. They are to measure again. The bundled library is 0.6.1 since
-2026-12-14; nothing has been measured in Live on it yet.
+2026-12-14; these figures have not been measured on it yet.
 
 Measured inside Live 12.4.16, on an Apple M1 Max, macOS 15.7.7, on mains
 power, with the bundled library at 0.5.3 as server and client: the device
@@ -488,10 +488,11 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 ## Status
 
 - Core: prism-oscquery 0.6.1 (MIT), bundled under `vendor/prism-oscquery`
-  since 2026-12-14; tested outside Live, not yet in Live. 0.6.0, bundled
-  from 2026-12-03, ran in Live once, 2026-12-11: a client listening to
-  every leaf held the device's HTTP replies for seconds, which 0.6.1 fixes
-  (`tests/test_core_061.py`). On 0.6.0 the phase 1 bench against
+  since 2026-12-14, run in Live on 2026-12-15. A client listening to every
+  leaf no longer holds the device's HTTP replies, as it did on 0.6.0. Not
+  solved: for about 53 s after two such clients connect, on 31,487 leaves,
+  changes arrive late (about 0.7 s) and some are lost
+  ([docs/checks/offline.md](docs/checks/offline.md), Run so far). On 0.6.0 the phase 1 bench against
   `tools/fake_live.py` proved the same 4 of its 8 criteria as on 0.5.3
   (the other 4 are not proven against the fake on either core). The server takes the
   listeners, the writes and the echo rule from its extension points; the tree
@@ -521,11 +522,10 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
   [docs/acceptance.md](docs/acceptance.md). What is left before it is
   published, checks by hand and work not done, one list:
   [docs/release-notes-0.1.0.md](docs/release-notes-0.1.0.md), Not ready yet.
-  In short (2026-12-14): the archive, the settings and the schema passed in
-  Live on 0.5.3, and again on 0.6.0 (2026-12-11), where the phase 1 bench
-  stopped; on 0.6.1, which fixes it, nothing has run in Live yet. Left:
-  that session again on 0.6.1, the benches on 0.6.1, Max on a large set, the Inspector checks and a real network
-  change. TouchDesigner is not tested yet and blocks nothing. The checks
+  In short (2026-12-15): the archive, the settings and the schema passed in
+  Live on 0.6.1. Left: the late changes above, then the phase 1 to 3
+  benches on 0.6.1, Max on a large set, the Inspector checks and a real
+  network change. TouchDesigner is not tested yet and blocks nothing. The checks
   in order: [docs/checks/before-0.1.0.md](docs/checks/before-0.1.0.md).
   Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
   their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19;

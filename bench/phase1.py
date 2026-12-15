@@ -87,7 +87,11 @@ def f32(x):
 
 
 class SilentClient(OscQueryClient):
-    """The core's client, except that it sends no LISTEN."""
+    """The core's client, except that it sends no LISTEN, nor the reading that
+    follows each LISTEN since 0.6.0: its answer is a value it asked for."""
+
+    def __init__(self, **options):
+        super().__init__(read_after_listen=False, **options)
 
     def _do(self, actions):
         super()._do([a for a in actions if not (isinstance(a, SendText) and '"LISTEN"' in a.text)])
@@ -211,7 +215,9 @@ class Bench:
         status_tree, tree = http_json(host, port, "/")
         _, info = http_json(host, port, "/?HOST_INFO")
         status_value, value = http_json(host, port, TEMPO + "?VALUE")
-        node = tree["CONTENTS"]["tempo"] if tree and "tempo" in tree.get("CONTENTS", {}) else {}
+        node = tree or {}
+        for name in TEMPO.strip("/").split("/"):
+            node = node.get("CONTENTS", {}).get(name, {})
         spec = A.parameters.get(TEMPO)
         live_tempo = self.live("result = song.tempo")
         ok = (status_tree == 200 and node.get("TYPE") == "f" and node.get("ACCESS") == 3
@@ -321,7 +327,7 @@ class Bench:
                           (f"; summed up in Log.txt: {' + '.join(summed)} listener changes" if summed else "")
                           + (f"; Live then holds {holds}" if held is not None else "")))
         state = self.live("result = sorted(app.live.listeners)")
-        first = [line for line in tail.ours() if "listener added /tempo" in line][:1]
+        first = [line for line in tail.ours() if f"listener added {TEMPO}" in line][:1]
         self.verdict(criterion,
                      all(ok for _, ok, _, _ in steps) and bool(first) and state == [] and not [c for c in others if TEMPO in c.get("LISTEN", [])],
                      first + [f"{what}: {'as expected' if ok else 'NOT as expected'}: {lines or 'no listener line'}{more}"

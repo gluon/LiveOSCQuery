@@ -2,8 +2,9 @@
 
 Written 2026-12-06 for Julien Bayle at the Mac, on the branch
 `void/release-0.1.0`, core prism-oscquery 0.6.1 since 2026-12-14. Session 1
-ran on 0.6.0 in Live, 2026-12-11, and its phase 1 bench stopped, which 0.6.1
-fixes; nothing below has run on 0.6.1 in Live yet. Six sessions, each standing alone; do them in this order,
+ran on 0.6.1 in Live, 2026-12-15: all passed but its phase 1 bench
+([offline.md](offline.md), Run so far); session 2 waits for what it found
+([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking). Six sessions, each standing alone; do them in this order,
 since a later one counts on the earlier ones passing. Note each result in
 [../acceptance.md](../acceptance.md), Record, with the commit.
 
@@ -31,7 +32,7 @@ file"). Live's dialogs are yours to answer.
    It goes back in section 7.
 3. Check disk space: `df -h /`. Expected: 5 GB or more free.
 
-## 1. The automated offline run, about 45 minutes
+## 1. The automated offline run, about 10 minutes plus your answers
 
 Install from the archive, the settings, the guid and `guid_from_file`, the
 schema, the phase 1 bench on the installed copy
@@ -54,7 +55,7 @@ puts Remote Scripts and the settings back.
    phase 1 bench (see section 2, step 4, on "no freeze and no exception").
 5. If it stopped: quit Live, then `$PY tools/offline_auto.py --restore`.
 
-## 2. The phase 1 to 3 benches, about 153 minutes
+## 2. The phase 1 to 3 benches, about 50 minutes (47 on 2026-11-21)
 
 The figures of 0.5.3 measured again on 0.6.1, and the late own values of the
 properties bench. Do not touch Live while it runs.
