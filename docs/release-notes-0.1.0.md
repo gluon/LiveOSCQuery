@@ -105,8 +105,11 @@ Live on 2026-12-15 (below).
   from its tag, `tests/test_core_060.py`, every test outside Live green.
 - The core moved to prism-oscquery 0.6.1, 2026-12-14: vendored byte for byte
   from its tag `v0.6.1` (`61db842`), which fixes the cause of F below.
-  `tests/test_core_061.py`, 2 tests, both failing on 0.6.0; the 181 tests
-  outside Live green, under the bench lock. Outside Live, Live's GIL
+  `tests/test_core_061.py`, 2 tests, both failing on 0.6.0; 181 tests
+  outside Live run green, under the bench lock, the 4 of the archive
+  skipped, its files not being committed yet. Run on 2026-12-16, on
+  `5ddade5`: 184 of 185 green, one of the archive's still expecting 0.6.0;
+  the test is corrected. Outside Live, Live's GIL
   emulated, 31,487 leaves, a client listening to every leaf: `GET /` 0.52
   and 0.58 s, against 0.41 s on 0.5.1 and 3.7 to 4.3 s on 0.6.0.
 - The phase 1 bench against the installed copy (`checks/install.md`, step
