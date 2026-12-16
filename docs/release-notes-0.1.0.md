@@ -171,8 +171,8 @@ Live on 2026-12-15 (below).
 
 ### Blocking
 
-- **Changes arrive late, and some are lost, for about 53 s after two clients
-  that listen to everything connect.** In Live on 0.6.1, 2026-12-15, base
+- **Changes arrive late for about 53 s after two clients that listen to
+  everything connect**, and some are replaced by later ones on the way. In Live on 0.6.1, 2026-12-15, base
   set, 31,487 leaves: a write reaches the other client after 420 to 1,095 ms
   at the median, against 57 to 78 ms, and up to 5 of 20 never do (14 of 20 in the first
   4 s). The cause
@@ -181,7 +181,12 @@ Live on 2026-12-15 (below).
   off, none of this, and it ends when the last reading is answered. A client
   that listens to a few addresses sends as many readings and was not
   measured. 0.6.1 let HTTP through during the readings; it did not make them
-  cheap. Where to fix it, the core or the clients, is not decided.
+  cheap. prism-oscquery 0.6.2, written and not released, has its client read
+  them in one request. Tried in Live on 2026-12-16, for the clients alone:
+  read in 1.6 and 2.7 s against 54.6 s, 61 to 77 ms at the median after the
+  first 4 s, no write lost ([checks/offline.md](checks/offline.md), Run so
+  far). Left: its release and its bundling here, Julien Bayle's decisions,
+  then the phase 1 bench in Live with its clients as they are by default.
 - **The performance figures.** The README's figures, and the 48 MB and 3 s
   above, were measured before 0.6.0 (on 0.5.3, 2026-11-21, for the phases 1
   to 3). The benches have not run on 0.6.0 or 0.6.1 (session 2, 47 minutes

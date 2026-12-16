@@ -118,6 +118,30 @@ not committed, rebuilt from the printed lines).
   25 changes of 25, 62 ms at the median. With its clients as they are by
   default it has not been run again
   ([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking).
+- The clients of prism-oscquery 0.6.2, not released (its branch
+  `prism/0.6.2`, `dfcf12a`), 2026-12-16, 22:11 to 22:17, commit 21f8f8b, the
+  device still on 0.6.1, Live 12.4.16, nobody at the Mac, a copy of the base
+  set: past 256 leaves, a client reads what it listens to again in one
+  `GET` of their container, not one by one. Same trace as above, one write
+  every 200 ms (`bench/out/diag-0.6.2-20261216-2212.log`, not committed):
+
+  | Clients | Every value read again after | Write to the second client, median, first 4 s | Then, while they read | Once read |
+  | :- | -: | -: | -: | -: |
+  | 0.6.1 | 54.6 s | 1,795 ms | 221 to 821 ms | 69 to 76 ms |
+  | 0.6.2, first run | 2.7 s | 100 ms | | 61 to 75 ms |
+  | 0.6.2, second run | 1.6 s | 79 ms | | 64 to 77 ms |
+  | 0.6.2, not reading | | 82 ms | | 69 to 86 ms |
+
+  No write was lost: each one the second client did not receive was replaced
+  by a later one (0.6.1: 12 of 20 in the first 4 s, then 0 to 4 of 19 or 20;
+  0.6.2: 2 of 20 in the first 4 s of the first run, then none). The worst
+  delay in the first 4 s: 2,026 ms on 0.6.1; 613 and 271 ms on 0.6.2, 250 ms
+  without reading. At the end of each run both clients held the values of
+  `GET /`, 24,528 of them, but for the 3 or 4 `performance_impact`, which
+  move all the time. The tree held 31,434 leaves in the four runs, not the
+  31,487 that the same set gave on the other openings: not explained. Not
+  measured: a client that listens to a few addresses; a value changed in
+  Live between the reading of the tree and the `LISTEN`.
 - An earlier try the same day, 17:50, stopped at question 1 when the Mac
   went to sleep; its result is not counted.
 
