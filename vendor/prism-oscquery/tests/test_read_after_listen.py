@@ -385,3 +385,245 @@ def test_an_answer_lets_the_next_reading_held_go_at_once(demo_tree, demo_host_in
         assert len(asked) - answered == min(2, len(every) - answered)   # the window stays full, no tick between
         now += 0.01
     assert asked == every
+
+
+# -- many leaves: their container read once, not one reading per leaf (0.6.2) ------
+
+from prism_oscquery import session as session_module  # noqa: E402
+from prism_oscquery.session import NOT_MODIFIED  # noqa: E402
+
+MANY = 600
+
+
+def many(n=MANY, value=0.5, at=lambda i: f"/t/{i // 100}/v{i:05d}"):
+    root = {"FULL_PATH": "/", "CONTENTS": {}}
+    for i in range(n):
+        node, path = root, ""
+        *containers, name = at(i).strip("/").split("/")
+        for c in containers:
+            path += "/" + c
+            node = node["CONTENTS"].setdefault(c, {"FULL_PATH": path, "CONTENTS": {}})
+        node["CONTENTS"][name] = {"FULL_PATH": at(i), "TYPE": "f", "ACCESS": 3,
+                                  "VALUE": [value(i) if callable(value) else value]}
+    return root
+
+
+INFO = {"NAME": "d", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"LISTEN": True, "OSC_STREAMING": True}}
+
+
+def opened(tree, etag=None, **kw):
+    """A session connected to a device of that tree; what it sent at the opening."""
+    s = Session(read_after_listen=True, **kw)
+    s.connect(LAN, 7002, now=0)
+    s.on_fetch("host_info", True, json.dumps(INFO), now=0.1)
+    applied_from(s.on_fetch("tree", True, json.dumps(tree), now=0.2, etag=etag))
+    return s, s.on_ws_open(now=0.3)
+
+
+def applied_from(actions):
+    return dict(u for a in of(actions, SetValues) for u in a.updates)
+
+
+def answer(s, actions, now, value=0.5):
+    """The device answers every reading of `actions`; what the session then asks."""
+    out = []
+    for r in reads(actions):
+        out += s.on_ws_text(json.dumps({"FULL_PATH": path_of(r), "VALUE": [value]}), now=now)
+    return out
+
+
+def every_value(s, now, frames=10):
+    got = {}
+    for i in range(frames):
+        got.update(applied(s, now + i / 60))
+    return got
+
+
+def test_many_leaves_are_read_in_one_reading_once_their_listens_are_applied():
+    s, a = opened(many())
+    listens = [json.loads(t.text)["DATA"] for t in of(a, SendText) if t.text.startswith("{")]
+    assert len(listens) == MANY
+    assert len(reads(a)) == 2                       # the first leaf, and the one behind the last LISTEN
+    assert of(a, SendText)[-1].text == listens[-1] + "?VALUE&FULL_PATH"
+    assert of(a, Fetch) == []                       # not before the LISTEN are applied
+    asked = of(answer(s, a, 0.4), Fetch)
+    assert [(f.purpose, f.path, f.query) for f in asked] == [("values", "/t", None)]
+    s.on_fetch("values", True, json.dumps(many(value=lambda i: i / 1000)), now=0.5, path="/t", attempt=s.attempt)
+    got = every_value(s, 0.5)
+    assert len(got) == MANY
+    assert got["/t/0/v00000"] == (0.5,)             # read alone, first
+    # the last one too, answered 0.5 before its container was read: the container is newer
+    assert all(got[f"/t/{i // 100}/v{i:05d}"] == (i / 1000,) for i in range(1, MANY))
+    assert s.listen_reads_left() == 0
+
+
+def test_a_write_waits_behind_few_readings_whatever_the_tree():
+    """The readings waiting on the WebSocket are what a write of the session,
+    and a value of the device, wait behind: 256 of them were 0.4 to 1.1 s."""
+    for n in (200, 5000):
+        s, a = opened(many(n))
+        waiting = len(reads(a))
+        for i in range(20):
+            waiting += len(reads(s.flush_out(0.31 + i / 60)))
+        assert waiting <= 32, n
+
+
+def test_a_value_or_a_write_since_the_listens_wins_over_the_reading_of_the_container():
+    s, a = opened(many())
+    a = answer(s, a, 0.4)
+    s.on_ws_binary(encode_message("/t/0/v00003", [0.9], "f"), now=0.41)      # the device's
+    s.user_change("/t/0/v00004", [0.8])                                     # ours, sent
+    s.flush_out(0.42)
+    assert every_value(s, 0.43, 1) == {"/t/0/v00003": (pytest.approx(0.9),), "/t/0/v00000": (0.5,),
+                                       "/t/5/v00599": (0.5,)}
+    s.on_fetch("values", True, json.dumps(many(value=0.1)), now=0.5, path="/t", attempt=s.attempt)
+    s.on_ws_binary(encode_message("/t/0/v00005", [0.7], "f"), now=0.51)      # between the reply and the frame
+    s.user_change("/t/0/v00006", [0.6])                                     # ours, in the frame
+    got = every_value(s, 0.52)
+    assert "/t/0/v00003" not in got and "/t/0/v00004" not in got and "/t/0/v00006" not in got
+    assert got["/t/0/v00005"] == (pytest.approx(0.7),)
+    assert got["/t/0/v00007"] == (0.1,)
+    assert len(got) == MANY - 4                     # nor the first leaf, read alone and applied before
+
+
+def test_a_device_unchanged_since_its_tree_answers_without_it_and_a_kept_leaf_gets_its_value():
+    """At a reconnection the tree read again gives no value to the leaves the
+    session kept: the reading after LISTEN does, from that tree when the
+    device says nothing changed since."""
+    two = lambda i: f"/{'ab'[i % 2]}/v{i:05d}"  # noqa: E731
+    s, a = opened(many(at=two), etag='"1"')
+    asked = of(answer(s, a, 0.4), Fetch)
+    assert [(f.path, f.etag) for f in asked] == [("/", '"1"')]
+    s.on_fetch("values", True, NOT_MODIFIED, now=0.5, attempt=s.attempt)
+    every_value(s, 0.5)
+    s.on_ws_close(1.0)
+    s.tick(5.0)                                     # a new attempt
+    s.on_fetch("host_info", True, json.dumps(INFO), now=5.1)
+    s.on_fetch("tree", True, json.dumps(many(at=two, value=0.25)), now=5.2, etag='"2"')
+    a = s.on_ws_open(5.3)
+    asked = of(answer(s, a, 5.4, 0.25), Fetch)
+    assert [(f.path, f.etag) for f in asked] == [("/", '"2"')]
+    s.on_fetch("values", True, NOT_MODIFIED, now=5.5, attempt=s.attempt)
+    got = every_value(s, 5.5)
+    assert len(got) == MANY and set(got.values()) == {(0.25,)}
+
+
+def test_a_container_that_cannot_be_read_is_asked_again_then_its_leaves_one_by_one():
+    s, a = opened(many())
+    f = of(answer(s, a, 0.4), Fetch)[0]
+    assert of(s.on_fetch("values", False, "timed out", now=0.5, path=f.path, attempt=s.attempt), Fetch) == []
+    assert s.state == "connected"
+    again = of(s.tick(1.6), Fetch)
+    assert [g.purpose for g in again] == ["values"]
+    a = s.on_fetch("values", True, "not json", now=1.7, path=f.path, attempt=s.attempt)
+    assert s.state == "connected"
+    asked, now = reads(a), 1.8
+    assert len(asked) == 32
+    seen = set()
+    while a:
+        seen |= {path_of(r) for r in reads(a)}
+        a = answer(s, a, now, 0.125)
+        now += 0.01
+    got = every_value(s, now)
+    assert got.pop("/t/0/v00000") == (0.5,)         # read alone, first
+    assert len(seen) == len(got) == MANY - 1 and set(got.values()) == {(0.125,)}
+
+
+def test_many_leaves_of_a_device_silent_on_the_websocket_are_read_in_one_reading():
+    """One HTTP reading per leaf, eight at a time, took minutes."""
+    s, a = opened(many())
+    assert of(s.tick(1.2), Fetch) == []
+    a = s.tick(1.4)                                 # no answer: over HTTP
+    assert {f.purpose for f in of(a, Fetch)} == {"listened"}
+    a = s.tick(2.5)
+    assert [(f.purpose, f.path) for f in of(a, Fetch)] == [("values", "/t")]
+
+
+def test_leaves_too_few_for_their_container_are_read_one_by_one():
+    s = Session(read_after_listen=True, listening="none")
+    s.connect(LAN, 7002, now=0)
+    s.on_fetch("host_info", True, json.dumps(INFO), now=0.1)
+    s.on_fetch("tree", True, json.dumps(many(6000)), now=0.2)
+    s.on_ws_open(0.3)
+    few = [f"/t/{i // 100}/v{i:05d}" for i in range(0, 6000, 20)]
+    assert len(few) == 300
+    a, now, seen = s.listen(few), 0.4, set()
+    while a:
+        assert of(a, Fetch) == []
+        seen |= {path_of(r) for r in reads(a)}
+        a = answer(s, a, now)
+        now += 0.01
+    assert seen == set(few) == set(applied(s, now)) and s.listen_reads_left() == 0
+
+
+def test_a_lost_connection_asks_for_nothing_more():
+    s, a = opened(many())
+    s.on_ws_close(0.35)
+    assert [f for f in of(s.tick(0.4), Fetch) if f.purpose == "values"] == []
+
+
+def test_the_values_of_a_container_are_applied_a_batch_per_frame():
+    s, a = opened(many(3000))
+    for i in range(5):
+        a += s.flush_out(0.31 + i / 60)
+    f = of(answer(s, a, 0.5), Fetch)[0]
+    s.on_fetch("values", True, json.dumps(many(3000, value=0.1)), now=0.6, path=f.path, attempt=s.attempt)
+    sizes = [len(applied(s, 0.6 + i / 60)) for i in range(4)]
+    assert max(sizes) <= session_module.LISTEN_BATCH + 2 and sum(sizes) >= 3000
+
+
+def test_the_readings_left_never_count_zero_while_their_container_is_chosen():
+    """listen_reads_left() is read from a host's thread: on 342,992 leaves the
+    choice of the container takes long enough for it to see none left."""
+    seen = []
+
+    class Watched(dict):
+        def __iter__(self):
+            seen.append(s.listen_reads_left())
+            return super().__iter__()
+    s, a = opened(many())
+    s.specs = Watched(s.specs)
+    s._lr_group, s._lr_getting, s._lr_path = dict(s._lr_getting), {}, None
+    s._lr_barrier = s._lr_get_at = None
+    s._lr_waiting = {}
+    s._lr_close()
+    assert seen and min(seen) > 256
+
+
+def test_the_values_of_a_client_reach_another_while_both_read_after_listen(monkeypatch):
+    """Two clients that listen to everything on a device that takes its time
+    for each reading, as in a host that keeps the GIL: a write of one reaches
+    the other as fast as without the readings, and none is missed."""
+    from prism_oscquery.server import Server as Core
+    query = Core._ws_query
+
+    def slow(self, client, text):
+        time.sleep(0.001)
+        return query(self, client, text)
+    monkeypatch.setattr(Core, "_ws_query", slow)
+    server = OscQueryServer("dev", http_port=0, osc_port=0, listen="localhost", announce=False)
+    with server.batch():
+        server.add_float("/live", 0.0)
+        for i in range(6000):
+            server.add_float(f"/p/{i // 100}/v{i}", 0.5)
+    server.start()
+    a, b = (OscQueryClient(host="127.0.0.1", port=server.http_port, name=n) for n in "ab")
+    got = {}
+    b.on_change("/live", lambda address, values: got.setdefault(round(values[0], 3), time.monotonic()))
+    try:
+        a.start(), b.start()
+        assert a.wait_connected(20) and b.wait_connected(20)
+        assert until(lambda: server.listeners("/live") == 2, 10)
+        late = []
+        for i in range(1, 21):          # the next one once this one came: two writes of a tick are one value
+            t = time.monotonic()
+            a.set("/live", i / 100)
+            assert until(lambda: round(i / 100, 3) in got, 5.0), f"{i / 100} never came"
+            late.append(got[round(i / 100, 3)] - t)
+            time.sleep(0.05)
+        late.sort()
+        assert late[len(late) // 2] < 0.15, late
+    finally:
+        a.close()
+        b.close()
+        server.close()

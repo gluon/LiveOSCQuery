@@ -733,7 +733,7 @@ def scenario_listen_reads(args):
                 time.sleep(0.25)
             listened = time.perf_counter()
             s = client.session
-            while on and (s._lr_waiting or s._lr_http or s._lr_reading or s._lr_held) and time.perf_counter() - start < 900:
+            while on and s.listen_reads_left() and time.perf_counter() - start < 900:
                 time.sleep(0.25)
             answered = time.perf_counter()
             stats = server.ask("stats")

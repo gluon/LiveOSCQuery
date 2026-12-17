@@ -1,10 +1,11 @@
 # Before 0.1.0: the checks in Live, in order
 
 Written 2026-12-06 for Julien Bayle at the Mac, on the branch
-`void/release-0.1.0`, core prism-oscquery 0.6.1 since 2026-12-14. Session 1
+`void/release-0.1.0`, core prism-oscquery 0.6.2 since 2026-12-17. Session 1
 ran on 0.6.1 in Live, 2026-12-15: all passed but its phase 1 bench
-([offline.md](offline.md), Run so far); session 2 waits for what it found
-([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking). Six sessions, each standing alone; do them in this order,
+([offline.md](offline.md), Run so far), whose late changes 0.6.2 is for
+([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking). Session
+2 is the next, on 0.6.2. Six sessions, each standing alone; do them in this order,
 since a later one counts on the earlier ones passing. Note each result in
 [../acceptance.md](../acceptance.md), Record, with the commit.
 
@@ -57,7 +58,7 @@ puts Remote Scripts and the settings back.
 
 ## 2. The phase 1 to 3 benches, about 50 minutes (47 on 2026-11-21)
 
-The figures of 0.5.3 measured again on 0.6.1, and the late own values of the
+The figures of 0.5.3 measured again on 0.6.2, and the late own values of the
 properties bench. Do not touch Live while it runs.
 
 1. Open the base set
@@ -65,7 +66,7 @@ properties bench. Do not touch Live while it runs.
    LiveOSCQuery selected as the Control Surface.
 2. Take the lock for 3 hours:
    ```
-   mkdir "$K" && printf 'session=JB\nmotif=LiveOSCQuery 0.1.0: step2 benches on 0.6.1\npid=%s\nhote=%s\ndebut=%s\nfin=%s\n' $$ "$(hostname -s)" $(date +%s) $(( $(date +%s) + 10800 )) > "$K/owner"
+   mkdir "$K" && printf 'session=JB\nmotif=LiveOSCQuery 0.1.0: step2 benches on 0.6.2\npid=%s\nhote=%s\ndebut=%s\nfin=%s\n' $$ "$(hostname -s)" $(date +%s) $(( $(date +%s) + 10800 )) > "$K/owner"
    ```
 3. `PY=$PY tools/step2_benches.sh --dry-run`, then `PY=$PY tools/step2_benches.sh`.
    Expected: each run timed, the JSON of each in `bench/out/`, no `STOPPED`.

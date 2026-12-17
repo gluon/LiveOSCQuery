@@ -12,6 +12,80 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-17
+
+A client that listens to a large tree no longer delays the live values while it
+reads again what it listens to.
+
+### Fixed
+
+- Client: with the reading after `LISTEN` (`read_after_listen`, the default
+  since 0.6.0), the writes of a client and the values of the device waited
+  behind up to 256 readings in the same WebSocket (all of them in 0.6.0), as
+  long as there were leaves to read: in Ableton Live, two clients that listen
+  to 31,487 leaves, a write of one reached the other 420 to 1,095 ms later
+  (p50 per 4 s) for about 53 s, against 57 to 78 ms without the reading. Past
+  256 leaves listened to at once (`Session.listen_reads_each`), they are now
+  read together: one reading on the WebSocket behind the last `LISTEN`, whose
+  answer says that all are applied, then one `GET` of the smallest container
+  that holds them, with the tree's `ETag` when that is `/`. A leaf whose value
+  came meanwhile, or that this client wrote, keeps it. Up to 256 leaves, they
+  are still read one by one, at most 32 waiting for their answer at once (256
+  in 0.6.1). What the reading is for is kept: a value the device changed
+  between the reading of the tree and the `LISTEN`, or while the client was
+  away, reaches it.
+
+  Measured outside Live, two clients in one process on a server of 31,487
+  leaves whose host thread keeps the GIL 30 ms and gives it 0.2 ms, one write
+  every 200 ms, three runs each, alternated; Apple M1 Max, Python 3.11, other
+  programs running:
+
+  | | 0.6.1 | 0.6.1, `read_after_listen=False` | 0.6.2 |
+  | :- | -: | -: | -: |
+  | a write reaches the other client, p50, first 4 s | 421 to 471 ms | 80 to 86 ms | 317 to 445 ms |
+  | then, until the readings end | 199 to 310 ms | 64 to 78 ms | 55 to 75 ms |
+  | every reading applied, after the connection | 32.6 to 33.9 s | | 4.4 to 5.0 s |
+  | leaves changed at the first `LISTEN` left stale, of 303 | 0 | 303 | 0 |
+  | writes lost | 0 | 0 | 0 |
+
+  What remains in the first 4 s, about 0.3 to 0.5 s late for 1.5 s, comes at the
+  time the device writes its namespace again for each client. With the GIL kept 9.8 ms, two runs
+  each: 166 to 192 ms, 37 to 39 ms and 55 to 59 ms in the first 4 s.
+
+  Measured in Ableton Live 12.4.16, two clients that listen to 31,434 leaves,
+  the device on 0.6.1 and only the clients changed, one write every 200 ms, one
+  run of 0.6.1 and of `read_after_listen=False`, two of 0.6.2:
+
+  | | 0.6.1 | 0.6.2, `read_after_listen=False` | 0.6.2 |
+  | :- | -: | -: | -: |
+  | a write reaches the other client, p50, first 4 s | 1,795 ms | 82 ms | 100 and 79 ms |
+  | the latest, first 4 s | 2,026 ms | 250 ms | 613 and 271 ms |
+  | p50 per 4 s after that, while the readings last | 221 to 821 ms | | |
+  | p50 per 4 s after that, the readings ended | 69 to 76 ms | 69 to 86 ms | 61 to 77 ms |
+  | every reading applied | 54.6 s | | 2.7 and 1.6 s |
+  | writes lost | 0 | 0 | 0 |
+
+  A write that did not reach the other client was replaced by a later one of
+  the same leaf: 12 of 20 in the first 4 s in 0.6.1, 2 then 0 of 20 in 0.6.2.
+  Not measured in Live: a value changed between the reading of the tree and
+  the `LISTEN`, and a device on 0.6.2.
+- Client: a device that answers no query on the WebSocket had each leaf read
+  over HTTP, eight at a time, which took minutes on a large tree: past 256
+  leaves, their container is read once.
+
+### Added
+
+- `Session.listen_reads_left()`: how many values read after `LISTEN` are still
+  to come or to apply.
+
+### Known limits
+
+- On 342,992 leaves without a GIL constraint, nothing is gained: the last
+  changed value comes 24.7 s after the connection of two clients in one
+  process, as in 0.6.1 (24.5 to 24.8 s), and on a device unchanged since, one
+  client holds every value after 14.0 to 14.1 s, against 9.6 to 9.8 s
+  (`benches/large_tree.md`).
+
 ## [0.6.1] - 2026-12-12
 
 A device's HTTP queries no longer wait behind the readings that a client

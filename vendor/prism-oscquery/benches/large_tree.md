@@ -266,3 +266,27 @@ gap is over 150 ms in three runs of four, against one in four. With the
 readings held until the client's next tick (60 per second, 256 each), as at
 982e25e, they ended after 22.6 to 22.7 s; the scenario did not wait for them
 before f577686.
+
+## The reading of the container (0.6.2)
+
+The same command, the code of 0.6.2, two runs, load 4.8 to 5.0; 0.6.1 is the
+table above, not run again that day. Past 256 leaves, 0.6.2 reads what it
+listens to with one reading on the WebSocket and one `GET /`, here answered
+304. Times from the connection, reading on:
+
+| Version | Every `LISTEN` applied | Every answer held | Over the WebSocket | Server's tick p95, max | Host thread, max gap |
+| :- | -: | -: | -: | -: | -: |
+| 0.6.2 | 5.6 to 5.7 s | 14.0 to 14.1 s | 2 | 18.9 to 19.4 ms, 65.9 to 68.3 ms | 131 to 164 ms |
+
+The values are applied 1,024 per tick, which takes 5.6 s of it for 342,992
+leaves. In 0.6.1 they were applied as the answers came, along with the
+`LISTEN`.
+
+Two clients in one process on a device that changes 301 leaves at the first
+`LISTEN`, one write every 200 ms, two runs each alternated: every changed value
+held after 24.7 s, against 24.5 to 24.8 s in 0.6.1; a write reaches the other
+client in 112 to 150 ms (p50 per 4 s) over the first 8 s in both versions, then
+in 57 to 99 ms from 12 to 20 s, while the namespace is read again, against 39
+to 46 ms; none is lost. In one run of 0.6.2, 21 writes of 38
+between 4 and 12 s came to the client in the same tick as the next one, which
+replaced them; the cause is not established.

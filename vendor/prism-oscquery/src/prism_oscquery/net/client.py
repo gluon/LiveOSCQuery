@@ -52,6 +52,7 @@ from . import discovery as discovery_mod
 from .host import RATE, Closed, Host, Outgoing, closed, flat, log, zeroconf_installed  # noqa: F401
 from .server import _Udp
 
+DOCUMENTS = ("tree", "node", "values")     # the readings whose reply is a namespace, large on a large device
 KEEPALIVE = 5.0             # seconds between two pings to the device
 KEEPALIVE_TIMEOUT = 15.0    # seconds without any frame from the device, once it answered a ping
 
@@ -408,15 +409,15 @@ class OscQueryClient(Host):
             loop.call_soon_threadsafe(lambda: self.session.progress(time.monotonic()))
         # two HTTP connections at most (R9, JB): one at a time for the tree, one at a time for the
         # values, HOST_INFO and the commands, each lane in the order asked
-        lane = self._lanes.setdefault("tree" if a.purpose in ("tree", "node") else "values", asyncio.Lock())
+        lane = self._lanes.setdefault("tree" if a.purpose in DOCUMENTS else "values", asyncio.Lock())
         opened = self._http
         async with lane:
             ok, body, tag = await loop.run_in_executor(
                 None, lambda: http_fetch(prefer_ipv4(a.host, a.port), a.port, target, self.session.timeout,
                                          progress, a.etag, opened))
-        with collector_paused() if ok and isinstance(body, str) and a.purpose in ("tree", "node") \
+        with collector_paused() if ok and isinstance(body, str) and a.purpose in DOCUMENTS \
                 else contextlib.nullcontext():
-            if ok and isinstance(body, str) and a.purpose in ("tree", "node"):
+            if ok and isinstance(body, str) and a.purpose in DOCUMENTS:
                 body = await loop.run_in_executor(None, _decoded, body)
             actions = self.session.on_fetch(a.purpose, ok, body, time.monotonic(), a.path or "/", a.attempt, tag)
             self.session.progress(time.monotonic())     # reading the reply took the host its own time

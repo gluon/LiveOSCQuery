@@ -118,8 +118,9 @@ not committed, rebuilt from the printed lines).
   25 changes of 25, 62 ms at the median. With its clients as they are by
   default it has not been run again
   ([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking).
-- The clients of prism-oscquery 0.6.2, not released (its branch
-  `prism/0.6.2`, `dfcf12a`), 2026-12-16, 22:11 to 22:17, commit 21f8f8b, the
+- The clients of prism-oscquery 0.6.2, not yet released then (its branch
+  `prism/0.6.2`, `dfcf12a`, whose `src/` and `tests/` are those of the tag
+  `v0.6.2`, `655d233`, bundled here 2026-12-17), 2026-12-16, 22:11 to 22:17, commit 21f8f8b, the
   device still on 0.6.1, Live 12.4.16, nobody at the Mac, a copy of the base
   set: past 256 leaves, a client reads what it listens to again in one
   `GET` of their container, not one by one. Same trace as above, one write

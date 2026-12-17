@@ -203,16 +203,27 @@ and stayed stale on the client until the device changed it again (0.6.0 fixes
 it). With `read_after_listen`, each `LISTEN` of a leaf that has a value (not a
 pulse, not `ACCESS` 2) is followed on the same WebSocket by
 `<address>?VALUE&FULL_PATH`, which the device answers once it has applied the
-`LISTEN`, as libossia's server does. At most 256 readings wait for their
-answer at once (`Session.listen_reads_ws`, 0.6.1); the others are held and go
-in order as answers come, ahead of the next `LISTEN`. The answer is matched
+`LISTEN`, as libossia's server does. At most 32 readings wait for their
+answer at once (`Session.listen_reads_ws`; 256 in 0.6.1); the others are held
+and go in order as answers come, ahead of the next `LISTEN`: a write of this
+client, and the values of the device, wait behind them. The answer is matched
 to its reading by its `FULL_PATH`, never by its rank, and dropped when a value
 of that leaf came first or when this client wrote it since the reading: both
 are newer. A device that answers nothing on the WebSocket within 1 s of the
 first reading (a server with `proposal_only`, which has no such query) is read
 over HTTP, `?VALUE`, eight readings at a time; a reading left unanswered for
-5 s is asked over HTTP once. It costs one more text frame each way per leaf
-listened to (`benches/large_tree.md`, `listen_reads`).
+5 s is asked over HTTP once.
+
+Past 256 leaves listened to at once (`Session.listen_reads_each`, 0.6.2), they
+are read together instead, so that the readings of a large tree hold neither
+the writes nor the values: one reading on the WebSocket behind the last
+`LISTEN`, whose answer says that all are applied, then one `GET` of the
+smallest container that holds them, with the tree's ETag when that is `/` (a
+device unchanged since answers 304). A leaf whose value came meanwhile, or that
+this client wrote, keeps it; 1,024 values at most are applied per tick. Leaves
+fewer than one in eight of their container are read one by one, and so are
+those of a container that could not be read twice.
+`Session.listen_reads_left()` is how many values are still to come or to apply.
 
 On each reconnection the client reads the whole tree again, unless the device
 answers its `ETag` with 304, and keeps the parameters whose type did not change.
@@ -330,8 +341,9 @@ arguments, the index is made again from every key of `leaves`.
 
 `Session(read_after_listen=False)`: the core's session sends nothing after a
 `LISTEN` unless the host asks for it (0.6.0); its readings over HTTP are
-`Fetch` actions of purpose `"listened"`, handed back to `on_fetch()` as the
-others.
+`Fetch` actions of purpose `"listened"`, and `"values"` for a container (0.6.2,
+with an `etag` when it is `/`: the body of a 304 is `NOT_MODIFIED`), handed
+back to `on_fetch()` as the others.
 
 Since 0.6.0, a value of the device that does not suit the type of its leaf (a
 string for a float leaf, a number no int32 holds for an int leaf) is ignored

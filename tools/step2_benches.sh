@@ -1,5 +1,5 @@
 #!/bin/bash
-# Point 4, step 2: the phase 1, 2 and 3 benches on the bundled core (0.6.1 since
+# Point 4, step 2: the phase 1, 2 and 3 benches on the bundled core (0.6.2 since
 # 2026-12-14; the figures of 2026-11-21 are 0.5.3's), in the order
 # and with the arguments the 0.4.0 figures were taken with, so the tables compare.
 #

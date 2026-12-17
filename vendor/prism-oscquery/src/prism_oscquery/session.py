@@ -105,22 +105,40 @@ port: the host reads the socket and hands every datagram to on_udp().
 
 A device sends nothing for a leaf nobody listens to: a value it changes between
 the reading of the tree and the moment a LISTEN reaches it is never sent. With
-read_after_listen, each LISTEN of a leaf that has a value is followed, on the
-same WebSocket, by `<address>?VALUE&FULL_PATH`, which the device answers once
-the LISTEN is applied. LISTEN_READS_WS readings at most wait for their answer
-at once: the others are held, and go in order as answers come, ahead of the
-next LISTEN. A device then answers a few at a time, not one per leaf of the
-tree at once, which held its HTTP and its other clients (0.6.0). The answer is
-matched to its reading by its FULL_PATH, never by its rank: a device answers
-nothing for a path it no longer has. Only an object of FULL_PATH and VALUE
-alone is taken for an answer, never the node of a tree change. A value of that
-leaf that arrives before the answer is newer than it, and so is a write of this
-session since the reading: the answer is then dropped. An answer is applied at
-flush_in(), as a value of the device. A device that answers nothing on the
-WebSocket within LISTEN_READ_PROBE seconds of the first reading is read over
-HTTP (?VALUE) from then on, LISTEN_READS_HTTP readings at a time; an answer on
-the WebSocket later brings it back. A reading left unanswered for
-LISTEN_READ_TIMEOUT seconds is asked again over HTTP, once.
+read_after_listen, what is listened to is read again once its LISTEN is
+applied. At a reconnection, this is also what gives its value to a leaf kept
+from the connection before: the tree read again only gives the new ones theirs.
+
+Up to LISTEN_READS_EACH leaves, each LISTEN of a leaf that has a value is
+followed, on the same WebSocket, by `<address>?VALUE&FULL_PATH`.
+LISTEN_READS_WS readings at most wait for their answer at once: the others are
+held, and go in order as answers come, ahead of the next LISTEN. The writes of
+this session and the values of the device wait behind those readings, in the
+same WebSocket: 256 of them made a write 0.4 to 1.1 s late in Ableton Live,
+whose server answers about 450 per second and per client, for the 53 s that
+31,487 readings took (0.6.1). The answer is matched to its reading by its
+FULL_PATH, never by its rank: a device answers nothing for a path it no longer
+has. Only an object of FULL_PATH and VALUE alone is taken for an answer, never
+the node of a tree change. A value of that leaf that arrives before the answer
+is newer than it, and so is a write of this session since the reading: the
+answer is then dropped. An answer is applied at flush_in(), as a value of the
+device. A device that answers nothing on the WebSocket within LISTEN_READ_PROBE
+seconds of the first reading is read over HTTP (?VALUE) from then on,
+LISTEN_READS_HTTP readings at a time; an answer on the WebSocket later brings
+it back. A reading left unanswered for LISTEN_READ_TIMEOUT seconds is asked
+again over HTTP, once.
+
+Past LISTEN_READS_EACH leaves they are read together: once every LISTEN has
+gone, one reading on the WebSocket behind the last of them, whose answer says
+that all are applied, then one HTTP reading (purpose "values") of the smallest
+container that holds them all, with the ETag of the tree when that is the root:
+a device unchanged since answers 304. A value received for a leaf, or a write
+of this session sent since the last LISTEN, is newer: that leaf is left out.
+LISTEN_BATCH values at most are applied per frame. A device that answers no
+reading on the WebSocket is given LISTEN_READ_PROBE seconds after the last
+LISTEN instead. Leaves too few for their container (one in LISTEN_READS_SHARE),
+or whose container could not be read LISTEN_READS_TRIES times, are read one by
+one.
 """
 
 from __future__ import annotations
@@ -134,7 +152,7 @@ from .names import NameTable
 from .osc import OscError, decode_packet, encode_bundle, split_bundles
 from .params import ParSpec, specs_for
 from .protocol import client_name, ignore, listen, parse_command, prism_name, start_osc_streaming
-from .tree import ACCESS_SET, Tree, parse_host_info, parse_tree, per_value
+from .tree import ACCESS_SET, Tree, parse_host_info, parse_tree, per_value, values_below
 from .values import Refusal, RepeatFilter, encode_write, fits, note_incoming, prepare_write
 
 STEP_TIMEOUT = 5.0
@@ -154,12 +172,15 @@ LISTEN_ROOM = 4096          # frames waiting for the WebSocket under which a bat
 LISTEN_READ_PROBE = 1.0     # seconds the first reading after LISTEN waits for an answer on the WebSocket
 LISTEN_READ_TIMEOUT = 5.0   # seconds a reading after LISTEN waits before it is asked over HTTP
 LISTEN_READS_HTTP = 8       # readings after LISTEN under way over HTTP at once
-LISTEN_READS_WS = 256       # readings after LISTEN waiting for their answer on the WebSocket at once
+LISTEN_READS_WS = 32        # readings after LISTEN waiting for their answer on the WebSocket at once
+LISTEN_READS_EACH = 256     # leaves listened to at once past which they are read together, not one by one
+LISTEN_READS_SHARE = 8      # leaves of a container per leaf to read past which it is not read whole
+LISTEN_READS_TRIES = 2      # readings of a container before its leaves are read one by one
 
 
 @dataclass(frozen=True)
 class Fetch:
-    purpose: str            # host_info, tree or node
+    purpose: str            # host_info, tree, node, value, listened or values
     host: str
     port: int
     path: str = "/"
@@ -324,6 +345,7 @@ class Session:
     listen_read_timeout: float = LISTEN_READ_TIMEOUT
     listen_reads_http: int = LISTEN_READS_HTTP
     listen_reads_ws: int = LISTEN_READS_WS
+    listen_reads_each: int = LISTEN_READS_EACH
     _now: float = 0.0                               # the last time the host gave
     _lr_mode: str = "unknown"                       # how the device answers: unknown, ws or http
     # address -> when its reading went on the WebSocket, oldest first: a time, or a list of them when
@@ -334,6 +356,15 @@ class Session:
     _lr_reading: dict = field(default_factory=dict)     # address -> time asked, read over HTTP now
     _lr_held: collections.deque = field(default_factory=collections.deque)  # readings not asked yet, in order
     _lr_value_at: dict = field(default_factory=dict)    # address -> when a value came while it was read
+    # the leaves read together, as keys in the order of their LISTEN
+    _lr_group: dict = field(default_factory=dict)       # listened to, their reading not asked yet
+    _lr_getting: dict = field(default_factory=dict)     # their container is about to be read, or is
+    _lr_values: dict = field(default_factory=dict)      # address -> VALUE read, applied at flush_in()
+    _lr_path: str | None = None                         # the container of _lr_getting
+    _lr_tries: int = 0                                  # readings of it that failed
+    _lr_last: str | None = None                         # the last leaf listened to that has a value
+    _lr_barrier: str | None = None                      # the leaf whose answer says every LISTEN is applied
+    _lr_get_at: float | None = None                     # or when to read it without such an answer
     _wrote: dict = field(default_factory=dict)          # address -> time of our last write sent
     _lr_answers: dict = field(default_factory=dict)     # address -> (values, time asked), applied at flush_in()
 
@@ -411,7 +442,7 @@ class Session:
                 self._reads[address] = self._reads.get(address, 0) + 1
                 self._settling[address] = now
                 actions.append(Fetch("value", self.host, self.port, address, "VALUE", self.attempt))
-        return actions + self._listen_reads_due(now)
+        return actions + self._listen_reads_due(now) + self._lr_get()
 
     # -- HTTP ----------------------------------------------------------------
 
@@ -421,6 +452,8 @@ class Session:
             return [Log(f"ignored a reply to an earlier attempt ({purpose})")]
         if self.state == "idle":
             return []
+        if purpose == "values":
+            return self._lr_got(ok, body, now)
         if not ok:
             if purpose == "value":
                 return self._read_again(path, now, f"failed: {body}")
@@ -529,7 +562,8 @@ class Session:
         self._now = now
         cmd = parse_command(text)
         if cmd.kind == "UNKNOWN" and self._lr_answer(cmd.raw):
-            return self._lr_release()   # the place it frees goes to the next reading held, at once
+            # the place it frees goes to the next reading held, at once
+            return self._lr_get() + self._lr_release()
         if cmd.kind == "PATH_ADDED":
             if cmd.node is not None:
                 return self._queue_tree(("node", cmd.path, parse_tree(cmd.node)))
@@ -585,6 +619,10 @@ class Session:
                     self._echoes.pop(packet, None)
             if m.address in self._lr_waiting or m.address in self._lr_http or m.address in self._lr_reading:
                 self._lr_value_at[m.address] = now      # newer than a reading of it asked before
+            # listened to, and its value known: no reading of it is needed, and one under way is older
+            self._lr_group.pop(m.address, None)
+            self._lr_getting.pop(m.address, None)
+            self._lr_values.pop(m.address, None)
             if m.address not in self.specs and m.address not in self._added:
                 self.stats["unknown"] += 1
                 continue
@@ -678,7 +716,7 @@ class Session:
         for p in attrs:
             self._to_read(p)
         actions += self._next_read()
-        if self._lr_answers:
+        if self._lr_answers or self._lr_values:
             self._lr_take()
         if self._in:
             pending, self._in = self._in, {}
@@ -812,6 +850,8 @@ class Session:
             if not isinstance(key, tuple):          # pulses are keyed (address, n): never crossed
                 self._sent[key] = (now, p)
                 self._wrote[key] = now
+                self._lr_getting.pop(key, None)     # newer than the reading of its container
+                self._lr_values.pop(key, None)
                 self._touched[key] = now
                 self._reads.pop(key, None)
         return listens + out
@@ -834,6 +874,7 @@ class Session:
                 self._budget -= 1
                 out.append(SendText(listen(address)))
                 out += self._read_after(address)
+        out += self._lr_close()
         self._backlog += len(out)
         return out
 
@@ -844,12 +885,31 @@ class Session:
         self._lr_answers = {}
         self._lr_waiting, self._lr_http, self._lr_reading, self._lr_value_at = {}, {}, {}, {}
         self._lr_held = collections.deque()
+        self._lr_group, self._lr_getting, self._lr_values = {}, {}, {}
+        self._lr_path = self._lr_last = self._lr_barrier = self._lr_get_at = None
+        self._lr_tries = 0
+
+    def listen_reads_left(self) -> int:
+        """Values read after LISTEN still to come, or to apply."""
+        return len(self._lr_waiting) + len(self._lr_held) + len(self._lr_http) + len(self._lr_reading) \
+            + len(self._lr_answers) + len(self._lr_group) + len(self._lr_getting) + len(self._lr_values)
 
     def _read_after(self, address) -> list:
         """The reading that follows the LISTEN of `address`, if it has a value."""
         spec = self.specs[address]
         if not self.read_after_listen or spec.style == "Pulse" or spec.access == ACCESS_SET:
             return []
+        self._lr_last = address
+        # the first is read alone whatever follows: its answer, or its silence, says where the device answers
+        if (self._lr_mode != "unknown" or self._lr_waiting) \
+                and (self._lr_group or len(self._to_listen) >= self.listen_reads_each):
+            self._lr_group[address] = None
+            return []
+        return self._read_alone(address)
+
+    def _read_alone(self, address) -> list:
+        """One reading of `address`, on the WebSocket, now or when an answer
+        frees a place, or over HTTP if the device answers there."""
         if self._lr_mode == "http":
             self._lr_http.pop(address, None)
             self._lr_http[address] = self._now
@@ -859,6 +919,81 @@ class Session:
             return []
         self._lr_wait(address, self._now)
         return [SendText(quote(address, safe="/") + "?VALUE&FULL_PATH")]
+
+    def _lr_close(self) -> list:
+        """Every LISTEN has gone: what asks for the leaves read together."""
+        if self._to_listen or not self._lr_group or self._lr_path is not None:
+            return []
+        group = self._lr_group      # counted by listen_reads_left(), from any thread, until it is in another
+        first, last = min(group).split("/")[:-1], max(group).split("/")[:-1]
+        shared = 0
+        while shared < min(len(first), len(last)) and first[shared] == last[shared]:
+            shared += 1
+        path = "/".join(first[:shared]) or "/"
+        below = len(self.specs) if path == "/" else sum(1 for a in self.specs if a.startswith(path + "/"))
+        if len(group) <= self.listen_reads_each or len(group) * LISTEN_READS_SHARE < below:
+            alone = [a for address in group for a in self._read_alone(address)]
+            self._lr_group = {}
+            return alone
+        self._lr_getting, self._lr_path, self._lr_tries = group, path, 0
+        self._lr_group = {}
+        if self._lr_mode == "http":
+            self._lr_get_at = self._now + self.listen_read_probe
+            return []
+        self._lr_barrier = self._lr_last
+        self._lr_wait(self._lr_barrier, self._now)      # whatever waits already: nothing may go between
+        return [SendText(quote(self._lr_barrier, safe="/") + "?VALUE&FULL_PATH")]
+
+    def _lr_get(self) -> list:
+        """The reading of the container, once the LISTEN are applied: the
+        reading behind the last one was answered, or will not be."""
+        if self.state != "connected":
+            return []
+        if self._lr_barrier is not None:
+            if self._lr_barrier in self._lr_waiting:
+                return []
+            self._lr_barrier = None
+            if self._lr_mode == "http":     # no answer to wait for: the time to apply them
+                self._lr_get_at = self._now + self.listen_read_probe
+                return []
+        elif self._lr_get_at is None or self._now < self._lr_get_at:
+            return []
+        self._lr_get_at = None
+        return [Fetch("values", self.host, self.port, self._lr_path, attempt=self.attempt,
+                      etag=self._etag if self._lr_path == "/" else None)]
+
+    def _lr_got(self, ok, body, now) -> list:
+        """The container read: its values, for the leaves that got none since."""
+        self._now = now
+        if self._lr_path is None or self.state != "connected":
+            return []
+        values, why, path = {}, body, self._lr_path
+        if ok and body is NOT_MODIFIED:
+            # every value is the one of the tree held, which a leaf kept from before was not given
+            values = {a: list(leaf.value) for a in self._lr_getting
+                      if (leaf := self.tree.leaves.get(a)) is not None and leaf.value is not None}
+        elif ok:
+            try:
+                doc = json.loads(body) if isinstance(body, (str, bytes)) else body
+            except ValueError as e:
+                ok, why = False, f"invalid JSON ({e})"
+            else:
+                values = {a: v for a, v in values_below(doc) if a in self._lr_getting}
+        if not ok:
+            self._lr_tries += 1
+            if self._lr_tries < LISTEN_READS_TRIES:
+                self._lr_get_at = now + self.listen_read_probe
+                return [Log(f"reading {path} after LISTEN failed: {why}; asked again")]
+            left = self._lr_getting
+            alone = [a for address in left if address in self.specs for a in self._read_alone(address)]
+            self._lr_getting, self._lr_path = {}, None
+            return [Log(f"reading {path} after LISTEN failed: {why}; "
+                        f"{len(left)} values read one by one")] + alone + self._lr_close()
+        for address in values:
+            self._lr_answers.pop(address, None)     # the reading behind the last LISTEN is older
+        self._lr_values.update(values)
+        self._lr_getting, self._lr_path = {}, None
+        return self._lr_close()
 
     def _lr_release(self) -> list:
         """The readings held back, in order, while fewer than listen_reads_ws
@@ -947,6 +1082,14 @@ class Session:
             if address in self._in or address in self._out or self._wrote.get(address, -1.0) >= asked:
                 continue
             self._in[address] = args
+        for _ in range(min(len(self._lr_values), self.listen_batch)):
+            address, raw = self._lr_values.popitem()    # from the end: from the start, each would walk the ones gone
+            spec = self.specs.get(address)
+            if spec is None or address in self._in or address in self._out or not self.wants(address):
+                continue
+            args = per_value(spec.typetags, raw)
+            if args is not None and len(args) == spec.size:
+                self._in[address] = list(args)
 
     def _listen_reads_due(self, now) -> list:
         """The readings the device left unanswered on the WebSocket, asked over HTTP."""

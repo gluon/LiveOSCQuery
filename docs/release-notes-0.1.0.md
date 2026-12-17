@@ -55,7 +55,7 @@ README lists all of it.
 
 ## Built on
 
-prism-oscquery 0.6.1 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
+prism-oscquery 0.6.2 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
 0.154.0 (LGPL-2.1-or-later) and ifaddr 0.2.0 (MIT), each bundled unmodified
 under `vendor/` with its own licence file. LiveOSCQuery itself is MIT, see
 `LICENSE`.
@@ -69,7 +69,7 @@ Windows and Linux are not tested.
 
 This release cannot go out until every item below marked **blocking** or
 **JB's** is closed. Where each stands on 2026-12-09, on the branch
-`void/release-0.1.0` (core prism-oscquery 0.6.1 since 2026-12-14). Julien Bayle then makes
+`void/release-0.1.0` (core prism-oscquery 0.6.2 since 2026-12-17). Julien Bayle then makes
 the repository public and publishes the release himself. His checks in Live,
 in order and step by step: [checks/before-0.1.0.md](checks/before-0.1.0.md).
 
@@ -82,7 +82,8 @@ in order and step by step: [checks/before-0.1.0.md](checks/before-0.1.0.md).
 Before 2026-12-11, everything done in Live was done on 0.5.3, in Live
 12.4.16. On 0.6.0, session 1 ran in Live on 2026-12-11 (below); the rest of
 the checks in Live have not. On 0.6.1, bundled 2026-12-14, session 1 ran in
-Live on 2026-12-15 (below).
+Live on 2026-12-15 (below). 0.6.2, bundled 2026-12-17, has not run in Live
+as the device; its clients have, 2026-12-16, against the device on 0.6.1.
 
 ### Done
 
@@ -112,6 +113,12 @@ Live on 2026-12-15 (below).
   the test is corrected. Outside Live, Live's GIL
   emulated, 31,487 leaves, a client listening to every leaf: `GET /` 0.52
   and 0.58 s, against 0.41 s on 0.5.1 and 3.7 to 4.3 s on 0.6.0.
+- The core moved to prism-oscquery 0.6.2, 2026-12-17: vendored byte for byte
+  from its tag `v0.6.2` (`655d233`), whose `src/` and `tests/` are those of
+  `dfcf12a`, against which the 185 tests ran green on 2026-12-16. Its client
+  reads the values after `LISTEN` together past 256 leaves; its server is
+  that of 0.6.1 (`tree.py` gains a function the client uses). Nothing
+  changes in `app/`.
 - The phase 1 bench against the installed copy (`checks/install.md`, step
   5) is part of `tools/offline_auto.py`, section F, 2026-12-06.
 - The tests outside Live, 181, and the phase 1 bench against
@@ -181,17 +188,17 @@ Live on 2026-12-15 (below).
   off, none of this, and it ends when the last reading is answered. A client
   that listens to a few addresses sends as many readings and was not
   measured. 0.6.1 let HTTP through during the readings; it did not make them
-  cheap. prism-oscquery 0.6.2, written and not released, has its client read
-  them in one request. Tried in Live on 2026-12-16, for the clients alone:
+  cheap. prism-oscquery 0.6.2, released and bundled 2026-12-17, has its
+  client read them in one request. Tried in Live on 2026-12-16, for the clients alone:
   read in 1.6 and 2.7 s against 54.6 s, 61 to 77 ms at the median after the
   first 4 s, no write lost ([checks/offline.md](checks/offline.md), Run so
-  far). Left: its release and its bundling here, Julien Bayle's decisions,
-  then the phase 1 bench in Live with its clients as they are by default.
+  far). Left: the phase 1 bench in Live on 0.6.2 with its clients as they
+  are by default (session 2).
 - **The performance figures.** The README's figures, and the 48 MB and 3 s
   above, were measured before 0.6.0 (on 0.5.3, 2026-11-21, for the phases 1
-  to 3). The benches have not run on 0.6.0 or 0.6.1 (session 2, 47 minutes
-  on 2026-11-21); put off on 2026-12-15 until the item above is closed,
-  since it changes them.
+  to 3). The benches have not run on 0.6.0, 0.6.1 or 0.6.2 (session 2, 47 minutes
+  on 2026-11-21); put off on 2026-12-15 until 0.6.2, since the item above
+  changes them. Session 2 measures both.
 - **The writer's late own values**, seen in the properties bench of phase 2,
   are not traced to their source ([phase3.md](phase3.md)). A Phase 4
   criterion of [DESIGN.md](DESIGN.md). It needs session 2's data, then work.

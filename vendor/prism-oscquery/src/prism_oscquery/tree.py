@@ -232,6 +232,20 @@ def parse_tree(doc: dict) -> Tree:
     return tree
 
 
+def values_below(doc):
+    """(address, VALUE as given) of every leaf of a namespace that has one."""
+    stack = [doc]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if "VALUE" in node and isinstance(node.get("FULL_PATH"), str):
+            yield node["FULL_PATH"], node["VALUE"]
+        contents = node.get("CONTENTS")
+        if isinstance(contents, dict):
+            stack.extend(contents.values())
+
+
 def parse_host_info(doc: dict) -> HostInfo:
     ext = doc.get("EXTENSIONS")
     return HostInfo(
