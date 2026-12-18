@@ -94,6 +94,45 @@ three times; every later run reached the device by its address and port, not by 
 client's state, where discovery placed the device and the core's last 200
 lines, and exits 2, so step 2 stops there instead of saying "ok".
 
+What the night of 2026-12-18 found, without the load set in Live (the Live
+of session 2 was still open and is never quit by a bench; nothing was rerun
+in Live with 64 tracks):
+
+- Found, in both cores, outside Live. On a synthetic device of 368,962
+  leaves (the core's `benches/large_tree.py`, 86.6 MB, clevo-linux), the
+  client's step `fetching` gets 5 s in all: the wait for `GET /`, its reading,
+  its decoding in a worker thread and its application. `Session.progress()`
+  was not called during the first reading, and the decoding alone took about
+  6 s. Every attempt timed out. The client connected only once an earlier
+  attempt's tree was applied while the session was `waiting`, with the same
+  attempt number, the application (13.4 s) holding the loop and so the
+  retry: by port, 0.6.2 in 41.2 s at attempt 4, 0.5.3 in 28.9 s at attempt 3;
+  the core's `connect` scenario, 50.0 s in 5 attempts against 39.6 s in 3.
+  With 300 s per step, both connect at once (25.8 and 25.0 s).
+- Found against the open Live (26,185 parameters): by name, 0.6.2 and 0.5.3
+  both connect, in 1.34 and 1.38 s, so the device was found by mDNS after a
+  day of network changes. Live announces itself once per interface (three
+  there), each announcement with one address; each one that reaches the
+  client during an attempt to another address starts a new attempt
+  (`Session.announced()`, the same in both cores), and the device is never
+  reached at 127.0.0.1. A new attempt makes the reply of the one under way
+  "an earlier attempt", dropped.
+- Not established: why 0.5.3 connected in 11.3 s on the load set and 0.6.2
+  not in 600 s. The likely reading is the above, near the 5 s edge on the
+  Mac (`GET /` alone took 3.7 s): the late reply that saves the connection is
+  dropped as soon as an announcement starts a new attempt. `found_by_mdns:
+  false` of `phase3-network` on 0.6.2 is not a lead any more: the server's
+  lines of that bench are the same on 0.5.3 (2026-11-21), one announcement
+  per simulated change in both.
+- Proposed for the core, not done (a fix of prism-oscquery, for its own
+  repository): the step's timeout counts only the device's silence. Call
+  `progress()` when the reply's headers come and when its reading ends,
+  and hold the deadline while the client decodes and applies the document,
+  which is local work. Then `Session.announced()` should not restart an
+  attempt whose reading is under way, whatever the address. The test: a
+  device whose `GET /` answers after 4 s and whose document takes 6 s to
+  decode connects at the first attempt with the default 5 s.
+
 Two runs, under the lock, Live freshly opened on a copy of the base set:
 
 1. `.venv/bin/python bench/phase2.py load` alone, about 25 minutes: does the
