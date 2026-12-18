@@ -192,13 +192,19 @@ as the device; its clients have, 2026-12-16, against the device on 0.6.1.
   client read them in one request. Tried in Live on 2026-12-16, for the clients alone:
   read in 1.6 and 2.7 s against 54.6 s, 61 to 77 ms at the median after the
   first 4 s, no write lost ([checks/offline.md](checks/offline.md), Run so
-  far). Left: the phase 1 bench in Live on 0.6.2 with its clients as they
-  are by default (session 2).
+  far). In session 2 on 0.6.2, 2026-12-18, the phase 1 bench with its
+  clients as they are by default proved 8 of 8 criteria, the second client
+  receiving 25 changes of 25, 62.9 ms at the median. Left: whether that
+  holds on more runs, and a client that listens to a few addresses.
 - **The performance figures.** The README's figures, and the 48 MB and 3 s
   above, were measured before 0.6.0 (on 0.5.3, 2026-11-21, for the phases 1
   to 3). The benches have not run on 0.6.0, 0.6.1 or 0.6.2 (session 2, 47 minutes
   on 2026-11-21); put off on 2026-12-15 until 0.6.2, since the item above
   changes them. Session 2 measures both.
+- **A client listening to every leaf of the 64-track set did not connect**
+  in 600 s in session 2 on 0.6.2, 2026-12-18 (11.3 s on 0.5.3): cause not
+  found ([checks/before-0.1.0.md](checks/before-0.1.0.md), section 2b, which
+  says how to run it again).
 - **The writer's late own values**, seen in the properties bench of phase 2,
   are not traced to their source ([phase3.md](phase3.md)). A Phase 4
   criterion of [DESIGN.md](DESIGN.md). It needs session 2's data, then work.

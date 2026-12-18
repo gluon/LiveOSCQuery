@@ -143,6 +143,21 @@ not committed, rebuilt from the printed lines).
   31,487 that the same set gave on the other openings: not explained. Not
   measured: a client that listens to a few addresses; a value changed in
   Live between the reading of the tree and the `LISTEN`.
+- Session 2 on prism-oscquery 0.6.2, device and clients: 2026-12-18, 00:19
+  to 01:30, commit 9940e4e, Live 12.4.16, nobody at the Mac, Max open (asked
+  by Julien Bayle), on mains power, a copy of the base set (31,487 leaves),
+  `tools/step2_benches.sh`, files `bench/out/*-20261218-*.json` (not
+  committed). The phase 1 bench with its clients as they are by default: 8
+  of 8 criteria proven; the second client received the 25 changes of 25, in
+  order, 62.9 ms at the median from A's send (p95 88.5, at most 128.8); from
+  reception to the tempo set in Live 2.0 ms at the median, 38.9 at most; no
+  error line from LiveOSCQuery in Log.txt. Every run went to its end, but
+  not every one passed: in `phase2-load`, on 64 tracks of 8 devices (368,962
+  leaves, `GET /` 54.5 MB in 3.7 s), the client that listens to every leaf
+  did not connect in 600 s, nothing was listened to, and the bench said
+  "ok" ([before-0.1.0.md](before-0.1.0.md), section 2b). Live did not quit
+  at the end (quit cancelled, -128), probably on a save dialog when the
+  clean copy was opened; left to Julien Bayle.
 - An earlier try the same day, 17:50, stopped at question 1 when the Mac
   went to sleep; its result is not counted.
 

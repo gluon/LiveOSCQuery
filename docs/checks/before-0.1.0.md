@@ -81,6 +81,44 @@ properties bench. Do not touch Live while it runs.
 6. Expected for 0.1.0: the README's Performance figures replaced by these,
    and in the properties bench, the writer's late own values counted.
 
+## 2b. The load set again, about 40 minutes, nobody at the Mac needed
+
+Session 2 ran on 0.6.2 on 2026-12-18, 00:19 to 01:30, unattended, Max open
+([offline.md](offline.md), Run so far). Every run went to its end, but in
+`phase2-load` the client that listens to every leaf did not connect in 600 s
+(11.3 s on 0.5.3): no WebSocket of it in Log.txt, nothing listened. The cause
+is not found. It was the only client found by name after `phase3-listeners`
+reloaded the script and `phase3-network --simulate` announced the device again
+three times; every later run reached the device by its address and port, not by name.
+`bench/phase2.py load` now records, when its client does not connect, the
+client's state, where discovery placed the device and the core's last 200
+lines, and exits 2, so step 2 stops there instead of saying "ok".
+
+Two runs, under the lock, Live freshly opened on a copy of the base set:
+
+1. `.venv/bin/python bench/phase2.py load` alone, about 25 minutes: does the
+   client connect when nothing came before it?
+2. Then `FROM=phase3-network tools/step2_benches.sh`, about 40 minutes: the
+   same order as on 2026-12-18. If the first connects and this one does not,
+   the network simulation or the reload before it is where to look.
+
+## One pass at the Mac: Max, the Inspector, the network, about 75 minutes
+
+Sections 3, 4 and 6.1 below, in that order, in one sitting, one lock of
+1 h 30 (`+ 5400` in section 2's command). Live 12.4.16 on mains power, the
+link on this branch (section 0), TouchDesigner quit.
+
+| Step | What | Minutes |
+| :- | :- | -: |
+| 1 | The lock, the link, Live on a new small set | 5 |
+| 2 | Section 3, Max: the automated check, then a large set of yours | 20 |
+| 3 | Section 4, the Inspector, by hand | 30 |
+| 4 | Section 6.1, a real network change ([network.md](network.md)) | 15 |
+| 5 | Section 7, back as it was | 5 |
+
+The minutes are those of the sections, not measured as one pass. Section 2b
+needs nobody and goes before or after, never during.
+
 ## 3. Max, about 20 minutes
 
 1. Take the lock as in section 2 (1 hour: `+ 3600`).

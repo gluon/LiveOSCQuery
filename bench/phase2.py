@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -62,10 +63,27 @@ def leaves_of(node, out=None):
     return out
 
 
+class CoreLog(logging.Handler):
+    """The lines the core logs (discovery, steps, retries), kept with their time,
+    so that a client that never connects says what it was doing."""
+
+    def __init__(self):
+        super().__init__(logging.INFO)
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append((time.perf_counter(), record.levelname, record.getMessage()))
+
+
 class Recorder:
     """A core client that keeps every value and every text command it receives."""
 
     def __init__(self, name, timeout=None):
+        self.log = CoreLog()
+        core = logging.getLogger("prism_oscquery")
+        core.addHandler(self.log)
+        if core.getEffectiveLevel() > logging.INFO:
+            core.setLevel(logging.INFO)
         self.client = OscQueryClient(device=DEVICE, name=name)
         if timeout is not None:
             self.client.session.timeout = timeout   # the core's 5 s per step is shorter than reading a large tree
@@ -82,8 +100,17 @@ class Recorder:
         self.client.start()
         return self.client.wait_connected(timeout)
 
+    def where(self, since):
+        """What the client was at: its state, where it was told the device is,
+        its counters, and the core's lines since `since` (perf_counter)."""
+        s = self.client.session
+        return {"state": s.state, "host": s.host, "port": getattr(s, "port", None), "attempt": s.attempt,
+                "timeout_s": s.timeout, "stats": dict(s.stats),
+                "log": [f"{at - since:.1f} s {level}: {text}" for at, level, text in self.log.lines[-200:]]}
+
     def close(self):
         self.client.close()
+        logging.getLogger("prism_oscquery").removeHandler(self.log)
 
 
 def new_value(leaf, current):
@@ -442,6 +469,13 @@ def load(a):
                         "before": unheard, "during": during, "live_tick_period": s["live_tick_period"],
                         "live_tick_duration": s["live_tick_duration"], "pump_duration": s["pump_duration"],
                         "server_tick_interval": s["server_tick_interval"]}
+    if not ok:
+        # 2026-12-18, on 0.6.2: never connected in 600 s, and nothing said why
+        out["listeners"]["client"] = L.where(start)
+        out["failed"] = f"the listening client did not connect in {connected:.0f} s"
+        say(f"FAILED: {out['failed']}: state {L.client.session.state}, device at "
+            f"{L.client.session.host}, {len(L.log.lines)} lines from the core, the last: "
+            f"{L.log.lines[-1][2] if L.log.lines else None}")
     say(f"listening to everything: {s['live_listeners']} Live listeners, {s['polled']} polled; connect "
         f"{connected:.1f} s, all listened {listening:.1f} s; CPU {unheard['cpu_percent_10s']:.0f}% -> "
         f"{during['cpu_percent_10s']:.0f}%, RSS {unheard['live']['rss_mb']:.0f} -> {during['live']['rss_mb']:.0f} MB")
@@ -583,6 +617,9 @@ def main():
     with open(path, "w") as f:
         json.dump(result, f, indent=1, default=str)
     say("results:", path)
+    if result.get("failed"):
+        say("FAILED:", result["failed"])
+        sys.exit(2)
 
 
 if __name__ == "__main__":
