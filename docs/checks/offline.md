@@ -40,12 +40,14 @@ base set, drives the checks through OSCQuery (the settings, the guid on a
 GET only, save and reopen, `guid_from_file`, a duplicated track, the schema
 beside `/live`, a write in dB), runs the phase 1 bench against the installed
 copy (`checks/install.md`, step 5), quits that Live and puts everything back,
-under the bench lock. JB answers the dialogs, and says in the terminal whether
-Live asked to save.
+under the bench lock, which only `verrou.sh` takes for it (as a measurement:
+the queue, the loads and 5 minutes of calm first); it refuses to start
+otherwise. JB answers the dialogs, and says in the terminal whether Live
+asked to save.
 
 ```
 .venv/bin/python tools/offline_auto.py --dry-run
-.venv/bin/python tools/offline_auto.py
+bash ~/DATA/WORK/_REPOS/prism-ir/scripts/verrou.sh executer "JB" 50 "LiveOSCQuery 0.1.0: offline_auto" -- .venv/bin/python tools/offline_auto.py --yes
 .venv/bin/python tools/offline_auto.py --restore     # after a run that stopped
 ```
 
@@ -197,13 +199,15 @@ it. If it closes, run the block of step 1 again; `L` is kept in a file.
    ```
    `note <text>` writes a line to the record, with the time. Every "Note"
    below means: `note <what you saw>`.
-2. The bench lock (nothing else runs, but the rule holds):
+2. The bench lock, held in a terminal of its own that does nothing else,
+   through its script as a measurement (never a `mkdir` by hand, which does
+   not see the loads of `verrou.sh` version 2):
    ```
-   mkdir ~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d && printf 'JB, offline sheet, until %s\n' "$(date -v+4H +%H:%M)" > ~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d/owner
+   bash ~/DATA/WORK/_REPOS/prism-ir/scripts/verrou.sh executer "JB" 240 "LiveOSCQuery 0.1.0: offline sheet" -- sleep 16200
    ```
-   Expected: nothing printed. If `mkdir` refuses, a lock is left from before:
-   `cat ~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d/owner`, note it, and
-   decide; nothing removes it by itself.
+   Go on once it says the lock is taken (after the queue, any load and 5
+   minutes of calm). Past 4 hours plus its margin of 30 minutes it gives the
+   lock back by itself.
 3. The machine:
    ```
    note "commit $(git rev-parse --short HEAD), macOS $(sw_vers -productVersion)"
@@ -541,9 +545,8 @@ asks for a licence online, note which, and go on.
    Expected: `LiveOSCQuery -> ` followed by the path of your clone, as in
    `bench/out/link-before.txt`.
 3. Start Live; `"$V" tools/live.py log 4` shows `serving LiveOSCQuery`.
-4. The lock back, the record kept:
+4. The lock back (Ctrl-C in its terminal), the record kept:
    ```
-   rm -r ~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d
    echo "$N"
    ```
    The record, `bench/out/link-before.txt`, `guid-listen.txt`,

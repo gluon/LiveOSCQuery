@@ -278,5 +278,61 @@ class Restore(unittest.TestCase):
         self.assertFalse(os.path.exists(auto.TARGET))
 
 
+
+class Lock(unittest.TestCase):
+    """The bench lock is verrou.sh's: the run goes on only when the verrou.sh above it holds it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = auto.LOCK
+        auto.LOCK = os.path.join(self.tmp.name, "machine.lock.d")
+        self.host = auto.subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip()
+
+    def tearDown(self):
+        auto.LOCK = self.saved
+        self.tmp.cleanup()
+
+    def owner(self, pid, host=None):
+        os.mkdir(auto.LOCK)
+        with open(os.path.join(auto.LOCK, "owner"), "w") as f:
+            f.write(f"session=JB\nmotif=LiveOSCQuery 0.1.0: offline_auto\npid={pid}\n"
+                    f"hote={self.host if host is None else host}\ndebut=1\nfin=2\n")
+
+    def test_held_by_a_process_above_this_one(self):
+        self.owner(os.getppid())
+        self.assertTrue(auto.held_for_us())
+        self.assertEqual(auto.lock_field("motif"), "LiveOSCQuery 0.1.0: offline_auto")
+
+    def test_not_held_for_us(self):
+        self.assertFalse(auto.held_for_us())                    # no lock
+        self.owner(os.getppid(), host="another-machine")
+        self.assertFalse(auto.held_for_us())                    # another machine's
+
+    def test_held_by_a_process_not_above_this_one(self):
+        import subprocess
+        other = subprocess.Popen(["sleep", "30"])
+        try:
+            self.owner(other.pid)
+            self.assertFalse(auto.held_for_us())
+        finally:
+            other.kill()
+            other.wait()
+
+    def test_a_lock_written_by_hand_is_not_ours(self):
+        os.mkdir(auto.LOCK)
+        with open(os.path.join(auto.LOCK, "owner"), "w") as f:
+            f.write("LiveOSCQuery tools/offline_auto.py, JB at the Mac, until 23:00\n")
+        self.assertFalse(auto.held_for_us())
+
+    def test_pid_1_is_never_an_ancestor(self):
+        self.assertNotIn(1, auto.ancestors())
+        self.assertIn(os.getppid(), auto.ancestors())
+
+    def test_the_command_goes_through_verrou_sh(self):
+        command = auto.verrou_command()
+        self.assertIn("verrou.sh executer", command)
+        self.assertTrue(command.endswith("-- .venv/bin/python tools/offline_auto.py --yes"))
+
+
 if __name__ == "__main__":
     unittest.main()

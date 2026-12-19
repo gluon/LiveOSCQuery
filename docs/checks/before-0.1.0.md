@@ -11,8 +11,12 @@ since a later one counts on the earlier ones passing. Note each result in
 [../acceptance.md](../acceptance.md), Record, with the commit.
 
 Every session: Live 12.4.16, on mains power, Max and TouchDesigner quit unless
-the session uses them, and the bench lock free (`ls` below says "No such
-file"). Live's dialogs are yours to answer.
+the session uses them. The bench lock is taken only through its script,
+`verrou.sh executer`, as a measurement (its default class): it waits for the
+queue, for any load (a build, unit tests) and for 5 minutes of calm, then
+runs the command and gives the lock back when it ends, Ctrl-C included.
+Never `mkdir` the lock by hand: such a lock does not see the loads of
+`verrou.sh` version 2. Live's dialogs are yours to answer.
 
 ## 0. Once, before the first session
 
@@ -21,10 +25,11 @@ file"). Live's dialogs are yours to answer.
    W=~/DATA/WORK/_REPOS/_WORKTREE/LiveOSCQuery-core-0.6
    PY=~/DATA/WORK/_REPOS/LiveOSCQuery/.venv/bin/python
    R=~/Music/Ableton/User\ Library/Remote\ Scripts
-   K=~/DATA/WORK/_PRISM/_DEV/_TESTS/machine.lock.d
-   cd "$W" && git branch --show-current && git status --short && ls "$K"
+   V=~/DATA/WORK/_REPOS/prism-ir/scripts/verrou.sh
+   cd "$W" && git branch --show-current && git status --short && bash "$V" etat
    ```
-   Expected: on `void/release-0.1.0`, nothing changed, the lock free.
+   Expected: on `void/release-0.1.0`, nothing changed; "Verrou libre.",
+   "Aucune charge en cours.", "File vide." (or the queue you will wait for).
 2. Quit Live. Point Live at the release branch (the link points at your clone,
    on `void/oscquery-050`, core 0.5.3):
    ```
@@ -38,11 +43,16 @@ file"). Live's dialogs are yours to answer.
 
 Install from the archive, the settings, the guid and `guid_from_file`, the
 schema, the phase 1 bench on the installed copy
-([offline.md](offline.md), Automated). It takes and gives back the lock, and
-puts Remote Scripts and the settings back.
+([offline.md](offline.md), Automated). It runs under the lock that
+`verrou.sh` holds for it, and refuses to start otherwise; it puts Remote
+Scripts and the settings back.
 
 1. `$PY tools/offline_auto.py --dry-run`. Expected: `dry run: READY`.
-2. `$PY tools/offline_auto.py --yes`, in `$W`. It asks its questions
+2. In `$W`:
+   ```
+   bash "$V" executer "JB" 50 "LiveOSCQuery 0.1.0: offline_auto" -- $PY tools/offline_auto.py --yes
+   ```
+   `verrou.sh` says when it waits and when the run starts. It asks its questions
    through files: when `bench/out/offline-auto-question.json` asks, write
    `y`, `n` or `done` into `bench/out/offline-auto-answer-<n>.txt`.
 3. Answer Live's dialogs: Don't Save when Live quits (the set is a copy);
@@ -55,22 +65,26 @@ puts Remote Scripts and the settings back.
    at GF.1 to GF.3 (`guid_from_file`, true after a save with a duplicated
    track), C.4 (a write at -70 dB), and F, one line per criterion of the
    phase 1 bench (see section 2, step 4, on "no freeze and no exception").
-5. If it stopped: quit Live, then `$PY tools/offline_auto.py --restore`.
+5. If it stopped: quit Live, then `$PY tools/offline_auto.py --restore`
+   (no lock needed: it only puts files back).
 
 ## 2. The phase 1 to 3 benches, about 50 minutes (47 on 2026-11-21)
 
-The figures of 0.5.3 measured again on 0.6.2, and the late own values of the
-properties bench. Do not touch Live while it runs.
+The figures of 0.5.3 measured again on 0.6.3, and the late own values of the
+properties bench. Do not touch Live while it runs. Nobody needs to be at the
+Mac once the set is open.
 
 1. Open the base set
    (`~/Music/Ableton/LiveOSCQuery-benches/phase3-base-set Project`), with
    LiveOSCQuery selected as the Control Surface.
-2. Take the lock for 3 hours:
+2. `PY=$PY tools/step2_benches.sh --dry-run` (no lock: it runs nothing).
+3. The run, under the lock for 3 hours:
    ```
-   mkdir "$K" && printf 'session=JB\nmotif=LiveOSCQuery 0.1.0: step2 benches on 0.6.2\npid=%s\nhote=%s\ndebut=%s\nfin=%s\n' $$ "$(hostname -s)" $(date +%s) $(( $(date +%s) + 10800 )) > "$K/owner"
+   bash "$V" executer "JB" 180 "LiveOSCQuery 0.1.0: step2 benches on 0.6.3" -- env PY=$PY tools/step2_benches.sh
    ```
-3. `PY=$PY tools/step2_benches.sh --dry-run`, then `PY=$PY tools/step2_benches.sh`.
-   Expected: each run timed, the JSON of each in `bench/out/`, no `STOPPED`.
+   Run by anyone other than you, their name replaces "JB". Expected:
+   each run timed, the JSON of each in `bench/out/`, no `STOPPED`; the lock
+   given back when it ends.
 4. Note for the phase 1 bench: since 0.6.0, Log.txt writes a `WARNING`
    when a WebSocket is lost without a closing frame (1006). The bench's own
    second client causes one when it changes interface, and the criterion "no
@@ -78,8 +92,7 @@ properties bench. Do not touch Live while it runs.
    for that reason alone on 2026-12-03, and passed on 2026-12-06. Note whether
    the line appears in Live; whether the criterion should leave it out is your
    decision.
-5. `rm -rf "$K"`.
-6. Expected for 0.1.0: the README's Performance figures replaced by these,
+5. Expected for 0.1.0: the README's Performance figures replaced by these,
    and in the properties bench, the writer's late own values counted.
 
 ## 2b. The load set again, about 40 minutes, nobody at the Mac needed
@@ -173,9 +186,17 @@ Two runs, under the lock, Live freshly opened on a copy of the base set:
 
 ## One pass at the Mac: Max, the Inspector, the network, about 75 minutes
 
-Sections 3, 4 and 6.1 below, in that order, in one sitting, one lock of
-1 h 30 (`+ 5400` in section 2's command). Live 12.4.16 on mains power, the
-link on this branch (section 0), TouchDesigner quit.
+Sections 3, 4 and 6.1 below, in that order, in one sitting, under one hold
+of the lock, 90 minutes. Live 12.4.16 on mains power, the link on this
+branch (section 0), TouchDesigner quit. Hold the lock in a terminal of its
+own, which does nothing else:
+```
+bash "$V" executer "JB" 90 "LiveOSCQuery 0.1.0: JB's pass, sections 3, 4, 6.1" -- sleep 7200
+```
+Start when it says the lock is taken (after the queue and 5 minutes of
+calm). At the end, Ctrl-C in that terminal gives it back. Past 90 minutes
+plus its margin of 30, `verrou.sh` stops the `sleep` and gives it back by
+itself. Within the pass, sections 3 and 4 do not take it again.
 
 | Step | What | Minutes |
 | :- | :- | -: |
@@ -190,7 +211,9 @@ needs nobody and goes before or after, never during.
 
 ## 3. Max, about 20 minutes
 
-1. Take the lock as in section 2 (1 hour: `+ 3600`).
+1. Alone (not in the pass above), hold the lock as the pass does, 60
+   minutes: `bash "$V" executer "JB" 60 "LiveOSCQuery 0.1.0: Max" -- sleep 5400`,
+   in a terminal of its own.
 2. On a new, small set: `$PY tools/step4_max_auto.py --dry-run`, then
    `$PY tools/step4_max_auto.py`. Expected: exit 0, the four steps passed
    ([max.md](max.md), Automated). Quit that Max yourself.
@@ -198,14 +221,15 @@ needs nobody and goes before or after, never during.
    step 2 again. Expected: the four steps passed; note how long the client
    took to connect, and whether Log.txt shows the tree read again at every
    structure change (acceptance section 7, step 2).
-4. `rm -rf "$K"`.
+4. Alone: Ctrl-C in the lock's terminal.
 
 ## 4. The Inspector, about 30 minutes
 
 [../acceptance.md](../acceptance.md), sections 0, 2, 3, 4, 5, 6, 7b and 9,
 in that order, by hand, with the OSCQuery Inspector. Section 7b now expects
-`guid_from_file` and a counted change before the save (step 6). Take the
-lock for 1 hour, give it back at the end.
+`guid_from_file` and a counted change before the save (step 6). Alone (not
+in the pass above), hold the lock as section 3 does, 60 minutes, and Ctrl-C
+in its terminal at the end.
 
 ## 5. TouchDesigner, about 30 minutes
 
@@ -229,7 +253,7 @@ mention goes.
    ```
    ln -sfn ~/DATA/WORK/_REPOS/LiveOSCQuery "$R/LiveOSCQuery"
    ```
-2. `ls "$K"`: "No such file".
+2. `bash "$V" etat`: no lock or queue entry of yours left.
 3. Write down what passed and what did not; the
    results go into [../release-notes-0.1.0.md](../release-notes-0.1.0.md),
    Not ready yet.

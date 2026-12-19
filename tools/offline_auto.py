@@ -6,11 +6,19 @@ Live 12, and every check OSCQuery itself can drive.
     .venv/bin/python tools/offline_auto.py --yes         # the run, Julien Bayle at the Mac
     .venv/bin/python tools/offline_auto.py --restore     # puts back what an interrupted run left
 
-Run only when Julien Bayle is at the Mac and says so (bench lock, rule 8):
+Run only when Julien Bayle is at the Mac and says so, and only through the
+bench lock's script, as a measurement (rules 8 and 9), which takes the lock,
+waits for the queue, the loads and the calm, and gives it back:
+
+    bash ~/DATA/WORK/_REPOS/prism-ir/scripts/verrou.sh executer "JB" 50 \
+      "LiveOSCQuery 0.1.0: offline_auto" -- .venv/bin/python tools/offline_auto.py --yes
+
+The run refuses to start unless the lock is held by the verrou.sh that started
+it; it never takes or gives back the lock itself.
 Live and macOS open dialogs only he answers. The script answers none, clicks
 nothing in Live, and asks him in the terminal what only he can see.
 
-The run, in order, under the bench lock:
+The run, in order, under the bench lock that verrou.sh holds for it:
 
   A. Builds the archive from HEAD (tools/package.py), moves what is in Remote
      Scripts under the name LiveOSCQuery (the development link) and the
@@ -52,7 +60,8 @@ The run, in order, under the bench lock:
      checks/install.md, step 5, runs it by hand: one line per criterion; its
      output in the run's folder, phase1.txt, its JSON in bench/out/.
   E. Quits the Live it started (JB answers Don't Save: the set is a copy),
-     puts Remote Scripts and the settings back, gives the lock back, writes
+     puts Remote Scripts and the settings back (verrou.sh gives the lock
+     back once the script ends), writes
      bench/out/offline-auto-<stamp>/result.json.
 
 What stays manual, and why:
@@ -112,13 +121,49 @@ REMOTE = os.path.join(HOME, "Music", "Ableton", "User Library", "Remote Scripts"
 TARGET = os.path.join(REMOTE, package.FOLDER)
 SETTINGS = os.path.join(HOME, "Library", "Application Support", "LiveOSCQuery", "settings.json")
 LOCK = os.path.join(HOME, "DATA", "WORK", "_PRISM", "_DEV", "_TESTS", "machine.lock.d")
+VERROU = os.path.join(HOME, "DATA", "WORK", "_REPOS", "prism-ir", "scripts", "verrou.sh")
 BASE_SET = os.path.join(HOME, "Music", "Ableton", "LiveOSCQuery-benches", "phase3-base-set Project")
 OUT = os.path.join(ROOT, "bench", "out")
 STATE = os.path.join(OUT, "offline-auto-state.json")
 PORTS = (7120, 7121, 7220, 7221)
-MINUTES = 50                # the lock's announced length
+MINUTES = 50                # the length to give verrou.sh
 GUID = re.compile(r"^[0-9a-f]{32}$")
 LISTED = ["CHANGELOG.md", "LICENSE", "README.md", "__init__.py", "app", "docs", "vendor"]
+
+
+def lock_field(name):
+    """A field of the bench lock's owner file (key=value lines, as verrou.sh writes them), or ""."""
+    try:
+        for line in read_text(os.path.join(LOCK, "owner")).splitlines():
+            if line.startswith(name + "="):
+                return line[len(name) + 1:].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def ancestors(pid=None):
+    """The pids above this process, its parent first, up to but not including pid 1."""
+    found, pid = [], os.getppid() if pid is None else pid
+    while pid and pid > 1 and pid not in found:
+        found.append(pid)
+        out = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        pid = int(out) if out.isdigit() else 0
+    return found
+
+
+def held_for_us():
+    """True when the bench lock is held, on this machine, by the verrou.sh that started this run."""
+    if not os.path.isdir(LOCK):
+        return False
+    pid, host = lock_field("pid"), lock_field("hote")
+    here = subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip()
+    return pid.isdigit() and host == here and int(pid) in ancestors()
+
+
+def verrou_command(args="--yes"):
+    return (f'bash {VERROU.replace(HOME, "~")} executer "JB" {MINUTES} "LiveOSCQuery 0.1.0: offline_auto" '
+            f"-- .venv/bin/python tools/offline_auto.py {args}")
 
 
 def say(text=""):
@@ -458,12 +503,10 @@ class Run:
         digest = hashlib.sha256(read_text(target, "rb")).hexdigest()
         self.check("A.1", "archive built from HEAD", True,
                    f"{os.path.basename(target)}, {len(paths)} files, sha256 {digest[:16]}…")
+        # The lock is verrou.sh's, held for this run (checked by preflight): never taken nor given back here.
+        if not held_for_us():
+            raise RuntimeError("the bench lock is not held by the verrou.sh that started this run")
         self.state.update(lock=False, installed=False, target_backup=None, settings_backup=None, live_pid=None)
-        os.mkdir(LOCK)
-        with open(os.path.join(LOCK, "owner"), "w", encoding="utf-8") as f:
-            f.write(f"LiveOSCQuery tools/offline_auto.py, JB at the Mac, until "
-                    f"{time.strftime('%H:%M', time.localtime(time.time() + MINUTES * 60))}\n")
-        self.state["lock"] = True
         self.save_state()
         if os.path.lexists(TARGET):
             backup = os.path.join(self.dir, "backup", package.FOLDER)
@@ -796,7 +839,8 @@ class Run:
             if quit_ok:
                 restore(self.state)
             else:
-                say("Live still runs: nothing put back, the lock still held; quit Live, then run --restore")
+                say("Live still runs: nothing put back; quit Live, then run --restore "
+                    "(verrou.sh gives the lock back when this script ends)")
         verdict = self.write_result(failed)
         say(f"{verdict}: {sum(r['ok'] is True for r in self.results)} passed, "
             f"{sum(r['ok'] is False for r in self.results)} failed, {sum(r['ok'] is None for r in self.results)} noted")
@@ -833,8 +877,11 @@ def restore(state):
         say(line)
 
 
-def preflight():
-    """(problems, facts): what would stop a run, and what was found. Changes nothing."""
+def preflight(dry_run=False):
+    """(problems, facts): what would stop a run, and what was found. Changes nothing.
+
+    A run needs the bench lock held for it by verrou.sh; a dry run, outside the
+    lock, only says how to start the run."""
     problems, facts = [], {}
     ps = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
     if not os.path.isfile(os.path.join(LIVE_APP, "Contents", "MacOS", "Live")):
@@ -843,10 +890,17 @@ def preflight():
     if running:
         problems.append("a Live is running: this script quits only the Live it starts; quit it first")
     facts["live_running"] = running
-    if os.path.exists(LOCK):
-        owner = read_text(os.path.join(LOCK, "owner")).strip() if os.path.exists(
-            os.path.join(LOCK, "owner")) else "no owner file"
-        problems.append(f"the bench lock is held: {owner}")
+    if held_for_us():
+        facts["lock"] = f"held for this run by verrou.sh ({lock_field('motif')})"
+    elif os.path.exists(LOCK):
+        owner = (f"{lock_field('session')}: {lock_field('motif')}" if lock_field("session")
+                 else read_text(os.path.join(LOCK, "owner")).strip() if os.path.exists(os.path.join(LOCK, "owner"))
+                 else "no owner file")
+        problems.append(f"the bench lock is held by another: {owner}")
+    elif dry_run:
+        facts["lock"] = f"free; the run goes through verrou.sh: {verrou_command()}"
+    else:
+        problems.append(f"not started by verrou.sh, which takes the bench lock: {verrou_command()}")
     if os.path.exists(STATE):
         problems.append(f"an earlier run did not finish: {STATE}; run --restore")
     for port in PORTS:
@@ -897,7 +951,7 @@ def main():
         restore(state)
         return 0
 
-    problems, facts = preflight()
+    problems, facts = preflight(dry_run=a.dry_run)
     for k, v in facts.items():
         say(f"{k}: {v}")
     if a.dry_run:
