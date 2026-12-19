@@ -133,6 +133,35 @@ in Live with 64 tracks):
   device whose `GET /` answers after 4 s and whose document takes 6 s to
   decode connects at the first attempt with the default 5 s.
 
+What the run of 2026-12-19 in Live found, nobody at the Mac, Max open, on
+mains power, under the lock from 10:51 to 11:07. Live 12.4.16 on a copy of
+the base set, first with prism-oscquery 0.6.3 (not released: the local
+branch `prism/0.6.3`, `72e834e`, of its own repository, which has the fix
+above; this repository's local branch `void/trial-core-0.6.3`, 185 tests
+passed), then on 0.5.3 (`ba055d6`). Each run: `bench/phase2.py load`, then
+clients by port and by name, then a reload of the script and
+`phase3-network --simulate`, each followed by a client by name.
+
+- Everything connected, on both. The load set: 367,421 leaves (54.2 MB) on
+  0.6.3, 344,735 (48.2 MB) on 0.5.3. The load bench's client connected in
+  10.9 s on 0.6.3 and 11.2 s on 0.5.3, each with its own core.
+- The client of 0.6.3 connected at its first attempt every time, 10.6 to
+  11.6 s: by port, by name, after the reload, after the network
+  simulation, and against the 0.5.3 device.
+- The clients of 0.6.2 and 0.5.3 timed out at 5 s ("nothing from the
+  device for 5 s"), then connected thanks to the late reply, at attempt 2
+  or 3: on the 0.6.3 device, 0.6.2 in 13.3 and 13.4 s and 0.5.3 in 13.5
+  and 13.6 s; on the 0.5.3 device, 0.5.3 in 10.3 to 11.9 s. Once only, on
+  the smaller 0.5.3 tree by port, 0.5.3 connected at its first attempt, in
+  9.3 s.
+- Not reproduced: the client of 0.6.2 that did not connect in 600 s on
+  2026-12-18. Here it connected, late. So this run shows that 0.6.3 removes
+  the timeout and the retries in Live, not that it fixes that failure.
+  0.6.2 was not run as the load bench's own client.
+- The first try, at 02:27, stopped before the device started: Live showed
+  "the audio section is off" because no audio output was set. Julien Bayle
+  set the Mac's built-in output, and this run followed.
+
 Two runs, under the lock, Live freshly opened on a copy of the base set:
 
 1. `.venv/bin/python bench/phase2.py load` alone, about 25 minutes: does the
