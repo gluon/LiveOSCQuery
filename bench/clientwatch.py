@@ -17,7 +17,7 @@ Each line is the time since the Watch was made, a kind, and what happened:
   log        the core's own lines, from DEBUG up
 
 Written for a client that never connected and said nothing (the load set,
-2026-12-18). It works with the clients of prism-oscquery 0.5.3 and 0.6.2,
+2026-12-18). It works with the clients of prism-oscquery 0.5.3, 0.6.2 and 0.6.3,
 which have the same hooks.
 """
 

@@ -345,6 +345,16 @@ arguments, the index is made again from every key of `leaves`.
 with an `etag` when it is `/`: the body of a 304 is `NOT_MODIFIED`), handed
 back to `on_fetch()` as the others.
 
+A step of the connection (reading `HOST_INFO` and the tree, opening the
+WebSocket) times out after `Session.timeout` seconds (5) without anything from
+the device. A host calls `Session.progress(now, attempt)` when the headers of a
+reply come, as its bytes arrive, when it is read and once it is applied, and
+holds the step while it decodes it: `held = Session.hold(now, attempt)`, then
+`Session.release(held, now)` (0.6.3); the step does not time out in between.
+Once the device has answered in an attempt, `Session.announced()` at another
+address keeps that address for the next attempt instead of starting one
+(0.6.3).
+
 Since 0.6.0, a value of the device that does not suit the type of its leaf (a
 string for a float leaf, a number no int32 holds for an int leaf) is ignored
 by `Session`, wherever it comes from (a value, the answer to a reading, the

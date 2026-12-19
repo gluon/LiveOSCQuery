@@ -156,8 +156,9 @@ class OpenConnections:
 def http_fetch(host: str, port: int, target: str, timeout: float, progress=None, etag=None, opened=None):
     """(True, body, ETag) for a 200, (True, NOT_MODIFIED, ETag) for a 304 to
     If-None-Match `etag`, else (False, why, None). http.client reads chunked
-    replies. progress(), if given, is called as the body arrives, at most every
-    PROGRESS_EVERY seconds; timeout bounds each wait for bytes, not the whole.
+    replies. progress(), if given, is called when the headers come, as the body
+    arrives, at most every PROGRESS_EVERY seconds, and when the body is read;
+    timeout bounds each wait for bytes, not the whole.
     `opened`, an OpenConnections, holds the connection while it is read, so
     that closing it ends the reading."""
     connection = http.client.HTTPConnection(host, port, timeout=timeout)
@@ -170,6 +171,8 @@ def http_fetch(host: str, port: int, target: str, timeout: float, progress=None,
                 return False, "closed", None
         connection.request("GET", target, headers={"If-None-Match": etag} if etag else {})
         response = connection.getresponse()
+        if progress is not None:
+            progress()                      # the device answered: the wait for it starts again
         if response.status == 304 and etag:
             response.read()
             return True, NOT_MODIFIED, response.getheader("ETag") or etag
@@ -182,6 +185,8 @@ def http_fetch(host: str, port: int, target: str, timeout: float, progress=None,
             if progress is not None and time.monotonic() - reported >= PROGRESS_EVERY:
                 reported = time.monotonic()
                 progress()
+        if progress is not None:
+            progress()                      # read to its end: what follows is the host's own work
         body = b"".join(chunks).decode("utf-8", "replace")
         if response.status != 200:
             return False, f"HTTP {response.status}", None
@@ -406,7 +411,7 @@ class OscQueryClient(Host):
         loop = asyncio.get_running_loop()
 
         def progress():
-            loop.call_soon_threadsafe(lambda: self.session.progress(time.monotonic()))
+            loop.call_soon_threadsafe(lambda: self.session.progress(time.monotonic(), a.attempt))
         # two HTTP connections at most (R9, JB): one at a time for the tree, one at a time for the
         # values, HOST_INFO and the commands, each lane in the order asked
         lane = self._lanes.setdefault("tree" if a.purpose in DOCUMENTS else "values", asyncio.Lock())
@@ -418,9 +423,15 @@ class OscQueryClient(Host):
         with collector_paused() if ok and isinstance(body, str) and a.purpose in DOCUMENTS \
                 else contextlib.nullcontext():
             if ok and isinstance(body, str) and a.purpose in DOCUMENTS:
-                body = await loop.run_in_executor(None, _decoded, body)
+                # decoding is the host's work, not the device's silence: the step waits for it
+                held = self.session.hold(time.monotonic(), a.attempt)
+                try:
+                    body = await loop.run_in_executor(None, _decoded, body)
+                finally:
+                    self.session.release(held, time.monotonic())
             actions = self.session.on_fetch(a.purpose, ok, body, time.monotonic(), a.path or "/", a.attempt, tag)
-            self.session.progress(time.monotonic())     # reading the reply took the host its own time
+            # applying the reply took the host its own time
+            self.session.progress(time.monotonic(), a.attempt)
             self._do(actions)
             # freed before the collector runs again, which would otherwise walk all of it
             if isinstance(body, dict):

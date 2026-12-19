@@ -297,7 +297,7 @@ the device works.
 
 ### Python
 
-With prism-oscquery 0.6.2 (MIT), the OSCQuery library bundled under
+With prism-oscquery 0.6.3 (MIT), the OSCQuery library bundled under
 `vendor/prism-oscquery`:
 
 ```python
@@ -335,7 +335,7 @@ for p in ("vendor/prism-oscquery/src", "vendor/websockets", "vendor/zeroconf", "
     sys.path.insert(0, f"{folder}/{p}")
 ```
 
-Or install prism-oscquery 0.6.2 with its `mdns` extra from its own project.
+Or install prism-oscquery 0.6.3 with its `mdns` extra from its own project.
 
 Without a client library, the device speaks plain HTTP and OSC:
 
@@ -367,8 +367,8 @@ and extensions; a client that uses none of them loses nothing but those.
 The figures below were measured before the common schema was served beside
 the object model (2026-11-25): the tree now holds more leaves, about one more
 per device parameter, so a full reading and `LISTEN` on everything cost more
-than they say. They are to measure again. The bundled library is 0.6.2 since
-2026-12-17; these figures have not been measured on it yet.
+than they say. They are to measure again. The bundled library is 0.6.3 since
+2026-12-19; these figures have not been measured on it yet.
 
 Measured inside Live 12.4.16, on an Apple M1 Max, macOS 15.7.7, on mains
 power, with the bundled library at 0.5.3 as server and client: the device
@@ -487,9 +487,13 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-- Core: prism-oscquery 0.6.2 (MIT), bundled under `vendor/prism-oscquery`
-  since 2026-12-17, not run in Live as the device yet; its server is that of
-  0.6.1, run in Live on 2026-12-15, and its client changes. On 0.6.1, for
+- Core: prism-oscquery 0.6.3 (MIT), bundled under `vendor/prism-oscquery`
+  since 2026-12-19. Its server is that of 0.6.1 and 0.6.2, run in Live as
+  the device on 0.6.2 (session 2, 2026-12-18) and on 0.6.3 (the 64-track
+  set, 2026-12-19); 0.6.2 and 0.6.3 change the client. 0.6.3's client
+  connects to the 64-track set at its first attempt, where 0.6.2's timed
+  out and connected late ([docs/checks/before-0.1.0.md](docs/checks/before-0.1.0.md),
+  section 2b). On 0.6.1, for
   about 53 s after two clients listening to every leaf connect, changes
   arrived late (about 0.7 s) and some were replaced on the way by later ones;
   the clients of 0.6.2, against the device on 0.6.1 in Live on 2026-12-16,
@@ -545,13 +549,13 @@ The linked install, reload, the tools, the benches and the tests:
 
 Copied unmodified under `vendor/`, each with its own license:
 
-- `vendor/prism-oscquery`: prism-oscquery 0.6.2 (MIT), the tree of its tag `v0.6.2`.
+- `vendor/prism-oscquery`: prism-oscquery 0.6.3 (MIT), the tree of its tag `v0.6.3`.
 - `vendor/websockets`: websockets 17.4 (BSD-3-Clause), pure Python, built with `BUILD_EXTENSION=no`.
 - `vendor/zeroconf`: zeroconf 0.154.0 (LGPL-2.1-or-later), pure Python, built with `SKIP_CYTHON=1`.
 - `vendor/ifaddr`: ifaddr 0.2.0 (MIT).
 - `vendor/cpython-ctypes`: the `ctypes` package of CPython 3.11.14 (PSF-2.0), used only by a Python that lacks it, as Live's does.
 
-The versions satisfy what prism-oscquery 0.6.2 requires, as 0.6.0 and 0.6.1 did: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
+The versions satisfy what prism-oscquery 0.6.3 requires, as 0.6.0 to 0.6.2 did: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
 
 ## License
 

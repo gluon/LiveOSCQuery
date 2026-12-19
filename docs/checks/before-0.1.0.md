@@ -1,11 +1,12 @@
 # Before 0.1.0: the checks in Live, in order
 
 Written 2026-12-06 for Julien Bayle at the Mac, on the branch
-`void/release-0.1.0`, core prism-oscquery 0.6.2 since 2026-12-17. Session 1
+`void/release-0.1.0`, core prism-oscquery 0.6.3 since 2026-12-19 (0.6.2 from
+2026-12-17). Session 1
 ran on 0.6.1 in Live, 2026-12-15: all passed but its phase 1 bench
 ([offline.md](offline.md), Run so far), whose late changes 0.6.2 is for
 ([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking). Session
-2 is the next, on 0.6.2. Six sessions, each standing alone; do them in this order,
+2 ran on 0.6.2, 2026-12-18. Six sessions, each standing alone; do them in this order,
 since a later one counts on the earlier ones passing. Note each result in
 [../acceptance.md](../acceptance.md), Record, with the commit.
 

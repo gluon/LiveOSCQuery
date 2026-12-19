@@ -12,6 +12,36 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-19
+
+A client connects to a device whose tree takes longer to read and decode than
+one step's timeout, and an announcement of the device on another interface no
+longer drops the reading under way.
+
+### Fixed
+
+- Client: the timeout of a step (5 s, `Session.timeout`) counted the host's own
+  work on a reply, not only the device's silence. `OscQueryClient` now reports
+  progress when the headers of a reply come and when its body is read, and
+  holds the step while it decodes the reply (`Session.hold()` and
+  `Session.release()`, new); applying it was already reported. On a device of
+  368,962 leaves (86.6 MB), whose decoding alone took about 6 s, every attempt
+  timed out in 0.6.2 and 0.5.3, and the client connected only by a late reply,
+  after 41.2 s and 4 attempts in 0.6.2; with 300 s per step, in 25.8 s at the
+  first attempt. `Session.progress()` takes the attempt of the reading: one of
+  an earlier attempt counts for nothing.
+- Client: an announcement of the device at another address started a new
+  attempt even while the device was answering the one under way, whose reply
+  was then dropped as that of an earlier attempt. A device announces itself
+  once per interface (Ableton Live: three on the Mac where it was found).
+  Once the device has answered in an attempt, an announcement elsewhere is
+  now kept for the next attempt, if this one fails. An attempt in which the
+  device has not answered (a closed port, an interface that does not reach)
+  is still replaced at once.
+
+  Not measured in Live yet: the load set of 64 tracks, where a client on 0.6.2
+  did not connect in 600 s and one on 0.5.3 did in 11.3 s.
+
 ## [0.6.2] - 2026-12-17
 
 A client that listens to a large tree no longer delays the live values while it

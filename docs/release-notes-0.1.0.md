@@ -55,7 +55,7 @@ README lists all of it.
 
 ## Built on
 
-prism-oscquery 0.6.2 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
+prism-oscquery 0.6.3 (MIT), with websockets 17.4 (BSD-3-Clause), zeroconf
 0.154.0 (LGPL-2.1-or-later) and ifaddr 0.2.0 (MIT), each bundled unmodified
 under `vendor/` with its own licence file. LiveOSCQuery itself is MIT, see
 `LICENSE`.
@@ -69,7 +69,7 @@ Windows and Linux are not tested.
 
 This release cannot go out until every item below marked **blocking** or
 **JB's** is closed. Where each stands on 2026-12-09, on the branch
-`void/release-0.1.0` (core prism-oscquery 0.6.2 since 2026-12-17). Julien Bayle then makes
+`void/release-0.1.0` (core prism-oscquery 0.6.3 since 2026-12-19). Julien Bayle then makes
 the repository public and publishes the release himself. His checks in Live,
 in order and step by step: [checks/before-0.1.0.md](checks/before-0.1.0.md).
 
@@ -82,8 +82,9 @@ in order and step by step: [checks/before-0.1.0.md](checks/before-0.1.0.md).
 Before 2026-12-11, everything done in Live was done on 0.5.3, in Live
 12.4.16. On 0.6.0, session 1 ran in Live on 2026-12-11 (below); the rest of
 the checks in Live have not. On 0.6.1, bundled 2026-12-14, session 1 ran in
-Live on 2026-12-15 (below). 0.6.2, bundled 2026-12-17, has not run in Live
-as the device; its clients have, 2026-12-16, against the device on 0.6.1.
+Live on 2026-12-15 (below). 0.6.2, bundled 2026-12-17, ran in Live as the
+device in session 2, 2026-12-18. 0.6.3, bundled 2026-12-19, ran in Live on
+the 64-track set that day, before its release, with the same code.
 
 ### Done
 
@@ -119,6 +120,13 @@ as the device; its clients have, 2026-12-16, against the device on 0.6.1.
   reads the values after `LISTEN` together past 256 leaves; its server is
   that of 0.6.1 (`tree.py` gains a function the client uses). Nothing
   changes in `app/`.
+- The core moved to prism-oscquery 0.6.3, 2026-12-19: vendored byte for byte
+  from the commit of its tag `v0.6.3` (`f515c96`), whose code is that of
+  `72e834e`, run in Live that morning (only `CHANGELOG.md` and `README.md`
+  differ, by their date). Its client's step timeout counts only the
+  device's silence, and an announcement elsewhere no longer restarts an
+  attempt the device answered. Its server is that of 0.6.2. Nothing changes
+  in `app/`.
 - The phase 1 bench against the installed copy (`checks/install.md`, step
   5) is part of `tools/offline_auto.py`, section F, 2026-12-06.
 - The tests outside Live, 181, and the phase 1 bench against
@@ -202,9 +210,15 @@ as the device; its clients have, 2026-12-16, against the device on 0.6.1.
   on 2026-11-21); put off on 2026-12-15 until 0.6.2, since the item above
   changes them. Session 2 measures both.
 - **A client listening to every leaf of the 64-track set did not connect**
-  in 600 s in session 2 on 0.6.2, 2026-12-18 (11.3 s on 0.5.3): cause not
-  found ([checks/before-0.1.0.md](checks/before-0.1.0.md), section 2b, which
-  says how to run it again).
+  in 600 s in session 2 on 0.6.2, 2026-12-18 (11.3 s on 0.5.3). Found
+  outside Live: the client's step gave 5 s to wait for, read, decode and
+  apply the tree, so every attempt timed out and the connection hung on a
+  late reply, which an announcement could throw away. prism-oscquery 0.6.3
+  fixes that. In Live on 2026-12-19 its client connected at its first
+  attempt every time, in 10.6 to 11.6 s; those of 0.6.2 and 0.5.3 timed out
+  and connected late, in 13.3 to 13.6 s. The failure of 2026-12-18 was not
+  reproduced, so it is not proven fixed
+  ([checks/before-0.1.0.md](checks/before-0.1.0.md), section 2b).
 - **The writer's late own values**, seen in the properties bench of phase 2,
   are not traced to their source ([phase3.md](phase3.md)). A Phase 4
   criterion of [DESIGN.md](DESIGN.md). It needs session 2's data, then work.

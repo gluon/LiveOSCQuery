@@ -12,9 +12,13 @@ States: idle, fetching (HOST_INFO then the tree), opening (WebSocket),
 connected, waiting (before a retry). The WebSocket is never assumed open
 until on_ws_open; every step that waits has a timeout, and a failure
 retries with a delay that doubles up to a ceiling. The timeout counts the time
-without anything from the device: the host calls progress() as the bytes of a
-reply arrive, and once it is done with a reply, so that a tree of 80 MB that
-keeps arriving, or that takes the host seconds to read, is waited for.
+without anything from the device: the host calls progress() when the headers of
+a reply come, as its bytes arrive, when its reading ends and once it is done
+with it, and holds the step (hold(), release()) while it decodes a reply, which
+is its own work, so that a tree of 80 MB that keeps arriving, or that takes the
+host seconds to read and decode, is waited for. Once the device has answered
+in an attempt, an announcement of the device elsewhere does not restart that
+attempt: the address is kept for the next one.
 
 Values and tree changes from the device are held until the host calls
 flush_in() once per frame: only the last value of each address is applied,
@@ -367,6 +371,9 @@ class Session:
     _lr_get_at: float | None = None                     # or when to read it without such an answer
     _wrote: dict = field(default_factory=dict)          # address -> time of our last write sent
     _lr_answers: dict = field(default_factory=dict)     # address -> (values, time asked), applied at flush_in()
+    _heard: bool = False                # the device answered in this attempt
+    _holds: int = 0                     # the host's own work on a reply of this attempt, under way
+    _announced: tuple | None = None     # (host, port) announced during this attempt, for the next one
 
     def __post_init__(self):
         if self.listening not in ("all", "none"):
@@ -387,6 +394,7 @@ class Session:
     def disconnect(self) -> list:
         actions = [CloseWs()] if self.ws_open or self.state == "opening" else []
         self.state, self.deadline, self.retry_at, self.ws_open = "idle", None, None, False
+        self._holds, self._announced = 0, None
         return actions + [Status("idle", "disconnected")]
 
     def announced(self, host: str, port: int, now: float) -> list:
@@ -395,13 +403,19 @@ class Session:
         Nothing happens while connected or idle, nor during an attempt already
         under way to the same address: discovery often announces in bursts,
         and each announcement would otherwise restart the attempt. An attempt
-        hanging on a port that was closed when it started therefore runs to
-        its timeout. Without announcements (address typed by hand) only the
-        retry delay applies."""
+        to another address is replaced, unless the device has answered in it:
+        a device announces itself once per interface, and a new attempt would
+        drop the reading under way. That address is then kept for the next
+        attempt, if this one fails. Without announcements (address typed by
+        hand) only the retry delay applies."""
         if self.state in ("idle", "connected"):
             return []
         if self.state in ("fetching", "opening") and (host, int(port)) == (self.host, self.port):
             return []
+        if self.state in ("fetching", "opening") and self._heard:
+            self._announced = (host, int(port))
+            return [Log(f"device announced at {host}:{port} during a reading from "
+                        f"{self.host}:{self.port}: kept for the next attempt")]
         actions = [CloseWs()] if self.state == "opening" or self.ws_open else []
         self.ws_open = False
         self.host, self.port = host, int(port)
@@ -413,15 +427,43 @@ class Session:
             return [Log("refresh: no device")]
         return [Fetch("tree", self.host, self.port, attempt=self.attempt)]
 
-    def progress(self, now: float) -> None:
+    def progress(self, now: float, attempt: int | None = None) -> None:
         """The host received something of the step under way, or finished
-        with it, at `now`: the step has its whole timeout again."""
+        with it, at `now`: the step has its whole timeout again. `attempt`,
+        when given, is that of the reading: one of an earlier attempt counts
+        for nothing."""
+        if attempt is not None and attempt != self.attempt:
+            return
         if self.state in ("fetching", "opening") and self.deadline is not None:
+            self._heard = True
+            self.deadline = max(self.deadline, now + self.timeout)
+
+    def hold(self, now: float, attempt: int | None = None) -> int | None:
+        """The host has a reply of the device and works on it (decoding): the
+        step does not time out until release(). Returns what to give
+        release(), None when no step waits or when the reply is of an
+        earlier `attempt`."""
+        if attempt is not None and attempt != self.attempt:
+            return None
+        if self.state not in ("fetching", "opening") or self.deadline is None:
+            return None
+        self._heard = True
+        self._holds += 1
+        return self.attempt
+
+    def release(self, held: int | None, now: float) -> None:
+        """The host's work on that reply is done, at `now`: once none is under
+        way, the step has its whole timeout again."""
+        if held is None or held != self.attempt or self._holds == 0:
+            return
+        self._holds -= 1
+        if self._holds == 0 and self.state in ("fetching", "opening") and self.deadline is not None:
             self.deadline = max(self.deadline, now + self.timeout)
 
     def tick(self, now: float) -> list:
         self._now = now
-        if self.state in ("fetching", "opening") and self.deadline is not None and now >= self.deadline:
+        if self.state in ("fetching", "opening") and self.deadline is not None and now >= self.deadline \
+                and not self._holds:
             return self._fail(f"{self.state}: nothing from the device for {self.timeout:g} s", now)
         if self.state == "waiting" and self.retry_at is not None and now >= self.retry_at:
             return self._start(now)
@@ -452,6 +494,8 @@ class Session:
             return [Log(f"ignored a reply to an earlier attempt ({purpose})")]
         if self.state == "idle":
             return []
+        if ok and self.state in ("fetching", "opening"):
+            self._heard = True
         if purpose == "values":
             return self._lr_got(ok, body, now)
         if not ok:
@@ -1214,6 +1258,7 @@ class Session:
         self._gesture, self._held = {}, set()
         self._wrote = {}
         self._lr_clear()
+        self._heard, self._holds, self._announced = False, 0, None
         self.state, self.deadline, self.retry_at = "fetching", now + self.timeout, None
         return [Fetch("host_info", self.host, self.port, "/", "HOST_INFO", self.attempt),
                 Status("fetching", f"reading {self.host}:{self.port}")]
@@ -1223,6 +1268,10 @@ class Session:
         self.ws_open = self.ws_open and not close
         self.retry_delay = min(self.retry_max, self.retry_delay * 2 if self.retry_delay else self.retry_first)
         self.state, self.deadline, self.retry_at = "waiting", None, now + self.retry_delay
+        self._holds = 0
+        if self._announced is not None:     # announced during the attempt: the retry goes there
+            (self.host, self.port), self._announced = self._announced, None
+            reason += f"; retry at {self.host}:{self.port}, announced"
         return actions + [Status("waiting", f"{reason}; retry in {self.retry_delay:g} s")]
 
     def _apply_tree(self, tree: Tree, renamed=()) -> list:
