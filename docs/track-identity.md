@@ -45,7 +45,13 @@ What these do not show:
 - **Cmd-S was a keystroke sent to Live.** D.3 shows that the same keystroke
   saves a set Live counts as changed. SAVE.1 and SAVE.2 cannot tell "nothing
   to save" from "a keystroke that went elsewhere". The unchanged mtime is the
-  only proof.
+  only proof. On 2026-12-20 (0.6.3) macOS refused the keystroke and Julien
+  Bayle pressed Cmd-S by hand in Live's window each time: SAVE.1 and SAVE.2
+  wrote nothing again, and D.3, the same gesture on the same set after the
+  duplicate, wrote it ([checks/offline.md](checks/offline.md), Run so far).
+  The same result in every run since 2026-11-25, by keystroke and by hand:
+  Live does not count a rename through the API. Not seen directly: whether
+  Live marks the set as changed after such a rename.
 - **"Live did not ask to save on close" proves little.** Each set was closed
   by opening another one with `open -a`, and Live showed no save dialog in any
   of these runs. No run closed a set that Live counted as changed and still

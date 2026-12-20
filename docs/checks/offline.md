@@ -162,6 +162,21 @@ not committed, rebuilt from the printed lines).
   clean copy was opened; left to Julien Bayle.
 - An earlier try the same day, 17:50, stopped at question 1 when the Mac
   went to sleep; its result is not counted.
+- On prism-oscquery 0.6.3: 2026-12-20, 20:45 to 21:06, commit 80c78ee, Live
+  12.4.16, on mains power, Julien Bayle at the Mac, under the lock of
+  `verrou.sh`: PASSED, 47 checks passed, 0 failed, 10 noted
+  (`bench/out/offline-auto-20261220-204550/`, not committed). A to E as on
+  2026-12-11; C.4: -70 sets the fader to its minimum. F, the phase 1 bench on
+  the installed copy, its clients as they are by default: 8 of 8 criteria
+  proven, connected 1.5 s after discovery, from A's send to the second
+  client 68.1 ms at the median (p95 101.1, at most 117.0, n=176), from
+  reception to the tempo set in Live 4.7 ms at the median. Noted as on
+  2026-12-11: SAVE.1 and SAVE.2, Cmd-S pressed by Julien Bayle (macOS
+  refused the keystroke), wrote nothing, `kept: false`, track 2 read
+  "2-707 Core Kit" again; D.3, the same gesture on the same set after a
+  duplicate through the API, wrote it, and both guids were kept,
+  `guid_from_file` true on both. An earlier try the same day, 18:41 on
+  c2adff6, stopped at question 1, unanswered in 30 minutes; not counted.
 
 ## 0. Before
 

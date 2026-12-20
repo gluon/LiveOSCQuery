@@ -88,6 +88,13 @@ the 64-track set that day, before its release, with the same code.
 
 ### Done
 
+- [checks/before-0.1.0.md](checks/before-0.1.0.md), session 1, on 0.6.3:
+  PASSED, 47 checks passed, 0 failed, 10 noted, 2026-12-20, commit
+  `80c78ee`, Julien Bayle at the Mac. F, the phase 1 bench on the installed
+  copy: 8 of 8 criteria proven, 68.1 ms at the median from a client's
+  write to the second client. SAVE.1 and SAVE.2 noted as before: Live does
+  not count a rename through the API ([checks/offline.md](checks/offline.md),
+  Run so far).
 - The decision rows that were "default, not yet confirmed" in
   [decisions.md](decisions.md), six of them, among them the zip attached to
   a GitHub release (2026-11-13) and the settings file (2026-11-25):
@@ -156,15 +163,6 @@ the 64-track set that day, before its release, with the same code.
 
 ### JB's
 
-- [checks/before-0.1.0.md](checks/before-0.1.0.md), session 1, its section
-  F again once the first Blocking item below is closed. It ran in Live
-  12.4.16 on 0.6.1, 2026-12-15, commit `a126002` (43 passed, 4 failed, 10
-  noted; [checks/offline.md](checks/offline.md), Run so far): the archive,
-  the guid with `guid_from_file`, the settings and the schema passed, as on
-  0.6.0 on 2026-12-11. F, the phase 1 bench, stopped on 0.6.0 (`GET /`
-  unanswered in 5 s, fixed in 0.6.1, Done) and ran to its summary on 0.6.1,
-  4 of 8 criteria proven: three failed by the bench's own checks, since
-  corrected, one is the Blocking item.
 - Session 3, Max: `tools/step4_max_auto.py` on 0.6.1, then on a large set
   (acceptance section 7, step 2, never checked).
 - Session 4, the Inspector: acceptance sections 0, 2 to 6, 7b and 9. No run
@@ -205,7 +203,8 @@ the 64-track set that day, before its release, with the same code.
   clients as they are by default proved 8 of 8 criteria, the second client
   receiving 25 changes of 25, 62.9 ms at the median; in section 2 on 0.6.3,
   2026-12-20, the same, 65.9 ms ([checks/before-0.1.0.md](checks/before-0.1.0.md),
-  section 2). Left: whether that holds on more runs, and a client that
+  section 2); in session 1's F that evening, 68.1 ms, the second client's
+  changes all received (8 of 8 criteria). Left: whether that holds on more runs, and a client that
   listens to a few addresses.
 - **The performance figures.** Measured again on 0.6.3 by section 2 on
   2026-12-20, 15 runs of 15 passed ([checks/before-0.1.0.md](checks/before-0.1.0.md),
