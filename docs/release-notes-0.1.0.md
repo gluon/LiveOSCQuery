@@ -88,6 +88,10 @@ the 64-track set that day, before its release, with the same code.
 
 ### Done
 
+- The decision rows that were "default, not yet confirmed" in
+  [decisions.md](decisions.md), six of them, among them the zip attached to
+  a GitHub release (2026-11-13) and the settings file (2026-11-25):
+  confirmed as they are by Julien Bayle, 2026-12-20.
 - The archive: `tools/package.py`, `tests/test_package.py`. Installed in
   place of the development link and loaded by Live from the installed folder,
   194 files, 2026-11-25 (`tools/offline_auto.py`, A.1 to A.5).
@@ -170,9 +174,6 @@ the 64-track set that day, before its release, with the same code.
 - Session 6: a real network change (proven only by a simulation in Live, on
   0.5.3, [phase3.md](phase3.md)); another machine (optional); the macOS
   firewall prompt, not seen on this Mac, where Live was already allowed.
-- The decision rows still marked "default, not yet confirmed" in
-  [decisions.md](decisions.md), among them the zip attached to a GitHub
-  release (2026-11-13) and the settings file (2026-11-25).
 - The phase 1 bench's "no freeze and no exception" counts every `WARNING`
   in Log.txt, and 0.6.0 writes one when a WebSocket is lost without a
   closing frame (1006). Against the fake Live it failed on 2026-12-03 for
