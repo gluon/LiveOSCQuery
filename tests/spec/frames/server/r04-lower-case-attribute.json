@@ -1,0 +1,16 @@
+{
+  "frame": 1,
+  "id": "r04-lower-case-attribute",
+  "rule": "R4",
+  "title": "An attribute in lower case is read as the attribute or refused, never answered 204",
+  "role": "server",
+  "kind": "case",
+  "note": "Not decided by a rule. 204 says the proposal has the attribute and the server does not serve it, which is true of neither HOST_INFO nor VALUE.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/?host_info", "expect": {"status": [200, 400]}},
+    {"peer": "a", "do": "http_get", "target": "/f?value", "expect": {"status": [200, 400]}}
+  ]
+}

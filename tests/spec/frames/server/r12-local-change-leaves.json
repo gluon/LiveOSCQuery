@@ -1,0 +1,20 @@
+{
+  "frame": 1,
+  "id": "r12-local-change-leaves",
+  "rule": "R12",
+  "title": "A change made by the host reaches every listener",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"wait_ms": 200},
+    {"host": "set", "address": "/f", "value": [0.75]},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6600002c6600003f400000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "osc": "2f6600002c6600003f400000", "within_ms": 1000}
+  ]
+}

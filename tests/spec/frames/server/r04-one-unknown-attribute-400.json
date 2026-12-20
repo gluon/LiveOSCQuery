@@ -1,0 +1,14 @@
+{
+  "frame": 1,
+  "id": "r04-one-unknown-attribute-400",
+  "rule": "R4",
+  "title": "One unknown attribute makes the whole request a 400",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/f?VALUE&BOGUS", "expect": {"status": 400}},
+    {"peer": "a", "do": "http_get", "target": "/f?BOGUS&VALUE", "expect": {"status": 400}}
+  ]
+}

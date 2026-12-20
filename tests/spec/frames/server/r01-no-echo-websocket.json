@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r01-no-echo-websocket",
+  "rule": "R1",
+  "title": "A value written on the WebSocket goes to the other listener and does not come back to its writer",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6600002c6600003e800000"},
+    {"peer": "b", "do": "expect_osc", "osc": "2f6600002c6600003e800000", "within_ms": 1000},
+    {"peer": "a", "do": "expect_no_osc", "address": "/f", "for_ms": 400},
+    {"host": "expect", "address": "/f", "value": [0.25], "within_ms": 1000}
+  ]
+}

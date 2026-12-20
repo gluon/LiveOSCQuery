@@ -1,0 +1,26 @@
+{
+  "frame": 1,
+  "id": "r12-mistyped-value-does-not-lose-the-others",
+  "rule": "R12",
+  "title": "A value of the wrong type in a bundle does not lose the other value of the bundle",
+  "role": "client",
+  "kind": "case",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/g": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}}
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/f"},
+    {"client": "listen", "address": "/g"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/g"}, "within_ms": 2000},
+    {"wait_ms": 300},
+    {"device": "send_osc", "osc": "2362756e646c650000000000000000010000000c2f6600002c730000780000000000000c2f6700002c6600003e800000", "hold": false},
+    {"client": "expect", "address": "/g", "value": [0.25], "within_ms": 2000},
+    {"device": "send_osc", "osc": "2f6600002c6600003f400000"},
+    {"client": "expect", "address": "/f", "value": [0.75], "within_ms": 2000}
+  ]
+}

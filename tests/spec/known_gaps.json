@@ -1,0 +1,4 @@
+{
+ "server/r11-impulses-are-not-merged": "LiveServer publishes an impulse as a Live function, ACCESS 2: two impulses a client sends in one bundle are two calls (steps 1 to 6 pass), but the host cannot fire one towards the clients (step 7): Live's functions never do.",
+ "server/r15-impulse-value": "LiveServer publishes an impulse as a Live function, ACCESS 2 without VALUE: ?VALUE answers 204, as for every write-only leaf (r05-write-only-value-query), not 200 with {} or a null VALUE."
+}

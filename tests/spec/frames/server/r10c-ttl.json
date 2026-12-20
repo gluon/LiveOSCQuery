@@ -1,0 +1,13 @@
+{
+  "frame": 1,
+  "id": "r10c-ttl",
+  "rule": "R10",
+  "title": "The TTL of the records announced",
+  "role": "server",
+  "kind": "manual",
+  "note": "An observation: no value is decided.",
+  "procedure": [
+    "Capture mDNS while the server starts: tcpdump -n -i <interface> udp port 5353",
+    "Note the TTL of the PTR, SRV, TXT and address records of spec-server._oscjson._tcp.local."
+  ]
+}

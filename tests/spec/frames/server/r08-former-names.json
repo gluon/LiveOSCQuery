@@ -1,0 +1,15 @@
+{
+  "frame": 1,
+  "id": "r08-former-names",
+  "rule": "R8",
+  "title": "The former name of ?PEERS, when the server does not declare it, is an unknown attribute",
+  "role": "server",
+  "kind": "case",
+  "note": "R4 applied to ?PRISM_CONNECTIONS. A server that still declares it is not asked.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/?PRISM_CONNECTIONS", "when": {"extension": "PRISM_CONNECTIONS", "is": false}, "expect": {"status": 400}}
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "frame": 1,
+  "id": "r06-rename-spares-other-nodes",
+  "rule": "R6",
+  "title": "A rename does not take the listeners of a node whose name only starts the same",
+  "role": "server",
+  "kind": "case",
+  "note": "/foo is renamed, /foobar is not: a server that compares addresses without the / that ends a name takes /foobar for a node below /foo.",
+  "needs": ["host.rename"],
+  "tree": {
+    "/foo/x": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/foobar/y": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/foobar/y"}},
+    {"wait_ms": 200},
+    {"host": "rename", "from": "/foo", "to": "/baz"},
+    {"wait_ms": 300},
+    {"host": "set", "address": "/foobar/y", "value": [0.25]},
+    {"peer": "a", "do": "expect_osc", "osc": "2f666f6f6261722f790000002c6600003e800000", "within_ms": 1000},
+    {"peer": "a", "do": "expect_no_osc", "address": "/bazbar/y", "for_ms": 300}
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r11-values-of-a-tick-in-one-bundle",
+  "rule": "R11",
+  "title": "Values changed in one tick reach a listener in one bundle",
+  "role": "server",
+  "needs": ["host.set_many"],
+  "tree": {
+    "/a": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/b": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/c": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/a"}},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/b"}},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/c"}},
+    {"wait_ms": 200},
+    {"host": "set_many", "values": {"/a": [0.125], "/b": [0.25], "/c": [0.75]}},
+    {"peer": "a", "do": "expect_bundle", "addresses": ["/a", "/b", "/c"], "within_ms": 1000}
+  ]
+}

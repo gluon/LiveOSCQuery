@@ -1,0 +1,20 @@
+{
+  "frame": 1,
+  "id": "r12-local-change-and-received-value",
+  "rule": "R12",
+  "title": "A local change and a value received at the same moment: the host and every listener end on the same value",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6600002c6600003e800000"},
+    {"host": "set", "address": "/f", "value": [0.75]},
+    {"expect_converged": {"address": "/f", "peers": ["a", "b"], "for_ms": 700}}
+  ]
+}

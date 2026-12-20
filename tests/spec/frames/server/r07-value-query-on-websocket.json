@@ -1,0 +1,17 @@
+{
+  "frame": 1,
+  "id": "r07-value-query-on-websocket",
+  "rule": "R7",
+  "title": "Whether the server answers a value query sent as a text frame on the WebSocket",
+  "role": "server",
+  "kind": "observation",
+  "note": "Not a rule: a server need not answer. A client reads on the WebSocket when the server answers there.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "text": "/f?VALUE&FULL_PATH"},
+    {"peer": "a", "do": "expect_ws_text", "json": {"FULL_PATH": "/f"}, "within_ms": 1000}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "frame": 1,
+  "id": "r04-host-info-with-unknown-attribute",
+  "rule": "R4",
+  "title": "HOST_INFO asked with an unknown attribute: 400",
+  "role": "server",
+  "kind": "case",
+  "note": "Follows from: one unknown attribute makes the whole request a 400.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/?HOST_INFO&BOGUS", "expect": {"status": 400}}
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "frame": 1,
+  "id": "r09-two-http-connections",
+  "rule": "R9",
+  "title": "A client that reads twelve values again never has more than two HTTP connections open",
+  "role": "client",
+  "note": "The device answers each value query after 300 ms, so that queries sent together overlap.",
+  "tree": {
+    "/p/00": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/01": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/02": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/03": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/04": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/05": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/06": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/07": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/08": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/09": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/10": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/p/11": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}},
+    "value_reply_delay_ms": 300
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/p/00"},
+    {"client": "listen", "address": "/p/01"},
+    {"client": "listen", "address": "/p/02"},
+    {"client": "listen", "address": "/p/03"},
+    {"client": "listen", "address": "/p/04"},
+    {"client": "listen", "address": "/p/05"},
+    {"client": "listen", "address": "/p/06"},
+    {"client": "listen", "address": "/p/07"},
+    {"client": "listen", "address": "/p/08"},
+    {"client": "listen", "address": "/p/09"},
+    {"client": "listen", "address": "/p/10"},
+    {"client": "listen", "address": "/p/11"},
+    {"wait_ms": 5000},
+    {"device": "expect_max_http_connections", "max": 2}
+  ]
+}

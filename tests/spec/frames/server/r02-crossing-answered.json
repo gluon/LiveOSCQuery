@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r02-crossing-answered",
+  "rule": "R2",
+  "title": "A write that arrives just after the server sent another value to its writer gets the server's final value back",
+  "role": "server",
+  "note": "The server cannot know whether the writer had read 0.75 before it wrote: a write received within the crossing time of a value sent to that writer is a crossing.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"wait_ms": 200},
+    {"host": "set", "address": "/f", "value": [0.75]},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6600002c6600003f400000", "within_ms": 1000},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6600002c6600003e800000"},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6600002c6600003e800000", "within_ms": 1000},
+    {"host": "expect", "address": "/f", "value": [0.25], "within_ms": 1000}
+  ]
+}

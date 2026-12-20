@@ -1,0 +1,18 @@
+{
+  "frame": 1,
+  "id": "r12-received-is-applied",
+  "rule": "R12",
+  "title": "A value received is applied, from the WebSocket and from any UDP sender",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6600002c6600003e800000"},
+    {"host": "expect", "address": "/f", "value": [0.25], "within_ms": 1000},
+    {"peer": "b", "do": "udp_open"},
+    {"peer": "b", "do": "send_osc", "via": "udp", "osc": "2f6600002c6600003f400000"},
+    {"host": "expect", "address": "/f", "value": [0.75], "within_ms": 1000}
+  ]
+}

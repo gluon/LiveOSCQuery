@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r06-nothing-without-listen",
+  "rule": "R6",
+  "title": "A client that listens to nothing receives nothing, on its WebSocket or on the UDP port it declared",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"wait_ms": 200},
+    {"host": "set", "address": "/f", "value": [0.75]},
+    {"peer": "a", "do": "expect_no_osc", "address": "/f", "for_ms": 400},
+    {"peer": "a", "do": "udp_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "START_OSC_STREAMING", "DATA": {"LOCAL_SERVER_PORT": "${a.udp_port}", "LOCAL_SENDER_PORT": "${a.udp_port}"}}},
+    {"wait_ms": 200},
+    {"host": "set", "address": "/f", "value": [0.25]},
+    {"peer": "a", "do": "expect_no_osc", "address": "/f", "for_ms": 400}
+  ]
+}

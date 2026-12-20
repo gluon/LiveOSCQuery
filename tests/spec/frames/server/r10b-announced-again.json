@@ -1,0 +1,14 @@
+{
+  "frame": 1,
+  "id": "r10b-announced-again",
+  "rule": "R10",
+  "title": "After a change of network address the server is announced again",
+  "role": "server",
+  "kind": "manual",
+  "note": "Decided for prism-oscquery only.",
+  "procedure": [
+    "dns-sd -L spec-server _oscjson._tcp, then dns-sd -G v4 <host name given>, on another machine.",
+    "Change the address of the server's interface (another network, or a new DHCP lease).",
+    "The new address is resolved within the time the implementation states (prism-oscquery: 2 s)."
+  ]
+}

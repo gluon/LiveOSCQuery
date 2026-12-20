@@ -1,0 +1,15 @@
+{
+  "frame": 1,
+  "id": "r04-attribute-absent-from-node",
+  "rule": "R4",
+  "title": "An attribute the server serves and the node does not have: 200 and {}",
+  "role": "server",
+  "note": "Each attribute is asked only of a server that declares it in EXTENSIONS. /f has no tag and no unit.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/f?TAGS", "when": {"extension": "TAGS", "is": true}, "expect": {"status": 200, "json_exact": {}}},
+    {"peer": "a", "do": "http_get", "target": "/f?UNIT", "when": {"extension": "UNIT", "is": true}, "expect": {"status": 200, "json_exact": {}}}
+  ]
+}

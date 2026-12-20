@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gitlab.prism.cnrs.fr/labo/outils/libossia/-/raw/main/spec/frames/frame.schema.json",
+  "title": "A frame of the PRISM OSCQuery specification",
+  "description": "One test case of a rule, as data. README.md, beside this file, says what each step means. Copyright 2026 CNRS, Julien Bayle, PRISM. MIT license.",
+  "type": "object",
+  "required": ["frame", "id", "rule", "title", "role"],
+  "additionalProperties": false,
+  "properties": {
+    "frame": {"const": 1},
+    "id": {"type": "string", "pattern": "^r[0-9]{2}[a-d]?-[a-z0-9-]+$"},
+    "rule": {"type": "string", "pattern": "^R[0-9]+$"},
+    "title": {"type": "string"},
+    "role": {"enum": ["server", "client"]},
+    "kind": {"enum": ["case", "observation", "manual"]},
+    "note": {"type": "string"},
+    "needs": {
+      "type": "array",
+      "items": {"enum": ["host.set_many", "host.tick", "host.touch", "host.rename", "host.remove", "host.add", "host.deferred_writes", "host.interval", "client.udp", "client.bind"]}
+    },
+    "tree": {
+      "type": "object",
+      "propertyNames": {"pattern": "^/"},
+      "additionalProperties": {"$ref": "#/$defs/leaf"}
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host_info": {"type": "object"},
+        "chunked": {"type": "boolean"},
+        "keep_alive": {"type": "boolean"},
+        "reply_delay_ms": {"type": "integer", "minimum": 0},
+        "value_reply_delay_ms": {"type": "integer", "minimum": 0},
+        "ws_queries": {"type": "boolean"},
+        "bare_value_answers": {"type": "boolean"},
+        "answers_pings": {"type": "boolean"}
+      }
+    },
+    "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+    "procedure": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+  },
+  "oneOf": [
+    {"required": ["steps"], "not": {"required": ["procedure"]}},
+    {"required": ["procedure", "kind"], "not": {"required": ["steps"]}, "properties": {"kind": {"const": "manual"}}}
+  ],
+  "$defs": {
+    "leaf": {
+      "type": "object",
+      "required": ["TYPE"],
+      "properties": {
+        "TYPE": {"type": "string"},
+        "ACCESS": {"enum": [1, 2, 3]},
+        "VALUE": {},
+        "RANGE": {"type": "array"},
+        "CLIPMODE": {"enum": ["none", "low", "high", "both"]},
+        "DESCRIPTION": {"type": "string"}
+      }
+    },
+    "osc": {"type": "string", "pattern": "^([0-9a-fA-F]{2} ?)+$"},
+    "ms": {"type": "integer", "minimum": 0},
+    "when": {
+      "type": "object",
+      "required": ["extension"],
+      "additionalProperties": false,
+      "properties": {"extension": {"type": "string"}, "is": {"type": "boolean"}}
+    },
+    "http_expect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {"oneOf": [{"type": "integer"}, {"type": "array", "items": {"type": "integer"}}]},
+        "body": {"const": "empty"},
+        "body_lacks": {"type": "array", "items": {"type": "string"}},
+        "json": {},
+        "json_exact": {},
+        "json_any_of": {"type": "array"},
+        "strict_json": {"type": "boolean"}
+      }
+    },
+    "step": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["wait_ms"],
+          "additionalProperties": false,
+          "properties": {"wait_ms": {"$ref": "#/$defs/ms"}}
+        },
+        {
+          "type": "object",
+          "required": ["expect_converged"],
+          "additionalProperties": false,
+          "properties": {
+            "expect_converged": {
+              "type": "object",
+              "required": ["address", "peers"],
+              "additionalProperties": false,
+              "properties": {
+                "address": {"type": "string"},
+                "peers": {"type": "array", "items": {"type": "string"}},
+                "for_ms": {"$ref": "#/$defs/ms"}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["peer", "do"],
+          "additionalProperties": false,
+          "properties": {
+            "peer": {"type": "string", "pattern": "^[a-z]$"},
+            "do": {"enum": ["http_get", "ws_open", "ws_close", "ws_text", "udp_open", "send_osc", "expect_osc", "expect_no_osc", "expect_last_osc", "expect_bundle", "expect_all_osc", "expect_ws_text", "expect_no_ws_text", "drain"]},
+            "target": {"type": "string"},
+            "expect": {"$ref": "#/$defs/http_expect"},
+            "json": {},
+            "text": {"type": "string"},
+            "osc": {"$ref": "#/$defs/osc"},
+            "via": {"enum": ["ws", "udp"]},
+            "address": {"type": "string"},
+            "addresses": {"type": "array", "items": {"type": "string"}},
+            "within_ms": {"$ref": "#/$defs/ms"},
+            "for_ms": {"$ref": "#/$defs/ms"},
+            "when": {"$ref": "#/$defs/when"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["host"],
+          "additionalProperties": false,
+          "properties": {
+            "host": {"enum": ["set", "set_many", "expect", "expect_stays", "pulse", "expect_pulses", "touch", "rename", "remove", "add", "defer_writes", "apply_writes", "interval", "stop"]},
+            "address": {"type": "string"},
+            "value": {"type": "array"},
+            "values": {"type": "object"},
+            "count": {"type": "integer", "minimum": 0},
+            "from": {"type": "string"},
+            "to": {"type": "string"},
+            "leaf": {"$ref": "#/$defs/leaf"},
+            "interval_ms": {"$ref": "#/$defs/ms"},
+            "within_ms": {"$ref": "#/$defs/ms"},
+            "for_ms": {"$ref": "#/$defs/ms"},
+            "when": {"$ref": "#/$defs/when"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["device"],
+          "additionalProperties": false,
+          "properties": {
+            "device": {"enum": ["expect_http", "expect_no_http", "expect_ws_text", "expect_no_ws_text", "expect_osc", "expect_no_osc", "expect_read", "send_osc", "send_text", "set", "add", "expect_max_http_connections", "expect_ws_ping", "expect_ws_open", "expect_ws_closed", "drain"]},
+            "target": {"type": "string"},
+            "target_any_of": {"type": "array", "items": {"type": "string"}},
+            "json": {},
+            "osc": {"$ref": "#/$defs/osc"},
+            "via": {"enum": ["ws", "udp", "any", "auto"]},
+            "hold": {"type": "boolean"},
+            "address": {"type": "string"},
+            "value": {"type": "array"},
+            "leaf": {"$ref": "#/$defs/leaf"},
+            "max": {"type": "integer", "minimum": 1},
+            "within_ms": {"$ref": "#/$defs/ms"},
+            "for_ms": {"$ref": "#/$defs/ms"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["client"],
+          "additionalProperties": false,
+          "properties": {
+            "client": {"enum": ["connect", "disconnect", "listen", "bind", "set", "expect"]},
+            "address": {"type": "string"},
+            "value": {"type": "array"},
+            "within_ms": {"$ref": "#/$defs/ms"}
+          }
+        }
+      ]
+    }
+  }
+}
