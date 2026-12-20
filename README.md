@@ -112,6 +112,51 @@ The ports avoid 11000 and 11001 (AbletonOSC) and 7110 and 7111 (the defaults
 of the library this is built on). The name and the ports can be changed:
 see [Settings](#settings).
 
+### On Windows
+
+**Not tested yet.** The script has run only in Live on macOS. The steps below
+are what Windows should need; [docs/checks/windows.md](docs/checks/windows.md)
+lists the checks that will prove them. Until they pass, report what you see.
+
+1. **Download and unzip** `LiveOSCQuery-<version>.zip` as in steps 1 and 2:
+   right-click it, **Extract All**. Keep the one folder `LiveOSCQuery` whole.
+2. **Quit Live.**
+3. **Move the folder** into Live's Remote Scripts folder, so that this file
+   exists:
+
+   ```
+   %USERPROFILE%\Documents\Ableton\User Library\Remote Scripts\LiveOSCQuery\__init__.py
+   ```
+
+   Create `Remote Scripts` if it is not there. From PowerShell, if the folder
+   was extracted in Downloads:
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:USERPROFILE\Documents\Ableton\User Library\Remote Scripts"
+   Move-Item "$env:USERPROFILE\Downloads\LiveOSCQuery" "$env:USERPROFILE\Documents\Ableton\User Library\Remote Scripts\"
+   ```
+
+   If you moved your User Library elsewhere in Live's settings, use the
+   `Remote Scripts` folder inside it.
+4. **Start Live and enable the script**, as in step 5 above.
+5. **The Windows firewall.** The first time the script serves, Windows may
+   ask whether Live may communicate on networks. Allow it for the networks
+   you use, or no other machine reaches Live; programs on the same PC work
+   either way.
+6. **Check that it works.** In PowerShell:
+
+   ```powershell
+   curl.exe -s "http://localhost:7120/?HOST_INFO"
+   curl.exe -s "http://localhost:7120/live/tempo?VALUE"
+   ```
+
+   The answers are the ones of step 7 above. The OSCQuery Inspector, on the
+   same PC or another machine, should list `LiveOSCQuery`.
+
+Live's log on Windows is
+`%APPDATA%\Ableton\Live <version>\Preferences\Log.txt`, and the settings file
+`%APPDATA%\LiveOSCQuery\settings.json`.
+
 ## Updating
 
 1. Quit Live.
@@ -130,7 +175,7 @@ Your settings are outside the script's folder and are kept.
 2. Quit Live.
 3. Delete the `LiveOSCQuery` folder from Remote Scripts.
 4. If you wrote settings, delete `~/Library/Application Support/LiveOSCQuery`
-   too.
+   too (on Windows, `%APPDATA%\LiveOSCQuery`).
 
 ## Troubleshooting
 
@@ -413,9 +458,10 @@ a round of polling 139,758 properties of that set took 9.1 s.
 
 ## Limits
 
-- **macOS only.** Windows is not tested: the path through `ctypes` and
-  `ifaddr`, which the mDNS announcement needs, is proven only inside Live on
-  macOS.
+- **Tested on macOS only.** Windows is written for (the settings file, the
+  install above) but not tested: the path through `ctypes` and `ifaddr`,
+  which the mDNS announcement needs, is proven only inside Live on macOS
+  ([docs/checks/windows.md](docs/checks/windows.md)).
 - **One Live set at a time**, the one open in the Live that runs the script.
 - **Reading the whole tree of a large set is expensive.** On the 64-track set
   above, `GET /` is 48 MB and takes about 3 s. Read the subtree you need

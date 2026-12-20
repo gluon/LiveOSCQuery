@@ -3,7 +3,8 @@
 The settings are one JSON file outside the script's folder, so that replacing
 the folder with a new release keeps them:
 
-    ~/Library/Application Support/LiveOSCQuery/settings.json
+    ~/Library/Application Support/LiveOSCQuery/settings.json      macOS
+    %APPDATA%\\LiveOSCQuery\\settings.json                          Windows
 
     {
       "name": "LiveOSCQuery",
@@ -31,8 +32,25 @@ import os
 
 VERSION = "0.1.0"
 
-PATH = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "LiveOSCQuery",
-                    "settings.json")
+
+
+def settings_path(system=None, environ=None):
+    """Where the settings live: where each system keeps an application's own files.
+
+    macOS: ~/Library/Application Support/LiveOSCQuery/settings.json.
+    Windows: %APPDATA%\\LiveOSCQuery\\settings.json, the roaming folder, or
+    ~\\AppData\\Roaming when APPDATA is not set.
+    """
+    system = os.name if system is None else system
+    environ = os.environ if environ is None else environ
+    if system == "nt":
+        base = environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
+        return os.path.join(base, "LiveOSCQuery", "settings.json")
+    return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "LiveOSCQuery",
+                        "settings.json")
+
+
+PATH = settings_path()
 
 DEFAULTS = {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "network": "all", "track_guid": True}
 
