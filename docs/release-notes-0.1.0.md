@@ -44,8 +44,8 @@ WebSocket on port 7120 and OSC over UDP on port 7121.
 
 ## Known limits
 
-macOS only. Reading the whole tree of a large set is expensive (48 MB and
-about 3 s on a set of 64 tracks of 8 devices): read the subtree you need and
+macOS only. Reading the whole tree of a large set is expensive (54 MB and
+about 3.5 s on a set of 64 tracks of 8 devices): read the subtree you need and
 keep what you read, since a reading carries an `ETag` and the device answers
 304. `LISTEN` on everything of such a set costs seconds and memory. A client
 does not receive the value Live reports for its own write unless Live holds a
@@ -206,11 +206,13 @@ the 64-track set that day, before its release, with the same code.
   2026-12-20, the same, 65.9 ms ([checks/before-0.1.0.md](checks/before-0.1.0.md),
   section 2). Left: whether that holds on more runs, and a client that
   listens to a few addresses.
-- **The performance figures.** The README's figures, and the 48 MB and 3 s
-  above, were measured before 0.6.0 (on 0.5.3, 2026-11-21, for the phases 1
-  to 3). Section 2 measured them again on 0.6.3 on 2026-12-20, 15 runs of
-  15 passed ([checks/before-0.1.0.md](checks/before-0.1.0.md), section 2,
-  JSON in `bench/out/`). Left: the README's figures replaced by these.
+- **The performance figures.** Measured again on 0.6.3 by section 2 on
+  2026-12-20, 15 runs of 15 passed ([checks/before-0.1.0.md](checks/before-0.1.0.md),
+  section 2, JSON in `bench/out/`), and put in the README, Performance, and
+  the 54 MB and 3.5 s above, in place of 0.5.3's of 2026-11-21. One run:
+  a write's median way into Live was 8.3 ms, against 1.1 to 2.0 ms before,
+  not explained. Whether one series closes this item is Julien Bayle's
+  decision.
 - **A client listening to every leaf of the 64-track set did not connect**
   in 600 s in session 2 on 0.6.2, 2026-12-18 (11.3 s on 0.5.3). Found
   outside Live: the client's step gave 5 s to wait for, read, decode and
