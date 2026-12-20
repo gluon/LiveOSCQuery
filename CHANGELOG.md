@@ -19,7 +19,9 @@ Every notable change of LiveOSCQuery. Format:
   `tools/schema_vs_daw.py`, `docs/checks/schema-daw.md`): six differences,
   three of them now added to the list in `docs/schema.md` (the −70 dB
   floor, a guid without a value until it is read, no guid with
-  `track_guid` off).
+  `track_guid` off), and two more decided on 2026-12-20: `/live` stays
+  beside the schema, and a device whose parameter 0 is not "Device On"
+  has no `enabled` and that parameter only under `/live` (one more test).
 - Windows, written for and not yet tested in Live: the settings file in
   `%APPDATA%\LiveOSCQuery\settings.json` (`settings_path`, 3 tests), the
   install steps in the README, and the checks of a first run in Live

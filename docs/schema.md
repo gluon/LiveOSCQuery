@@ -137,11 +137,14 @@ not proven yet (below).
 | `/tracks` in a set without tracks | served, empty | not served: a container is served from its leaves |
 | A structure change | `PATH_RENAMED` in an order where no address is taken twice, through `moving-<n>` for a cycle | `PATH_RENAMED` sorted by index as for the object model; plus one `PATH_CHANGED` per tree on the highest common path of the change |
 | `HOST_INFO`, `EXTENSIONS` | `PEERS`, `CLIENT_NAME`, `PATH_CHANGED` | the core's set, which holds them and more (README, Deviations and extensions) |
+| A subtree of the DAW's own beside the schema | not said; the DAW servers' checker refuses any node outside the schema | `/live`, Live's whole object model, at the root beside the schema (decided 2026-11-25, kept by Julien Bayle on 2026-12-20). A client of the schema ignores it; whether the schema admits such a subtree is the DAW servers' to decide |
+| `<T>/fx/<k>/enabled` | always served | served only when the device's parameter 0 is named "Device On" |
+| A device whose parameter 0 is not "Device On" | | that parameter is not in the schema, only under `/live`: no `enabled`, no `params/0`; `params/<p>` stays Live's index `<p>`, from 1 (Julien Bayle, 2026-12-20). Every device seen so far has "Device On" first; not proven for every device |
 
 Checked against the DAW servers' own checker and schema (prism-daw-oscquery,
 `reaper/v1.2.1`) on 2026-12-20, outside Live: `tools/schema_vs_daw.py`,
 [checks/schema-daw.md](checks/schema-daw.md). It found the rows above that it
-can see, and nothing else.
+can see, and nothing else, once `/live` is left out.
 
 ## Not proven yet
 

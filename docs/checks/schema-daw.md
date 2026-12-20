@@ -52,6 +52,9 @@ The differences are six, each repeated per track or per send:
 | 5 | `/tracks/<n>/guid` without a `VALUE` while no guid is stored | no: described under "The track's identity" only |
 | 6 | `/tracks/<n>/guid` not served with `track_guid` off | no: described there and in the README's Settings only |
 
+`/live` was left out before the checker ran: with it, the checker reports
+`/live: no such container in the schema` and every node below it.
+
 4, 5 and 6 are what LiveOSCQuery does on purpose (the floor Live reports at a
 fader's minimum; a guid written into the set only on a client's `GET`;
 the setting). They are now in schema.md's list.
@@ -73,7 +76,10 @@ From the two documents, not from the checker:
 | `/transport/record` | true while recording | Live's `record_mode`, the Arrangement Record button | no: not compared in Live |
 | `<T>/fx/<k>/params/<p>` | the DAW's parameters from 1 | Live's own index; Live's parameter 0, "Device On", served as `enabled` | yes |
 | `<T>/fx` | the track's FX | the track's own devices, not those in a rack's chains | yes |
+| `/live` beside the schema | not said; the checker refuses it | served | yes, since 2026-12-20 (option A of Julien Bayle) |
+| A device whose parameter 0 is not "Device On" | | no `enabled`, that parameter only under `/live`, `params/<p>` from 1 | yes, since 2026-12-20 (option A), tested in `tests/test_schema.py` |
 
-Not checked by this run: a set without tracks, a device whose first
-parameter is not "Device On", a track that cannot be armed. The fake set has
-none of them.
+Not checked by this run: a set without tracks, a track that cannot be armed.
+The fake set has neither. The DAW servers' own review raised the same points
+from the two documents (12 to 18 of its list of 2026-12-20); `/live` and
+parameter 0 were decided by Julien Bayle on 2026-12-20.

@@ -148,14 +148,14 @@ def parameter(parent, name, lo, hi, value, db=False, quantized=False):
                            is_quantized=quantized)
 
 
-def track(song, name):
+def track(song, name, first_parameter="Device On"):
     t = Track(song, name=name, mute=False, solo=False, arm=False)
     mixer = MixerDevice(t)
     mixer.__dict__.update(volume=parameter(mixer, "Track Volume", 0.0, 1.0, 0.85, db=True),
                           panning=parameter(mixer, "Track Panning", -1.0, 1.0, 0.0),
                           sends=[parameter(mixer, "A-Return", 0.0, 1.0, 0.0, db=True)])
     eq = Device(t, name="EQ Eight")
-    eq.__dict__["parameters"] = [parameter(eq, "Device On", 0.0, 1.0, 1.0, quantized=True),
+    eq.__dict__["parameters"] = [parameter(eq, first_parameter, 0.0, 1.0, 1.0, quantized=True),
                                  parameter(eq, "1 Frequency A", 10.0, 22000.0, 1000.0)]
     t.__dict__.update(mixer_device=mixer, devices=[eq])
     return t
@@ -165,9 +165,9 @@ class Set:
     """The server and Live's side on a set of two tracks and a main track.
     Clients are names; what each receives is kept per client."""
 
-    def __init__(self, track_guid=True, stored=()):
+    def __init__(self, track_guid=True, stored=(), first_parameter="Device On"):
         self.song = Song(tempo=120.0, is_playing=False, record_mode=False, current_song_time=8.0, loop=False)
-        self.song.__dict__["tracks"] = [track(self.song, "Bass"), track(self.song, "Drums")]
+        self.song.__dict__["tracks"] = [track(self.song, "Bass", first_parameter), track(self.song, "Drums")]
         for t, guid in zip(self.song.tracks, stored):       # what the set holds when it is opened
             if guid:
                 t.__dict__["data"] = {schema.GUID_KEY: guid}
@@ -337,6 +337,16 @@ class Tree(unittest.TestCase):
         s = Set(track_guid=False)
         self.assertNotIn("/tracks/1/guid", s.server.core.leaves)
         self.assertIn("/tracks/1/name", s.server.core.leaves)
+
+    def test_a_first_parameter_that_is_not_device_on_is_only_under_live(self):
+        # decided by Julien Bayle on 2026-12-20: no `enabled`, no `params/0`, the indices stay Live's
+        s = Set(first_parameter="Gain")
+        leaves = s.server.core.leaves
+        self.assertNotIn("/tracks/1/fx/1/enabled", leaves)
+        self.assertNotIn("/tracks/1/fx/1/params/0", leaves)
+        self.assertIn("/tracks/1/fx/1/params/1", leaves)
+        self.assertIn("/live/tracks/0/devices/0/parameters/0/value", leaves)
+        self.assertIn("/tracks/2/fx/1/enabled", leaves)
 
 
 class BothWays(unittest.TestCase):
