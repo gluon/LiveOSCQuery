@@ -45,16 +45,21 @@ checker of the DAW servers' own repository.
 
 Every container, every index, every `TYPE`, `ACCESS` and `UNIT`, the
 parameter names in `DESCRIPTION`, and the attributes: as the schema says.
-The differences are six, each repeated per track or per send:
+The differences are of six kinds. The counts above are the checker's lines:
+the tempo gives two (`MIN` and `MAX`), the position one, the others one per
+track, per send or for the main track. The sixth kind gives no line: the
+checker does not check that a leaf of the schema is served, so it shows only
+in the count of leaves, 28 instead of 32 (no `guid` and no `guid_from_file`
+on either track).
 
-| # | Difference found by the checker | In schema.md's list before this check |
+| # | Difference | In schema.md's list before this check |
 | :- | :- | :- |
 | 1 | `/transport/tempo` `RANGE` 20 to 999, the schema 1 to 960 | yes |
 | 2 | `/transport/position` has no `RANGE`, the schema 0 to none | yes |
 | 3 | `/tracks/<n>/guid_from_file` is not a leaf of the schema | yes |
 | 4 | `/tracks/<n>/volume`, `/tracks/<n>/sends/<m>/volume`, `/master/volume`: `RANGE` from −70, the schema from −150; silence served as −70, where the schema serves −150 | no: in the table of aliases only |
 | 5 | `/tracks/<n>/guid` without a `VALUE` while no guid is stored | no: described under "The track's identity" only |
-| 6 | `/tracks/<n>/guid` not served with `track_guid` off | no: described there and in the README's Settings only |
+| 6 | `/tracks/<n>/guid` not served with `track_guid` off (no line of the checker: 28 leaves instead of 32) | no: described there and in the README's Settings only |
 
 With schema 1.0.0, `/live` was taken out before the checker ran: with it,
 the checker reports `/live: no such container in the schema` and every node
