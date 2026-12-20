@@ -95,6 +95,52 @@ Mac once the set is open.
 5. Expected for 0.1.0: the README's Performance figures replaced by these,
    and in the properties bench, the writer's late own values counted.
 
+What the run of 2026-12-20 found: `fbd9c77`, prism-oscquery 0.6.3, Live
+12.4.16 opened by the run on a copy of the base set (31,487 leaves), nobody
+at the Mac, on mains power, under the lock from 09:51 to 10:43. The JSON of
+each run is in `bench/out/`, stamped `20261220`.
+
+- **Every run passed, 15 of 15, in 47 minutes**, as on 2026-11-21. The base
+  set unchanged. Live was asked to quit and stopped on "save the changes to
+  the copy?", which Julien Bayle answered.
+- **Phase 1: 8 of 8 criteria proven**, "no freeze and no exception" among
+  them (no error line). The second client received 25 changes of 25, in
+  order; A to B 65.9 ms at the median, 97.7 at the 95th percentile, 127.8 at
+  most (174 values). On 0.6.2, 2026-12-18: 62.9, 88.5 and 128.8.
+- **WARNING lines in Log.txt: no 1006.** Six others, none in the phase 1
+  bench: one WebSocket closed by the device with 1011 ("answered nothing for
+  15 s", 10:22:43, during `phase3-connections`), one closed with 1001 (10:25:09,
+  the reload of `phase3-listeners`), and four "no value from Live in time
+  for 910 to 19,110 addresses, answered with the last known" (10:30 to
+  10:31, `phase3-build --reader`, the client that reads again while the 64
+  tracks are built).
+- **The load set: the client connected, in the order that failed on
+  2026-12-18.** 368,962 leaves, `GET /` 54.5 MB in 3.47 s. After the reload of
+  `phase3-listeners` and the simulated network changes of `phase3-network`,
+  the load bench's client found the device by name, read the tree in 3.46 s,
+  applied it in 5.15 s and connected in 11.9 s at its first reading;
+  everything listened in 30.1 s (128,875 Live listeners, 140,617 polled
+  properties).
+- **The writer's late own values: 17, the same 17 on three runs and three
+  cores**, 2026-11-21 (0.5.3), 2026-12-18 (0.6.2) and today (0.6.3): the
+  `view/is_collapsed` of the instrument rack of track 0 and of the first
+  device of each of the 16 chains of the drum rack of track 1, all racks.
+  For each, Live took the write without an error (no `failed` line in
+  Log.txt), still read the old value at 2.0 s, so the bench counted it
+  unchanged, and the writer received its own written value after the
+  restore, more than 2 s after writing it. The server sends a client a value
+  only when Live reports one, by a listener or by polling, or when it answers
+  the write with the value Live read right after it (`applied_write()`,
+  which had the old value, sent to the writer since it differed). So Live
+  applied these 17 writes later than 2 s. The 43 other `is_collapsed`
+  behaved as every other property. Of the other properties, none received
+  a late value; 470 received nothing after the restore, all accounted for:
+  462 that Live refused at the first value and took at another (`retry()`,
+  which records what it heard apart), and the 8 scenes' `tempo`, for which
+  Live calls no listener. Not seen directly: when Live changed these 17; a
+  check in Live would be to write `is_collapsed` of track 0's rack and read
+  it on Live's thread every 100 ms for 5 s.
+
 ## 2b. The load set again, about 40 minutes, nobody at the Mac needed
 
 Session 2 ran on 0.6.2 on 2026-12-18, 00:19 to 01:30, unattended, Max open

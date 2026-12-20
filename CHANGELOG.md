@@ -8,6 +8,12 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Added
 
+- The server frames of the PRISM OSCQuery specification `spec/v1.3.0`
+  replayed against `LiveServer` with a stand-in for Live
+  (`tests/test_live_frames.py`, `tools/spec_frames.py`,
+  `docs/checks/spec-frames.md`): 39 pass, 2 fail (an impulse is a Live
+  function), 4 not applicable, 4 manual; four faults put in on purpose are
+  each caught.
 - Windows, written for and not yet tested in Live: the settings file in
   `%APPDATA%\LiveOSCQuery\settings.json` (`settings_path`, 3 tests), the
   install steps in the README, and the checks of a first run in Live

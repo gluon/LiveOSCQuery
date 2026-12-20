@@ -315,6 +315,12 @@ receives differs from what it wrote, the answer arriving after Live's report
 of the restore. The bench checks the last value received, so it now waits
 2.0 s by default (docs/decisions.md).
 
+Traced on 2026-12-20, on the runs of 2026-11-21 (0.5.3), 2026-12-18 (0.6.2)
+and 2026-12-20 (0.6.3), all at 2.0 s: the writer's late own values are the
+same 17 each time, the `view/is_collapsed` of racks, which Live takes
+without an error and applies after the 2.0 s; the core's client is not where
+they come from ([checks/before-0.1.0.md](checks/before-0.1.0.md), section 2).
+
 ## Network change
 
 The criterion: after the machine's network changes (an interface cut then
