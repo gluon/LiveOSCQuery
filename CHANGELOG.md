@@ -22,6 +22,8 @@ Every notable change of LiveOSCQuery. Format:
   `track_guid` off), and two more decided on 2026-12-20: `/live` stays
   beside the schema, and a device whose parameter 0 is not "Device On"
   has no `enabled` and that parameter only under `/live` (one more test).
+  Against their schema 1.1.0 (not merged), whose checker skips `/live`,
+  the same six differences.
 - Windows, written for and not yet tested in Live: the settings file in
   `%APPDATA%\LiveOSCQuery\settings.json` (`settings_path`, 3 tests), the
   install steps in the README, and the checks of a first run in Live

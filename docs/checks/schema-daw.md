@@ -10,12 +10,15 @@ checker of the DAW servers' own repository.
 - The other side: prism-daw-oscquery, tag `reaper/v1.2.1` (commit `07d736e`,
   REAPER's server 1.2.1), its `schema/schema.json` (version 1.0.0) and
   `schema/README.md`, and its checker, `bench/common/schema_check.py`, the
-  one its benches run on every tree REAPER's server serves. No later change
-  to `schema/` on any of its branches (2026-12-20).
+  one its benches run on every tree REAPER's server serves. Run again
+  against its branch `prism/schema-daw-subtree` (commit `f9fec61`, schema
+  1.1.0, not merged), whose checker skips a DAW's own subtree at the root
+  (`daw_subtrees`: `live`, `reaper`).
 - This side: `tools/schema_vs_daw.py`. It serves the tree from the fake set of
   `tests/test_schema.py` (two tracks, each with a send and an EQ Eight, and a
-  main track) through `app/server.py`'s `LiveServer`, leaves `/live` out, and
-  runs the checker on the rest, three times: every guid stored, no guid
+  main track) through `app/server.py`'s `LiveServer`, takes `/live` out
+  unless the schema lists it in `daw_subtrees`, and runs the checker,
+  three times: every guid stored, no guid
   stored yet, and the setting `track_guid` off. Nothing is opened: no port,
   no network.
 - Run on 2026-12-20, branch `void/spec-frames`, on a development machine
@@ -29,6 +32,7 @@ checker of the DAW servers' own repository.
 
 ```
 .venv/bin/python tools/schema_vs_daw.py ~/path/to/prism-daw-oscquery reaper/v1.2.1
+.venv/bin/python tools/schema_vs_daw.py ~/path/to/prism-daw-oscquery f9fec61
 ```
 
 ## Result
@@ -52,8 +56,12 @@ The differences are six, each repeated per track or per send:
 | 5 | `/tracks/<n>/guid` without a `VALUE` while no guid is stored | no: described under "The track's identity" only |
 | 6 | `/tracks/<n>/guid` not served with `track_guid` off | no: described there and in the README's Settings only |
 
-`/live` was left out before the checker ran: with it, the checker reports
-`/live: no such container in the schema` and every node below it.
+With schema 1.0.0, `/live` was taken out before the checker ran: with it,
+the checker reports `/live: no such container in the schema` and every node
+below it. With schema 1.1.0 (`f9fec61`, run on 2026-12-20 on a Mac, Python
+of the project's `.venv`), `/live` is served and the checker skips it, one
+DAW subtree per case; the counts and the six differences are the same, line
+for line.
 
 4, 5 and 6 are what LiveOSCQuery does on purpose (the floor Live reports at a
 fader's minimum; a guid written into the set only on a client's `GET`;
@@ -76,7 +84,7 @@ From the two documents, not from the checker:
 | `/transport/record` | true while recording | Live's `record_mode`, the Arrangement Record button | no: not compared in Live |
 | `<T>/fx/<k>/params/<p>` | the DAW's parameters from 1 | Live's own index; Live's parameter 0, "Device On", served as `enabled` | yes |
 | `<T>/fx` | the track's FX | the track's own devices, not those in a rack's chains | yes |
-| `/live` beside the schema | not said; the checker refuses it | served | yes, since 2026-12-20 (option A of Julien Bayle) |
+| `/live` beside the schema | 1.0.0: not said, the checker refuses it; 1.1.0 (not merged): allowed as `daw_subtrees`, skipped | served | yes, since 2026-12-20 (option A of Julien Bayle) |
 | A device whose parameter 0 is not "Device On" | | no `enabled`, that parameter only under `/live`, `params/<p>` from 1 | yes, since 2026-12-20 (option A), tested in `tests/test_schema.py` |
 
 Not checked by this run: a set without tracks, a track that cannot be armed.
