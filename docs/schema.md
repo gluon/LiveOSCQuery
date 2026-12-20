@@ -127,6 +127,9 @@ not proven yet (below).
 | `/transport/tempo` range | 1 to 960 | 20 to 999: Live refuses the rest |
 | `/transport/position` range | 0 to none | no `RANGE`: the core serves a range only with both bounds |
 | `/transport/position` | seconds | seconds at the tempo of now; a tempo that changes along the song is not followed |
+| `<T>/volume`, `/tracks/<n>/sends/<m>/volume` range | −150 to 12, silence served as −150 | −70 to 12, silence served as −70: the floor Live reports at a fader's minimum |
+| `/tracks/<n>/guid` value | always a value | no `VALUE` until a client's `GET` of it stores one (The track's identity) |
+| `/tracks/<n>/guid` | served | not served with `"track_guid": false` |
 | `/tracks/<n>/sends/<m>/pan` | served | not served: Live has no pan per send |
 | `<T>/fx/<k>/guid` | served | not served: Live stores nothing on a device |
 | `/tracks/<n>/guid_from_file` | not in the schema | served, read only: Live saves a guid only with a change it counts, so a client is told whether its guid came from the saved set |
@@ -135,16 +138,23 @@ not proven yet (below).
 | A structure change | `PATH_RENAMED` in an order where no address is taken twice, through `moving-<n>` for a cycle | `PATH_RENAMED` sorted by index as for the object model; plus one `PATH_CHANGED` per tree on the highest common path of the change |
 | `HOST_INFO`, `EXTENSIONS` | `PEERS`, `CLIENT_NAME`, `PATH_CHANGED` | the core's set, which holds them and more (README, Deviations and extensions) |
 
+Checked against the DAW servers' own checker and schema (prism-daw-oscquery,
+`reaper/v1.2.1`) on 2026-12-20, outside Live: `tools/schema_vs_daw.py`,
+[checks/schema-daw.md](checks/schema-daw.md). It found the rows above that it
+can see, and nothing else.
+
 ## Not proven yet
 
 Outside Live, with a fake set (`tests/test_schema.py`), everything above is
-tested. In Live, nothing yet. To check there:
+tested. In Live, `tools/offline_auto.py` C.1 to C.8 passed on 2026-12-11
+(prism-oscquery 0.6.0, Live 12.4.16, [checks/offline.md](checks/offline.md)):
+both trees read the same value with one listener, −6 dB written on
+`/tracks/<n>/volume` read −6.0 in Live with no echo to the writer, −70 sets
+the fader to its minimum, a device parameter, `enabled`, play and stop, and
+the tempo written over OSC. Still to check there:
 
-- `display_value` of a track's volume and of a send: in dB when read, as the
-  bench records of phase 2 show (0.0 at unity, −19.44 for a value of 0.37);
-  **taken in dB when written** is not known. At the fader's minimum, Live
-  12.4.16 reports −70.0 for a track's volume (2026-11-25, `tools/offline_auto.py`,
-  C.4); a send's minimum was not measured.
+- A send's `display_value`: its minimum was not measured, and a write in dB
+  on a send was not made in Live.
 - That a listener on `display_value` reports when the fader moves, and under
   an envelope that plays.
 - `Track.set_data`: measured in Live 12.4.16 on 2026-11-25. A guid is saved
@@ -155,7 +165,5 @@ tested. In Live, nothing yet. To check there:
   2026-11-26. `guid_from_file` is tested outside Live only: that it reads
   `true` after a save with a change and a reopen, and `false` for a guid
   stored in this session, is not proven in Live.
-- The figures of the README, Performance, were measured before the schema:
-  the tree now holds more leaves (about one per device parameter more), and
-  its full reading and `LISTEN` on everything cost more. The benches are to
-  run again.
+- The figures of the README, Performance, were measured again with the
+  schema served, on 0.6.3, 2026-12-20.
