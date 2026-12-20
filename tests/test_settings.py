@@ -120,6 +120,21 @@ class Options(unittest.TestCase):
         self.assertTrue(settings.PATH.endswith(os.path.join("Library", "Application Support",
                                                             "LiveOSCQuery", "settings.json")))
 
+    def test_on_macos_the_file_is_in_application_support(self):
+        path = settings.settings_path("posix", {})
+        self.assertEqual(path, os.path.join(os.path.expanduser("~"), "Library", "Application Support",
+                                            "LiveOSCQuery", "settings.json"))
+
+    def test_on_windows_the_file_is_in_appdata(self):
+        path = settings.settings_path("nt", {"APPDATA": os.path.join("C:", "Users", "jb", "AppData", "Roaming")})
+        self.assertEqual(path, os.path.join("C:", "Users", "jb", "AppData", "Roaming", "LiveOSCQuery",
+                                            "settings.json"))
+
+    def test_on_windows_without_appdata_the_roaming_folder_is_used(self):
+        path = settings.settings_path("nt", {})
+        self.assertEqual(path, os.path.join(os.path.expanduser("~"), "AppData", "Roaming", "LiveOSCQuery",
+                                            "settings.json"))
+
 
 class Create(unittest.TestCase):
     """create() reads the file only when it is given no options."""
