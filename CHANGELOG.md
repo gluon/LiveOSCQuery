@@ -8,6 +8,10 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Added
 
+- Windows, written for and not yet tested in Live: the settings file in
+  `%APPDATA%\LiveOSCQuery\settings.json` (`settings_path`, 3 tests), the
+  install steps in the README, and the checks of a first run in Live
+  (`docs/checks/windows.md`).
 - A common address schema, the same whatever the DAW, served at the root beside Live's
   object model: `/transport/play`, `stop`, `record`, `position` (seconds),
   `tempo`, `loop`; `/tracks/<n>/name`, `guid`, `volume` (dB), `pan`, `mute`,
