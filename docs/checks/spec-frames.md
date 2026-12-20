@@ -47,7 +47,21 @@ any other frame fails, or if a listed one passes.
 
 ## Results
 
-<!-- RESULTS -->
+On the Mac, 2026-12-20 at 19:18, commit `730616e`, under the bench lock
+(`verrou.sh`, class mesure, held 19:18 to 19:20): the whole unit suite, 197
+tests OK in 29.8 s; then `tools/spec_frames.py` on the 49 server frames, then
+once per mutant. The same figures on a development machine (Linux) before.
+
+| Run | Pass | Fail | Not applicable | Manual | Not as `known_gaps.json` expects |
+| :- | -: | -: | -: | -: | :- |
+| LiveServer as it is | 39 | 2 | 4 | 4 | none |
+| mutant `echo` | 36 | 5 | 4 | 4 | r01-no-echo-udp, r01-no-echo-websocket, r02-no-crossing-no-answer |
+| mutant `rename` | 38 | 3 | 4 | 4 | r06-rename-keeps-listeners |
+| mutant `never-read` | 38 | 3 | 4 | 4 | r14-boolean |
+| mutant `stale` | 38 | 3 | 4 | 4 | r12-local-change-and-received-value |
+
+Each fault put in on purpose makes at least one frame fail that passes
+without it. The two failing frames are the known gaps below, and only they.
 
 ## The two frames LiveServer fails
 
