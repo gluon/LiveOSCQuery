@@ -95,6 +95,12 @@ the 64-track set that day, before its release, with the same code.
   write to the second client. SAVE.1 and SAVE.2 noted as before: Live does
   not count a rename through the API ([checks/offline.md](checks/offline.md),
   Run so far).
+- The phase 1 bench's "no freeze and no exception": a WebSocket of the
+  bench's own clients lost without a closing frame (1006), as its second
+  client changing interface causes, is left out; every other `WARNING`
+  still counts, a 1006 of any other client included. Decided by Julien
+  Bayle, 2026-12-21 ([decisions.md](decisions.md)); `bench/phase1.py`,
+  tested outside Live (`tests/test_phase1_warnings.py`, 202 tests green).
 - Session 3, Max, step 1 on 0.6.3: `tools/step4_max_auto.py` on a new small
   set passed, 2026-12-21, commit `281ef04`, nobody at the Mac: found by
   name, listened, wrote, followed Live ([checks/max.md](checks/max.md)).
@@ -182,13 +188,6 @@ the 64-track set that day, before its release, with the same code.
 - Session 6, optional: another machine; the macOS firewall prompt, not seen
   on this Mac, where Live was already allowed. The real network change is
   done (above).
-- The phase 1 bench's "no freeze and no exception" counts every `WARNING`
-  in Log.txt, and 0.6.0 writes one when a WebSocket is lost without a
-  closing frame (1006). Against the fake Live it failed on 2026-12-03 for
-  that line alone, the bench's own second client changing interface (0.5.3
-  did the same without a line), and passed on 2026-12-06, when it did not
-  happen. Whether the criterion leaves out that line is Julien Bayle's
-  decision.
 - The release date in the CHANGELOG (`[0.1.0] - not released yet`, and the
   `[Unreleased]` entries moved under it), the merge into `main`, the tag,
   and making the repository and the release public.

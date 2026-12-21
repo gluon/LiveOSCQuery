@@ -25,6 +25,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -75,6 +76,23 @@ LISTENER_STEPS = (
 def tempo_listener_lines(lines):
     """The lines of a step that name the Live listener of /tempo."""
     return [line for line in lines if "listener" in line and f" {TEMPO} (" in line]
+
+
+LOST = re.compile(r"WebSocket (\S+) lost without a closing frame \(1006\)")
+
+
+def problem_lines(lines, own):
+    """The error lines of Log.txt the criterion "no freeze and no exception"
+    counts, and those it leaves out: a WebSocket lost without a closing frame
+    (1006) from an endpoint `own` holds, one of this bench's own clients (its
+    second client changing interface), decided by Julien Bayle, 2026-12-21."""
+    counted, left_out = [], []
+    for line in lines:
+        if not any(w in line for w in ("Traceback", "failed", "ERROR", "Exception", "WARNING")):
+            continue
+        m = LOST.search(line)
+        (left_out if m and m.group(1) in own else counted).append(line)
+    return counted, left_out
 
 
 def as_expected(expect, lines):
@@ -156,6 +174,7 @@ class Bench:
         self.criteria = {}
         self.measures = {}
         self.clients = []
+        self.own_endpoints = set()       # "host:port" of every WebSocket of this bench's own clients
         self.started = time.perf_counter()
 
     def say(self, *text):
@@ -177,7 +196,16 @@ class Bench:
     def client(self, name, cls=OscQueryClient):
         c = cls(device=self.device, name=name)
         self.clients.append(c)
+        c.on_status(lambda state, message, c=c: self.note_endpoint(c))
         return c
+
+    def note_endpoint(self, c):
+        """The address the device sees for each WebSocket of this bench's own
+        clients ("host:port", as in its Log.txt lines)."""
+        ws = getattr(getattr(c, "_ws", None), "ws", None)
+        local = getattr(ws, "local_address", None)
+        if local:
+            self.own_endpoints.add(f"{local[0]}:{local[1]}")
 
     def peers(self, host, port):
         return http_json(host, port, "/?PEERS")[1]
@@ -409,12 +437,15 @@ class Bench:
                  f"server dropped {stats['server']['stale']} stale values from Live")
 
         # 8. No freeze, no exception
-        problems = [line for line in tail.ours()
-                    if any(w in line for w in ("Traceback", "failed", "ERROR", "Exception", "WARNING"))]
+        for c in self.clients:
+            self.note_endpoint(c)
+        problems, left_out = problem_lines(tail.ours(), self.own_endpoints)
         whole = self.live("result = app.stats()")
         tick_max = whole["live_tick_period"]["max"] if whole["live_tick_period"] else None
         self.verdict("no freeze and no exception", not problems and tick_max is not None and tick_max < 300,
                      [f"error lines from LiveOSCQuery in Log.txt during the bench: {len(problems)}"] + problems[:10]
+                     + [f"left out, a WebSocket of this bench's own clients lost without a closing frame (1006): "
+                        f"{len(left_out)}"] + left_out[:5]
                      + [f"Live tick period during the drag (ms): {fmt(whole['live_tick_period'])}",
                         f"our work per Live tick (ms): {fmt(whole['live_tick_duration'])}",
                         f"server tick interval (ms): {fmt(whole['server_tick_interval'])}"])

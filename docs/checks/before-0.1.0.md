@@ -89,9 +89,9 @@ Mac once the set is open.
    when a WebSocket is lost without a closing frame (1006). The bench's own
    second client causes one when it changes interface, and the criterion "no
    freeze and no exception" counts every `WARNING`: on the fake Live it failed
-   for that reason alone on 2026-12-03, and passed on 2026-12-06. Note whether
-   the line appears in Live; whether the criterion should leave it out is your
-   decision.
+   for that reason alone on 2026-12-03, and passed on 2026-12-06. Since
+   2026-12-21 (Julien Bayle, option A) the criterion leaves out a 1006 of the
+   bench's own clients and lists it; every other line still counts.
 5. Expected for 0.1.0: the README's Performance figures replaced by these,
    and in the properties bench, the writer's late own values counted.
 

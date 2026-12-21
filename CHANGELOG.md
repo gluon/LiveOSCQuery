@@ -102,6 +102,11 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Changed
 
+- The phase 1 bench's criterion "no freeze and no exception" leaves out a
+  WebSocket of the bench's own clients lost without a closing frame (1006),
+  and lists it; every other error line still counts (decided 2026-12-21,
+  `tests/test_phase1_warnings.py`).
+
 - Live's object model is served under `/live`: `/tempo` is now
   `/live/tempo`, `/tracks/0/...` is `/live/tracks/0/...`. The benches, the
   tools, the Max patch of step 4 and the checks by hand follow.
