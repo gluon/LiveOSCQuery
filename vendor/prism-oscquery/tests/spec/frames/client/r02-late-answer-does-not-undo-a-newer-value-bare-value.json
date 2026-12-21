@@ -1,0 +1,33 @@
+{
+  "frame": 1,
+  "id": "r02-late-answer-does-not-undo-a-newer-value-bare-value",
+  "rule": "R2",
+  "title": "The answer to a value read after a crossing is dropped when a newer value arrived meanwhile, the value being given bare",
+  "role": "client",
+  "kind": "case",
+  "note": "The device answers the read over HTTP with 0.25, the value it held when it was asked, 800 ms later; it has sent 0.125 in between. The client is looked at 200 ms after that answer, before a second read, should it make one, can be answered. A client that reads again on the WebSocket is not covered by this frame. The device answers a value query with the bare value, \"VALUE\": 0.25, as the servers of libossia do for a parameter of one value, in place of the array of the proposal. Not a decided rule: both forms are in use, and a client meets both.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}},
+    "ws_queries": true,
+    "value_reply_delay_ms": 800,
+    "bare_value_answers": true
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/f"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}, "within_ms": 2000},
+    {"wait_ms": 500},
+    {"device": "drain"},
+    {"client": "set", "address": "/f", "value": [0.25]},
+    {"device": "expect_osc", "osc": "2f6600002c6600003e800000", "within_ms": 2000},
+    {"device": "send_osc", "osc": "2f6600002c6600003f400000", "hold": false},
+    {"device": "expect_http", "target": "/f?VALUE", "within_ms": 3000},
+    {"device": "send_osc", "osc": "2f6600002c6600003e000000"},
+    {"client": "expect", "address": "/f", "value": [0.125], "within_ms": 600},
+    {"wait_ms": 1000},
+    {"client": "expect", "address": "/f", "value": [0.125], "within_ms": 100}
+  ]
+}

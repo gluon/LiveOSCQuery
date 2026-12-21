@@ -65,7 +65,7 @@ def fmt(s):
 
 # -- echo ----------------------------------------------------------------------
 
-TEMPO = "/tempo"
+TEMPO = "/live/tempo"
 
 
 class Raw:
@@ -182,7 +182,7 @@ def echo(a):
 
     # 3. a refusal by Live: an int that Live does not take comes back as the value Live holds
     async def refusal():
-        address = "/signature_denominator"
+        address = "/live/signature_denominator"
         async with Raw() as w:
             await w.listen(address)
             await asyncio.sleep(0.5)
@@ -350,17 +350,17 @@ def build(tracks=64, devices=8):
     w = Udp()
     before = ex("result = [t._live_ptr for t in song.tracks]")
     start = time.perf_counter()
-    w.send("/create_midi_track")
+    w.send("/live/create_midi_track")
     wait_for(lambda: ex("result = len(song.tracks)") > len(before), 30)
     first = ex(f"result = [i for i, t in enumerate(song.tracks) if t._live_ptr not in {before!r}][0]")
-    path = f"/tracks/{first}"
+    path = f"/live/tracks/{first}"
     wait_for(lambda: ex(f"result = '{path}/insert_device' in app.model.funcs"), 30)
     for name in DEVICES[:devices]:
         w.send(f"{path}/insert_device", name)
         time.sleep(0.4)
     wait_for(lambda: ex(f"result = len(song.tracks[{first}].devices)") >= devices, 30)
     for i in range(tracks - 1):
-        w.send("/duplicate_track", first + i)
+        w.send("/live/duplicate_track", first + i)
         wait_for(lambda: ex("result = len(song.tracks)") >= len(before) + i + 2, 60)
     seconds = time.perf_counter() - start
     time.sleep(2)
@@ -381,7 +381,7 @@ def delete():
     left = ex(f"result = len([t for t in song.tracks if t._live_ptr in {created!r}])")
     while left:
         index = ex(f"result = max(i for i, t in enumerate(song.tracks) if t._live_ptr in {created!r})")
-        w.send("/delete_track", index)
+        w.send("/live/delete_track", index)
         if not wait_for(lambda: ex(f"result = len([t for t in song.tracks if t._live_ptr in {created!r}])") < left, 60):
             raise SystemExit(f"track {index} not deleted")
         left -= 1
@@ -709,8 +709,11 @@ def network(a):
                 before = ex("result = app.server.stats['announced_again']")
                 mark = len(tail.ours())
                 start = time.time()
+                # the core's announcer watches the interfaces itself since 0.5.0: the simulation
+                # gives it one reading with an address that is not there, then the real ones back
                 ex("""
-real = app.server.interfaces_of
+announcer = app.server._announcer
+real = announcer._interfaces
 calls = [0]
 def once():
     calls[0] += 1
@@ -718,10 +721,10 @@ def once():
     if calls[0] == 1:
         found = dict(found, simulated=['198.51.100.1'])
     if calls[0] >= 2:
-        app.server.interfaces_of = real
+        announcer._interfaces = real
     return found
-app.server._interfaces = real()
-app.server.interfaces_of = once
+announcer._seen = real()
+announcer._interfaces = once
 """)
                 announced = None
                 while time.time() - start < 20:

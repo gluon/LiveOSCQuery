@@ -1,0 +1,80 @@
+/* Shared by every diagram of docs/diagrams/. tools/diagrams.sh renders each
+   page twice, light then dark (prefers-color-scheme), at deviceScaleFactor 2,
+   and keeps only #diagram. The visual language: rounded groups with a
+   coloured border on a pale fill, white boxes, monospace names, grey
+   descriptions. */
+
+:root {
+  --ink: #2C2C2A; --muted: #5F5E5A; --line: #B4B2A9; --soft: #888780;
+  --page: #FFFFFF; --box: #FFFFFF; --group: #F7F6F2;
+  --accent: #534AB7; --accent-bg: #EEEDFE; --accent-ink: #3C3489;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #E6E4DC; --muted: #A6A49B; --line: #4A4944; --soft: #8A887F;
+    --page: #0D1117; --box: #161B22; --group: #12171E;
+    --accent: #9D95F2; --accent-bg: #1D1A38; --accent-ink: #CBC6FB;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+       font-family: "Helvetica Neue", Arial, sans-serif; font-size: 13px; line-height: 1.35; }
+#diagram { display: inline-block; padding: 22px; background: var(--page); }
+code, .n, .r, .m { font-family: Menlo, Consolas, monospace; }
+
+/* a group: Ableton Live, the clients, one side of the tree */
+.c { border-radius: 10px; padding: 9px 10px 10px; border: 1.4px solid var(--line); background: var(--group); }
+.c.accent { border-color: var(--accent); background: var(--accent-bg); }
+.c > .t { font-weight: 500; margin-bottom: 7px; }
+.c.accent > .t { color: var(--accent-ink); }
+.c .r { font-size: 11px; font-weight: 400; margin-left: 6px; color: var(--muted); }
+.c.accent .r { color: var(--accent-ink); opacity: .8; }
+.c .sub { font-weight: 400; margin-left: 6px; color: var(--muted); }
+.c.inner { background: var(--box); border-color: var(--accent); border-style: dashed; }
+
+/* a box: a name, and what it is */
+.b { background: var(--box); border: 0.8px solid var(--line); border-radius: 6px; padding: 6px 9px; }
+.b + .b { margin-top: 6px; }
+.b .n { font-size: 12px; font-weight: 500; }
+.b .p { font-weight: 500; }
+.b .d { color: var(--muted); font-size: 12px; }
+.b.row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.b.row .d { text-align: right; }
+.b.key { border: 1.4px solid var(--accent); }
+.b.key .p, .b.key .n { color: var(--accent-ink); }
+.b.opt { border-style: dashed; border-color: var(--soft); }
+
+/* a small label in spaced capitals */
+.lab { font-size: 10px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; }
+.accent .lab, .lab.accent { color: var(--accent); }
+.lab code { text-transform: none; letter-spacing: 0; font-size: 11px; }
+
+/* arrows: a line with a head; .both has two heads */
+.ar { position: relative; height: 2px; background: var(--soft); margin: 0 9px; }
+.ar::after, .ar.both::before { content: ""; position: absolute; top: -4px;
+  border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.ar::after { right: -8px; border-left: 9px solid var(--soft); }
+.ar.left::after { right: auto; left: -8px; border-left: 0; border-right: 9px solid var(--soft); }
+.ar.both::before { left: -8px; border-right: 9px solid var(--soft); }
+.ar.accent { background: var(--accent); }
+.ar.accent::after { border-left-color: var(--accent); }
+.ar.accent.left::after, .ar.accent.both::before { border-right-color: var(--accent); }
+
+.av { position: relative; width: 2px; height: 20px; background: var(--soft); margin: 7px auto 9px; }
+.av::after, .av.both::before { content: ""; position: absolute; left: -4px;
+  border-left: 5px solid transparent; border-right: 5px solid transparent; }
+.av::after { bottom: -8px; border-top: 9px solid var(--soft); }
+.av.up::after { bottom: auto; top: -8px; border-top: 0; border-bottom: 9px solid var(--soft); }
+.av.both::before { top: -8px; border-bottom: 9px solid var(--soft); }
+
+/* an arrow with its words above */
+.link { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.link .lt { font-size: 11.5px; color: var(--muted); text-align: center; padding: 0 6px; }
+.link .lt b { color: var(--ink); font-weight: 500; }
+
+.note { color: var(--muted); font-size: 11.5px; }
+.legend { margin-top: 14px; color: var(--muted); font-size: 11.5px; display: flex; gap: 18px; align-items: center; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 5px;
+      border: 1px solid var(--soft); background: var(--box); }
+.sw.line { width: 22px; height: 0; border: 0; border-top: 2px solid var(--accent); border-radius: 0; vertical-align: 3px; }

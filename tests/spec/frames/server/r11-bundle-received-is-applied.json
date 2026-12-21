@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r11-bundle-received-is-applied",
+  "rule": "R11",
+  "title": "Every value of a bundle received is applied, on the WebSocket and over UDP",
+  "role": "server",
+  "tree": {
+    "/a": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/b": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/c": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2362756e646c650000000000000000010000000c2f6100002c6600003e0000000000000c2f6200002c6600003e800000"},
+    {"host": "expect", "address": "/a", "value": [0.125], "within_ms": 1000},
+    {"host": "expect", "address": "/b", "value": [0.25], "within_ms": 1000},
+    {"peer": "a", "do": "udp_open"},
+    {"peer": "a", "do": "send_osc", "via": "udp", "osc": "2362756e646c650000000000000000010000000c2f6100002c6600003f4000000000000c2f6300002c6600003e800000"},
+    {"host": "expect", "address": "/a", "value": [0.75], "within_ms": 1000},
+    {"host": "expect", "address": "/c", "value": [0.25], "within_ms": 1000}
+  ]
+}

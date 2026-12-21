@@ -77,10 +77,11 @@ class Functions(unittest.TestCase):
         self.assertEqual(reached & descriptions.NOT_FROM_THE_SONG, set())
 
     def test_the_count_of_the_decision(self):
-        """39 functions with required arguments on the classes read on instances (docs/decisions.md)."""
+        """40 functions with required arguments on the classes read on instances, in the table built
+        in Live 12.4.16 on 2026-11-19; the count moves with the classes the set holds (docs/decisions.md)."""
         read = {cls for cls, entry in TABLE.items() if entry["instances_read"]}
         pairs = [(cls, name) for cls, name, info, required in published() if required and cls in read]
-        self.assertEqual(len(pairs), 39)
+        self.assertEqual(len(pairs), 40)
 
 
 if __name__ == "__main__":

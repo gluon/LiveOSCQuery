@@ -1,0 +1,26 @@
+{
+  "frame": 1,
+  "id": "r02-write-back-to-last-received",
+  "rule": "R2",
+  "title": "A write equal to the last value received is sent",
+  "role": "client",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}},
+    "ws_queries": true
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/f"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}, "within_ms": 2000},
+    {"wait_ms": 500},
+    {"device": "drain"},
+    {"device": "send_osc", "osc": "2f6600002c6600003f400000"},
+    {"client": "expect", "address": "/f", "value": [0.75], "within_ms": 2000},
+    {"device": "drain"},
+    {"client": "set", "address": "/f", "value": [0.75]},
+    {"device": "expect_osc", "osc": "2f6600002c6600003f400000", "within_ms": 2000}
+  ]
+}

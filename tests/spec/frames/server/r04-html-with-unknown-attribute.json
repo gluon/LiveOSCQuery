@@ -1,0 +1,16 @@
+{
+  "frame": 1,
+  "id": "r04-html-with-unknown-attribute",
+  "rule": "R4",
+  "title": "HTML is answered, but asked with an unknown attribute: 400",
+  "role": "server",
+  "kind": "case",
+  "note": "Follows from: one unknown attribute makes the whole request a 400; HTML is an attribute of the proposal.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/f?HTML", "when": {"extension": "HTML", "is": true}, "expect": {"status": 200}},
+    {"peer": "a", "do": "http_get", "target": "/f?HTML&BOGUS", "expect": {"status": 400}}
+  ]
+}

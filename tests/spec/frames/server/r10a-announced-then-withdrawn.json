@@ -1,0 +1,14 @@
+{
+  "frame": 1,
+  "id": "r10a-announced-then-withdrawn",
+  "rule": "R10",
+  "title": "A server is announced as _oscjson._tcp under its name and withdraws when it stops",
+  "role": "server",
+  "kind": "manual",
+  "procedure": [
+    "On the machine of the server, or another of the same network: dns-sd -B _oscjson._tcp",
+    "Start the server under the name spec-server: one line Add spec-server appears.",
+    "Stop the server: one line Rmv spec-server appears within 2 s, not at the end of the TTL.",
+    "After the stop, no thread and no socket of the server is left in its process."
+  ]
+}

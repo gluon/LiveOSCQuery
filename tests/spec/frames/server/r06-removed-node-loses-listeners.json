@@ -1,0 +1,24 @@
+{
+  "frame": 1,
+  "id": "r06-removed-node-loses-listeners",
+  "rule": "R6",
+  "title": "A node added where another was removed does not inherit its listeners",
+  "role": "server",
+  "note": "The proposal: the server streams until the method no longer exists. The listen goes with the node: a client that still wants the address asks again when PATH_ADDED names it (client/r06-listen-again-on-path-added).",
+  "needs": ["host.remove", "host.add"],
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/keep": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"wait_ms": 200},
+    {"host": "remove", "address": "/f"},
+    {"wait_ms": 300},
+    {"host": "add", "address": "/f", "leaf": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}},
+    {"wait_ms": 300},
+    {"host": "set", "address": "/f", "value": [0.75]},
+    {"peer": "a", "do": "expect_no_osc", "address": "/f", "for_ms": 400}
+  ]
+}

@@ -134,11 +134,14 @@ def test_incoming_frames_update_values_and_unknown_addresses_are_ignored(connect
     assert connected.flush_in(now=2) == []
 
 
-def test_no_loop_a_received_value_is_not_sent_back(connected):
+def test_a_write_equal_to_a_received_value_goes_once(connected):
+    """JB, R2, A: a write equal to the last value received always goes;
+    only the repeat of our own last write is filtered."""
     connected.on_ws_binary(encode_message("/ui/gain", [-20.0]), now=1)
     connected.flush_in(now=1)
     assert connected.user_change("/ui/gain", [-20.0]) == []
-    assert connected.flush_out(now=0) == []
+    assert len(connected.flush_out(now=1.1)) == 1
+    assert connected.user_change("/ui/gain", [-20.0]) == [] and connected.flush_out(now=1.2) == []
 
 
 def test_user_change_goes_binary_on_the_websocket_when_streaming_is_announced(connected):
@@ -208,8 +211,8 @@ def test_reconnection_keeps_parameters_whose_type_did_not_change(connected, demo
 
 
 def test_path_added_as_an_address_fetches_the_node_then_listens(connected):
-    a = connected.on_ws_text('{"COMMAND":"PATH_ADDED","DATA":"/ui/new"}', now=1)
-    assert a == [Fetch("node", LAN, 7002, "/ui/new", attempt=1)]
+    assert connected.on_ws_text('{"COMMAND":"PATH_ADDED","DATA":"/ui/new"}', now=1) == []
+    assert of(connected.flush_in(now=1), Fetch) == [Fetch("node", LAN, 7002, "/ui/new", attempt=1)]
     node = {"FULL_PATH": "/ui/new", "TYPE": "i", "VALUE": 3, "RANGE": [{"MIN": 0, "MAX": 9}], "ACCESS": 3}
     assert connected.on_fetch("node", True, json.dumps(node), now=1, path="/ui/new") == []
     a = connected.flush_in(now=1)
@@ -307,8 +310,8 @@ def test_only_the_last_value_of_each_address_is_applied(connected):
     assert dict(values.updates) == {"/ui/gain": (-10.0,), "/ui/voices": (3,)}
     assert connected.stats["received"] == 4 and connected.stats["replaced"] == 2
     assert connected.stats["applied"] == 2 and connected.stats["unknown"] == 0
-    # the last value applied is the one noted against echoes
-    assert connected.user_change("/ui/gain", [-10.0]) == [] and connected.flush_out(now=0) == []
+    # a write of the last value applied goes (JB, R2, A)
+    assert connected.user_change("/ui/gain", [-10.0]) == [] and len(connected.flush_out(now=0)) == 1
 
 
 def test_a_bundle_counts_as_its_messages(connected):
@@ -525,7 +528,8 @@ def test_a_value_that_crossed_our_write_reads_the_device_value_again(connected):
     assert of(connected.tick(now=1.3), Fetch) == []                 # once
     a = connected.on_fetch("value", True, '{"VALUE": 2.0}', now=1.25, path="/manual/level", attempt=1)
     assert a == [SetValues((("/manual/level", (2.0,)),))]
-    assert connected.user_change("/manual/level", [2.0]) == [] and connected.flush_out(now=1.3) == []
+    # the value read is the device's: a write of it goes (JB, R2, A)
+    assert connected.user_change("/manual/level", [2.0]) == [] and len(connected.flush_out(now=1.3)) == 1
 
 
 READING = Fetch("value", LAN, 7002, "/manual/level", "VALUE", attempt=1)
@@ -800,9 +804,9 @@ def test_after_a_crossing_an_empty_object_means_no_value_yet(toggled):
     assert toggled.state == "connected"
 
 
-def test_path_changed_as_a_string_reads_the_tree_again(connected):
-    a = connected.on_ws_text(json.dumps({"COMMAND": "PATH_CHANGED", "DATA": "/ui"}), now=1.0)
-    assert a == [Fetch("tree", LAN, 7002, attempt=1)]
+def test_path_changed_reads_the_path_it_names(connected):
+    assert connected.on_ws_text(json.dumps({"COMMAND": "PATH_CHANGED", "DATA": "/ui"}), now=1.0) == []
+    assert of(connected.flush_in(now=1.0), Fetch) == [Fetch("node", LAN, 7002, "/ui", attempt=1)]
 
 
 @pytest.fixture
@@ -860,3 +864,27 @@ def test_a_loopback_osc_ip_says_nothing_about_a_device_on_the_network(demo_tree,
 
 def test_a_loopback_osc_ip_is_taken_from_a_device_on_this_machine(demo_tree, demo_host_info):
     assert udp_write_target(demo_tree, demo_host_info, host="127.0.0.1", OSC_IP="127.0.0.2") == "127.0.0.2"
+
+
+def test_every_pulse_received_in_one_tick_is_reported_in_order(connected, forms_tree):
+    connected.on_fetch("tree", True, forms_tree, now=2)
+    connected.flush_in(now=2)
+    order = ["/bench/bang" if i % 3 else "/bench/nil" for i in range(20)]
+    for address in order:
+        connected.on_ws_binary(encode_message(address, []), now=3)
+    connected.on_ws_binary(encode_message("/bench/int_norange", [5]), now=3)
+    a = connected.flush_in(now=3)
+    assert of(a, S.Pulsed) == [S.Pulsed(tuple(order))]
+    assert of(a, SetValues) == [SetValues((("/bench/int_norange", (5,)),))]
+    assert connected.stats["replaced"] == 0
+    assert not of(connected.flush_in(now=4), S.Pulsed)
+
+
+def test_pulses_received_are_bounded_and_counted(connected, forms_tree):
+    connected.on_fetch("tree", True, forms_tree, now=2)
+    connected.flush_in(now=2)
+    for _ in range(S.MAX_PENDING + 3):
+        connected.on_ws_binary(encode_message("/bench/bang", []), now=3)
+    (pulsed,) = of(connected.flush_in(now=3), S.Pulsed)
+    assert len(pulsed.addresses) == S.MAX_PENDING
+    assert connected.stats["pulses_dropped"] == 3

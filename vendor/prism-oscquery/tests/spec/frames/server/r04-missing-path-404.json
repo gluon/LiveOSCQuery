@@ -1,0 +1,14 @@
+{
+  "frame": 1,
+  "id": "r04-missing-path-404",
+  "rule": "R4",
+  "title": "No node at the path: 404",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/nope", "expect": {"status": 404}},
+    {"peer": "a", "do": "http_get", "target": "/nope?VALUE", "expect": {"status": 404}}
+  ]
+}

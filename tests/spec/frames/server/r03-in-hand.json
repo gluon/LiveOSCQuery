@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r03-in-hand",
+  "rule": "R3",
+  "title": "A value received for a control a user holds is not applied",
+  "role": "server",
+  "note": "A convention, not a decided rule. What the writer receives back is not checked.",
+  "needs": ["host.touch"],
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"wait_ms": 200},
+    {"host": "touch", "address": "/f", "value": [0.75]},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6600002c6600003f400000", "within_ms": 1000},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6600002c6600003e800000"},
+    {"host": "expect_stays", "address": "/f", "value": [0.75], "for_ms": 300}
+  ]
+}

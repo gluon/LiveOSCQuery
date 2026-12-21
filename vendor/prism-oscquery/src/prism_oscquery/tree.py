@@ -43,7 +43,7 @@ class Leaf:
     tags: tuple = ()
     extended_types: tuple = ()
     critical: bool = False
-    raw: dict = field(default_factory=dict, compare=False, repr=False)
+    raw: dict = field(default_factory=dict, compare=False, repr=False)     # kept for compatibility: no longer filled
 
     @property
     def page(self) -> str:
@@ -205,7 +205,6 @@ def parse_leaf(node: dict, warnings: list | None = None) -> Leaf:
         tags=tuple(as_list(node.get("TAGS"))),
         extended_types=_per_value_or_given(typetags, node.get("EXTENDED_TYPE")),
         critical=bool(node.get("CRITICAL", False)),
-        raw=node,
     )
 
 
@@ -231,6 +230,20 @@ def parse_tree(doc: dict) -> Tree:
         if isinstance(contents, dict):
             stack.extend(contents[k] for k in sorted(contents, reverse=True))
     return tree
+
+
+def values_below(doc):
+    """(address, VALUE as given) of every leaf of a namespace that has one."""
+    stack = [doc]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if "VALUE" in node and isinstance(node.get("FULL_PATH"), str):
+            yield node["FULL_PATH"], node["VALUE"]
+        contents = node.get("CONTENTS")
+        if isinstance(contents, dict):
+            stack.extend(contents.values())
 
 
 def parse_host_info(doc: dict) -> HostInfo:

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>A write with no echo</title>
+<link rel="stylesheet" href="style.css">
+<style>
+/* four lanes of 220px; lane k is centred at (k - 0.5) * 220px; a message spans
+   the half-columns between its two lanes' centres (grid lines 2a and 2b) */
+#diagram { width: 924px; }
+.seq { position: relative; display: grid; grid-template-columns: repeat(8, 110px); row-gap: 4px; }
+.life { position: absolute; top: 46px; bottom: 0; width: 0; border-left: 1.4px dashed var(--line); }
+.seq .who { grid-row: 1; margin: 0 14px 12px; text-align: center; padding: 8px 6px; position: relative; z-index: 1; }
+.msg .lt { font-size: 11.5px; color: var(--muted); display: table; margin: 0 auto 4px; padding: 0 6px;
+           background: var(--page); position: relative; z-index: 1; }
+.msg .lt code { color: var(--ink); }
+.msg .ar { margin: 0 10px; }
+.num { display: inline-block; width: 16px; height: 16px; border-radius: 8px; background: var(--accent);
+       color: var(--page); font-size: 10px; line-height: 16px; text-align: center; margin-right: 5px; }
+.end { width: 360px; margin-top: 12px; padding: 6px 10px; }
+</style></head><body><main id="diagram">
+
+<div class="seq">
+ <div class="life" style="left:110px"></div><div class="life" style="left:330px"></div>
+ <div class="life" style="left:550px"></div><div class="life" style="left:770px"></div>
+
+ <!-- any OSCQuery client, outside this repository -->
+ <div class="b who" style="grid-column:1/3"><span class="p">Client A</span></div>
+ <!-- app/server.py (LiveServer) and app/live.py (LiveSide) -->
+ <div class="b who key" style="grid-column:3/5"><span class="p">LiveOSCQuery</span></div>
+ <!-- no module: Live and its set -->
+ <div class="b who" style="grid-column:5/7"><span class="p">Live</span></div>
+ <!-- any OSCQuery client, outside this repository -->
+ <div class="b who" style="grid-column:7/9"><span class="p">Client B</span></div>
+
+ <!-- 1. the OSC write; app/server.py forwards it to app/live.py _write -->
+ <div class="msg" style="grid-column:2/4"><div class="lt"><span class="num">1</span><code>/tracks/1/volume -6</code></div><div class="ar"></div></div>
+ <!-- 2. app/live.py _write: the conversion (none for dB), then the setter -->
+ <div class="msg" style="grid-column:4/6"><div class="lt"><span class="num">2</span>volume to -6 dB</div><div class="ar"></div></div>
+ <!-- 3. Live's listener calls app/live.py _report; _shown answers -6 within 1e-4 of what was written -->
+ <div class="msg" style="grid-column:4/6"><div class="lt"><span class="num">3</span>volume is -6 dB</div><div class="ar left"></div></div>
+ <!-- 4. the core sends the change to the clients that listen -->
+ <div class="msg" style="grid-column:4/8"><div class="lt"><span class="num">4</span><code>/live/…/volume/display_value -6</code></div><div class="ar accent"></div></div>
+</div>
+
+<!-- the core's echo rule (applied()): the writer hears back only a value that differs from its own -->
+<div class="b end"><span class="num">5</span><span class="p">Nothing back to A:</span><span class="d">&nbsp;it already has -6</span></div>
+
+</main></body></html>

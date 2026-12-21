@@ -1,0 +1,19 @@
+{
+  "frame": 1,
+  "id": "r14-boolean",
+  "rule": "R14",
+  "title": "A boolean is served as true or false",
+  "role": "server",
+  "tree": {
+    "/on": {"TYPE": "T", "ACCESS": 3, "VALUE": [true]},
+    "/off": {"TYPE": "F", "ACCESS": 3, "VALUE": [false]}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/on?VALUE", "expect": {"status": 200, "json_any_of": [{"VALUE": [true]}, {"VALUE": true}]}},
+    {"peer": "a", "do": "http_get", "target": "/off?VALUE", "expect": {"status": 200, "json_any_of": [{"VALUE": [false]}, {"VALUE": false}]}},
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6f6666000000002c540000"},
+    {"host": "expect", "address": "/off", "value": [true], "within_ms": 1000},
+    {"peer": "a", "do": "http_get", "target": "/off?VALUE", "expect": {"status": 200, "json_any_of": [{"VALUE": [true]}, {"VALUE": true}]}}
+  ]
+}

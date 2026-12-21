@@ -1,0 +1,20 @@
+{
+  "frame": 1,
+  "id": "r13-path-added",
+  "rule": "R13",
+  "title": "The client reads a path named by PATH_ADDED",
+  "role": "client",
+  "kind": "case",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}}
+  },
+  "steps": [
+    {"client": "connect"},
+    {"device": "add", "address": "/new", "leaf": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.25], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}},
+    {"device": "send_text", "json": {"COMMAND": "PATH_ADDED", "DATA": "/new"}},
+    {"client": "expect", "address": "/new", "value": [0.25], "within_ms": 4000}
+  ]
+}

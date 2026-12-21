@@ -1,0 +1,19 @@
+{
+  "frame": 1,
+  "id": "r13-host-info-without-name",
+  "rule": "R13",
+  "title": "A HOST_INFO that has no NAME is read",
+  "role": "client",
+  "kind": "case",
+  "note": "The proposal: servers are not required to provide NAME. The client shows it read the EXTENSIONS by naming itself.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true, "PEERS": true, "CLIENT_NAME": true}}
+  },
+  "steps": [
+    {"client": "connect"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "CLIENT_NAME"}, "within_ms": 3000}
+  ]
+}

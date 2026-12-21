@@ -21,16 +21,50 @@ import logging
 import queue
 import threading
 import time
+from dataclasses import dataclass
 
 RATE = 60.0
-MAX_QUEUED = 65536          # frames waiting for one WebSocket peer; past it, the peer is closed
+MAX_QUEUED = 65536          # frames waiting for one WebSocket peer; past it, the peer is closed (1013)
+CLOSES_KEPT = 64            # closes a server keeps (OscQueryServer.closes)
 CLOSE_WAIT = 5.0            # seconds close() waits for the thread
+CLOSE_FLUSH = 0.25          # seconds a writer told to close keeps sending its queue; the rest is dropped
+TURN = 0.02                 # seconds a server's writer or reader of a client works before it lets the loop run once
 PING = object()             # queued in the place of a frame
 log = logging.getLogger("prism_oscquery")
 
 
 def zeroconf_installed() -> bool:
     return importlib.util.find_spec("zeroconf") is not None
+
+
+@dataclass(frozen=True)
+class Closed:
+    """Why a WebSocket closed. `by` is the side that sent the first closing
+    frame, "device" or "client", or "" when none came: the connection was
+    lost (code 1006). `code` and `reason` are those of that frame. `client`
+    names the peer on a server ("host:port"); `at` is time.monotonic()."""
+    by: str
+    code: int
+    reason: str = ""
+    client: str = ""
+    at: float = 0.0
+
+    def __str__(self) -> str:
+        if not self.by:
+            return f"lost without a closing frame ({self.code})"
+        return f"closed by the {self.by}: {self.code}" + (f" ({self.reason})" if self.reason else "")
+
+
+def closed(ws, here: str, there: str, client: str = "") -> Closed:
+    """The Closed of websockets' connection `ws`, once it is closed, seen
+    from `here` ("device" or "client"); `there` is the other side."""
+    p = ws.protocol
+    rcvd, sent = p.close_rcvd, p.close_sent
+    if rcvd is not None and (sent is None or p.close_rcvd_then_sent):
+        return Closed(there, rcvd.code, rcvd.reason, client, time.monotonic())
+    if sent is not None:
+        return Closed(here, sent.code, sent.reason, client, time.monotonic())
+    return Closed("", 1006, "", client, time.monotonic())
 
 
 def flat(values) -> tuple:
@@ -42,23 +76,53 @@ def flat(values) -> tuple:
 
 class Outgoing:
     """The frames for one WebSocket peer, in order, written by a task of their
-    own so that a tick never waits for a peer."""
+    own so that a tick never waits for a peer. Past `limit` frames waiting
+    (MAX_QUEUED unless given; None: no limit) the peer is closed: a server
+    does not keep encoding for a client that does not read.
 
-    def __init__(self, ws, on_pong):
-        self.ws, self.on_pong = ws, on_pong
+    websockets' send() waits only when the socket's buffer is full, which a
+    peer on this machine almost never makes it. With `write_slice` None the
+    writer sends its queue whole, and the loop runs once it is empty: on a
+    machine whose cores are busy, each time this thread gives up the GIL it
+    may wait long to get it back, and a client's writer that let the loop
+    run every 64 frames (0.5.2) sent half as fast in TouchDesigner. A
+    client's queue is bounded by its batches of LISTEN; a server's is not: a
+    client that reads each value again behind its LISTEN has it answer
+    31,487 readings at once on a tree of 31,487 leaves, and a writer that
+    sent them whole held every other client and every HTTP query until they
+    were sent, seconds where the server's thread seldom has the GIL. With
+    `write_slice` (TURN on a server) the writer lets the loop run once per
+    `write_slice` seconds of sending, not per number of frames.
+    Told to close, by close() or by `stopping()` (the host's close(), read
+    from the writer itself, which the loop may not reach while the queue
+    goes), it sends what is queued for CLOSE_FLUSH seconds at most, drops the
+    rest (counted in `dropped`) and lets the loop run."""
+
+    def __init__(self, ws, on_pong, limit=..., stopping=None, write_slice=None):
+        self.ws, self.on_pong, self.limit, self.write_slice = ws, on_pong, limit, write_slice
+        self.stopping = stopping or (lambda: False)
         self.items = collections.deque()
         self.wake = asyncio.Event()
         self.overflowed = self.closing = False
+        self.close_code, self.close_reason = 1000, ""
+        self.dropped = 0
         self._pings = 0
 
     def put(self, item) -> None:
-        if len(self.items) >= MAX_QUEUED:
+        limit = MAX_QUEUED if self.limit is ... else self.limit
+        if limit is not None and len(self.items) >= limit:
+            if not self.overflowed:
+                self.close_code, self.close_reason = 1013, f"{len(self.items) + 1} frames waiting"
             self.overflowed = True
         else:
             self.items.append(item)
         self.wake.set()
 
-    def close(self) -> None:
+    def close(self, code: int = 1000, reason: str = "") -> None:
+        """Close once what is queued is sent (CLOSE_FLUSH s at most), with
+        this code and reason in the closing frame."""
+        if not self.closing:
+            self.close_code, self.close_reason = code, reason
         self.closing = True
         self.wake.set()
 
@@ -67,14 +131,26 @@ class Outgoing:
             while True:
                 await self.wake.wait()
                 self.wake.clear()
+                until = None
+                turn = None if self.write_slice is None else time.monotonic() + self.write_slice
                 while self.items and not self.overflowed:
+                    if self.closing or self.stopping():
+                        until = until or time.monotonic() + CLOSE_FLUSH
+                        if time.monotonic() >= until:
+                            self.dropped += len(self.items)
+                            log.info("WebSocket closing: %d frames not sent", len(self.items))
+                            self.items.clear()
+                            break
                     item = self.items.popleft()
                     if item is PING:
                         await self._ping()
                     else:
                         await self.ws.send(item)
+                    if turn is not None and self.items and time.monotonic() >= turn:
+                        await asyncio.sleep(0)      # the other clients, the HTTP queries, the tick
+                        turn = time.monotonic() + self.write_slice
                 if self.overflowed or self.closing:
-                    await self.ws.close()
+                    await self.ws.close(self.close_code, self.close_reason)
                     return
         except Exception:           # the peer went: its reader reports it
             return
@@ -98,6 +174,7 @@ class Host:
         self._ops = queue.SimpleQueue()     # what other threads ask of the owner
         self._thread: threading.Thread | None = None
         self._closing = False
+        self._stop = threading.Event()      # close() asked: read by the writers (Outgoing.stopping), which hold no host
         self._change = []                   # (address or None, callback)
         self._tasks = set()
 
@@ -109,6 +186,7 @@ class Host:
             raise RuntimeError("already started")
         ready = concurrent.futures.Future()
         self._closing = False
+        self._stop.clear()
         self._thread = threading.Thread(target=self._run, args=(ready,), daemon=True,
                                         name=f"oscquery {type(self).__name__}")
         self._thread.start()
@@ -124,6 +202,7 @@ class Host:
         """Stop, close the sockets, withdraw the announcement. No callback runs
         once it has returned, unless it is called from one."""
         thread, self._closing = self._thread, True
+        self._stop.set()
         if thread is None or thread is threading.current_thread():
             return
         thread.join(CLOSE_WAIT)
@@ -137,6 +216,19 @@ class Host:
         if callback is None:
             address, callback = None, address
         self._change.append((address, callback))
+
+    def after(self, callback) -> None:
+        """callback(), on the thread of this object, once every request made
+        before it from the same thread (set(), pulse(), listen(), ignore(),
+        applied()) has entered the core: a client's write is in its session,
+        on its way to the device. What on_change() reports before callback
+        runs was applied before those requests entered, and may be older than
+        a write among them; what it reports after comes from a core that holds
+        them. Nothing runs once the object is closed. It runs on the thread of
+        this object: it should not wait."""
+        if self._thread is None or self._closing:
+            return
+        self._ops.put(lambda: self._emit(callback))
 
     @property
     def owner(self) -> threading.Thread | None:
@@ -157,6 +249,18 @@ class Host:
         except BaseException as e:
             if not ready.done():
                 ready.set_exception(e)
+        finally:
+            self._forget()
+
+    def _forget(self) -> None:
+        """What other threads asked and the loop, ended, will not do: dropped.
+        A request (listen() and the others) holds the object; left in the
+        queue, it would hold it until a full collection."""
+        while True:
+            try:
+                self._ops.get_nowait()
+            except queue.Empty:
+                return
 
     async def _main(self, ready) -> None:
         self._loop = asyncio.get_running_loop()

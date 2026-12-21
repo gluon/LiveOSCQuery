@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r15-empty-type-is-read",
+  "rule": "R15",
+  "title": "The client reads a tree that holds a parameter with no OSC type",
+  "role": "client",
+  "kind": "case",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/m": {"TYPE": "", "ACCESS": 3, "VALUE": null}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}}
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "expect", "address": "/f", "value": [0.5], "within_ms": 2000},
+    {"device": "send_osc", "osc": "2f6600002c6600003f400000"},
+    {"client": "listen", "address": "/f"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}, "within_ms": 2000}
+  ]
+}

@@ -1,0 +1,219 @@
+# Changelog
+
+Every notable change of LiveOSCQuery. Format:
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-21
+
+The first release: Live's object model as an OSCQuery server from a MIDI
+Remote Script, discoverable by name, in both directions. macOS, MIT.
+
+### Added
+
+- The server frames of the PRISM OSCQuery specification `spec/v1.3.0`
+  replayed against `LiveServer` with a stand-in for Live
+  (`tests/test_live_frames.py`, `tools/spec_frames.py`,
+  `docs/checks/spec-frames.md`): 39 pass, 2 fail (an impulse is a Live
+  function), 4 not applicable, 4 manual; four faults put in on purpose are
+  each caught.
+- The common schema checked against the DAW servers' schema 1.0.0 with
+  their own checker (prism-daw-oscquery `reaper/v1.2.1`,
+  `tools/schema_vs_daw.py`, `docs/checks/schema-daw.md`): six differences,
+  three of them now added to the list in `docs/schema.md` (the −70 dB
+  floor, a guid without a value until it is read, no guid with
+  `track_guid` off), and two more decided on 2026-12-20: `/live` stays
+  beside the schema, and a device whose parameter 0 is not "Device On"
+  has no `enabled` and that parameter only under `/live` (one more test).
+  Against their schema 1.1.0 (not merged), whose checker skips `/live`,
+  the same six differences.
+- Windows, written for and not yet tested in Live: the settings file in
+  `%APPDATA%\LiveOSCQuery\settings.json` (`settings_path`, 3 tests), the
+  install steps in the README, and the checks of a first run in Live
+  (`docs/checks/windows.md`).
+- A common address schema, the same whatever the DAW, served at the root beside Live's
+  object model: `/transport/play`, `stop`, `record`, `position` (seconds),
+  `tempo`, `loop`; `/tracks/<n>/name`, `guid`, `volume` (dB), `pan`, `mute`,
+  `solo`, `arm`, `sends/<m>/volume`, `fx/<k>/name`, `enabled`, `params/<p>`
+  (0 to 1); `/master/volume`, `pan`, `fx/<k>/…`. Indices from 1. Each is an
+  alias of a property of Live's object model, converted where the units
+  differ: a write on either changes the same property, and both report it.
+  `docs/schema.md` is the table and says where it departs from the schema;
+  `tests/test_schema.py`, 30 tests.
+- `/tracks/<n>/guid`, a track's identity stored in the set the first time a
+  client reads it by its own address (`GET ?VALUE`), never on a `LISTEN` or
+  a reading of the tree, and the setting `track_guid` to turn it off. The
+  guid lasts across sessions only if the set is saved after a change Live
+  counts: Live 12.4.16 does not count a guid stored alone, and Cmd-S then
+  writes nothing (2026-11-25, `docs/track-identity.md`).
+- `/tracks/<n>/guid_from_file`, read only: `true` when the track's guid was
+  read from the set as it was opened, `false` when it has none yet or was
+  stored in this session, so a client knows whether its guid may be gone
+  next time. Not part of the schema (`docs/decisions.md`, 2026-11-26).
+- A track's and a send's `volume` in the schema go from -70 dB, the floor
+  Live 12.4.16 reports at a fader's minimum, to 12 dB. Anything at or below
+  -70 (Live's -inf included) is served as -70, and a write at or below -70
+  sets the fader to its minimum.
+- `UNIT` on a leaf that has one.
+
+- Settings without editing Python, in
+  `~/Library/Application Support/LiveOSCQuery/settings.json`: the device name,
+  the two ports, and `network`, `"all"` or `"this machine"`. A file that
+  cannot be read or a value it does not take is logged and its default used.
+  README, Settings.
+- The version, defined once in `app/settings.py`, is the line
+  `LiveOSCQuery 0.1.0` in Live's log when the script starts, and `version` in
+  `tools/live.py stats`.
+- `tools/package.py` builds `dist/LiveOSCQuery-<version>.zip` from the files
+  committed at HEAD: one `LiveOSCQuery/` folder with the entry point, `app/`,
+  the vendored packages and their licences, `LICENSE`, `README.md` and
+  `CHANGELOG.md`, and nothing of development. The same commit gives the same
+  bytes. `tests/test_package.py` lists it and imports the unpacked app with
+  its own packages only. `docs/checks/install.md`: the check by hand of the
+  archive and of the settings in Live.
+- The README's install from the release archive, the macOS firewall,
+  updating, uninstalling, and a troubleshooting table by the lines of Live's
+  log. The development documentation moves to `docs/DEVELOPMENT.md`.
+- The bundled OSCQuery library moves to prism-oscquery 0.6.3 (MIT), by way of
+  0.5.0, 0.5.1, 0.5.3, 0.6.0, 0.6.1 and 0.6.2. Since 0.5.0 the server takes the listeners
+  (`on_listen()`), the writes (`on_write(defer=True)` and `applied()`) and the
+  echo rule from its extension points; about 300 lines, four method overrides
+  and two tables written here for 0.4.0 are gone, and the echo rule of phase 3
+  is now the library's own.
+- A reading of a container carries an `ETag`, and the device answers 304 to a
+  client that still holds the tree. Max's client reads a container again at
+  every change of the structure, and 304 answers it without the tree.
+- An HTTP reply is no longer cut after 10 s whatever its reader reads, only
+  after seconds in which the reader took nothing: a full tree of a large set
+  can be read to the end.
+- `PATH_RENAMED` and `PATH_CHANGED` are declared by the core, which also
+  announces the device again by itself when the machine's addresses change.
+- `tools/count_published.py`: what the device publishes, counted as a client
+  sees it. `tools/check_cold_start.sh`: cold starts of Live with the tree
+  counted before and after a rebuild. `tools/check_discovery.py`: found by
+  name over mDNS, connected, `LISTEN`, one value change.
+- `tools/step4_max_auto.py` and `tools/step4/step4.maxpat`: point 4's step 4
+  with nobody in Max. A new Max opens the patch, which connects to
+  `LiveOSCQuery` by name with `ossia.client`, follows `/tempo` with
+  `ossia.remote`, writes 101 then 133 and writes every value it receives to a
+  file; the script then sets the tempo from Live's side and checks the file.
+  It quits nothing. `tests/test_step4_auto.py`.
+- `tests/test_core_internals.py`: every internal of the core this project
+  touches, each pinned so that a core update names the work instead of
+  breaking inside Live. What the core is asked for so the detours can go:
+  `docs/core-requests.md`.
+
+### Changed
+
+- The phase 1 bench's criterion "no freeze and no exception" leaves out a
+  WebSocket of the bench's own clients lost without a closing frame (1006),
+  and lists it; every other error line still counts (decided 2026-12-21,
+  `tests/test_phase1_warnings.py`).
+
+- Live's object model is served under `/live`: `/tempo` is now
+  `/live/tempo`, `/tracks/0/...` is `/live/tracks/0/...`. The benches, the
+  tools, the Max patch of step 4 and the checks by hand follow.
+- A structure change sends one `PATH_CHANGED` per tree, `/live` and the
+  schema's.
+- Since prism-oscquery 0.5.1, a network error of zeroconf saying an address of
+  this machine went away is written to Log.txt as zeroconf's message followed
+  by `(an address of this machine went away; announced again on those that
+  remain)`, the core's text, in place of the exception's type and text this
+  project appended. It was already one line, and still is.
+- With prism-oscquery 0.5.3, a WebSocket writer of the device told to close
+  sends what is still queued for 0.25 s at most, then drops the rest and
+  writes one line to Log.txt saying how many frames it did not send. A request
+  this project queues from Live's thread (a value Live holds, a write applied,
+  a tree batch) that the server's loop has not run when its thread ends is
+  dropped, where it held what it carried until a full collection of Python's
+  garbage collector.
+- With prism-oscquery 0.6.0:
+  - a WebSocket the device closes carries a code and a reason instead of
+    1000: 1011 for a client silent 15 s, 1013 for one with more than 65,536
+    frames waiting. A client that took any close for a normal end now sees
+    1011 or 1013;
+  - `<address>?VALUE&FULL_PATH` sent as text on the WebSocket is answered on
+    it, from what the device holds, without reading Live; it stores no guid;
+  - an HTTP query with several attributes gives every one the node has, not
+    the first alone, and its keys are read in any case (`?host_info`). A
+    query that asks `VALUE` has Live read the value first wherever `VALUE`
+    stands in it;
+  - a client's write of a number that is not finite, or beyond 32 bits for an
+    int leaf, is refused, and its writer gets the value the device holds;
+  - Log.txt says how each WebSocket ended: `WebSocket <address> closed by the
+    client: 1000` (`INFO`), or `lost without a closing frame (1006)` (a
+    `WARNING`), before `client <address> disconnected`. README,
+    Troubleshooting.
+- With prism-oscquery 0.6.1, the device answers its HTTP queries and its
+  other clients while it answers a client that reads each value again
+  behind its `LISTEN`, or reads many frames of one client. On 0.6.0 they
+  waited until it was done: seconds in Live on a large set, where the phase
+  1 bench's `GET /` got no answer in 5 s (2026-12-11). Outside Live, Live's
+  GIL emulated, 31,487 leaves: `GET /` 0.52 to 0.58 s, against 0.41 s on
+  0.5.1 and 3.7 to 4.3 s on 0.6.0. `tests/test_core_061.py`.
+- The bundled Python client (prism-oscquery 0.6.3), used by the benches and
+  `tools/`: it reads each value again behind its `LISTEN`, so it holds the
+  value of the moment it listened. Up to 256 leaves it reads them one by one,
+  32 at most waiting for their answer at once; past 256, one reading behind
+  the last `LISTEN`, then one HTTP reading of the container that holds them
+  (with the tree's `ETag` when it is the root). In Live, 2026-12-16, two such
+  clients listening to every leaf read them in 1.6 and 2.7 s, against 54.6 s
+  with the client of 0.6.1, which made the writes of another client wait
+  behind 256 readings: 79 and 100 ms late at the median in the first 4 s,
+  against 1,795 ms (`docs/checks/offline.md`, Run so far). Its step's
+  timeout counts only the device's silence, not the reading and decoding of
+  a large tree, and an announcement of the device on another interface no
+  longer restarts an attempt the device answered (0.6.3): on the 64-track
+  set in Live, 2026-12-19, 367,421 leaves, it connected at its first attempt
+  in 10.6 to 11.6 s, where the clients of 0.6.2 and 0.5.3 timed out at 5 s
+  and connected on the late reply in 13.3 to 13.6 s
+  (`docs/checks/before-0.1.0.md`, section 2b). It keeps a device that answers its pings late while
+  values come; it sends a write equal to the value last received; it refuses
+  a value its OSC type cannot carry (`ValueError`, or a write logged and not
+  sent).
+- A property Live refuses to set is published read-only, so that a client is
+  not offered a write Live throws away: `is_showing_chains` where the track
+  holds no rack able to show its chains, `name` on the main track. The guard
+  is read when the address is published.
+- A scene's `tempo` carries the range Live takes, 20 to 999, as the song's
+  tempo does. A scene with no tempo of its own still publishes the -1 Live
+  reports, and `tempo_enabled` says which.
+- A value Live reports is no longer bounded to the leaf's `RANGE`: a `RANGE`
+  says what a client may write, and a client's write is bounded to it, but
+  what Live reports reaches a client as Live reports it.
+- A string Live takes only certain values of carries them as `RANGE` `VALS`
+  (`scale_name`), published only when the object model table was built in the
+  Live that is running.
+- An attribute the device does not know is answered 400, as the proposal says,
+  where 0.4.0 answered 204.
+- The versions tested are Live 12.4.16 and its Python 3.11.6. The figures of
+  phases 1 to 3 in the README were measured in it on prism-oscquery 0.5.3,
+  2026-11-21, and not yet again on 0.6.3; those of 0.4.0, in Live 12.4.6,
+  stay in `docs/` and say so.
+
+### Fixed
+
+- `tools/step4_max_client.sh` tells to make an `ossia.client` sent
+  `connect LiveOSCQuery` and an `ossia.remote /tempo`, and no other `ossia`
+  object.
+- The README's Max quick start names `ossia.client` with `connect
+  LiveOSCQuery` and `ossia.remote`. It named an `ossia.device` set to follow
+  the device, which in Max is a device of its own: one named `LiveOSCQuery`
+  announces a second device under that name.
+- An argument whose class Live qualifies, as Live 12.4.16 writes its
+  signatures (`(Device.Device)device`), is read. It was skipped: in the object
+  model table built in 12.4.16, 10 functions that take a Live object were
+  published as taking nothing (`Track.delete_clip`, `Song.View.select_device`,
+  `Clip.clear_envelope`, ...), to be called without the object they need, and
+  3 were read as taking a number only and left out for want of a description
+  (`Song.move_device`). The table's arguments are read again from its
+  signatures.
+- `back_to_arranger` stays writable: Live takes a write of 0, which goes back
+  to the Arranger playback. It had been reported as a property Live refuses.
+- `scale_name`, once published with its names (a table built in the Live that
+  is running, as 12.4.16's is), is read as the name Live reports. It was read
+  as a number and failed: a change in Live never reached a listening client,
+  a client's write had no answer, and the properties bench of phase 2 stopped
+  on it. The HTTP reading was not affected.

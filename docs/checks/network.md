@@ -12,7 +12,7 @@ session of the machine.
 
 ## Before
 
-- Live 12.4.6 runs, with LiveOSCQuery selected. `python3 tools/live.py log`
+- Live runs, with LiveOSCQuery selected. `python3 tools/live.py log`
   shows `announcement: announced LiveOSCQuery`.
 - Three terminals, in this repository.
 
@@ -60,7 +60,9 @@ tail -n +$((n + 1)) "$L" | grep "LiveOSCQuery: " | grep -v "command " | cut -d' 
 tail -n +$((n + 1)) "$L" | grep -c "Traceback"
 ```
 
-  One line per event: `network interfaces changed ... announcing again`,
+  One line per event: `announcement: interfaces ...` (the core's announcer,
+  which reads the interfaces itself every 2 s since prism-oscquery 0.5.0 and
+  says what changed), `announcement: withdrawn LiveOSCQuery`,
   `announcement: announced LiveOSCQuery`, and at most one line per socket
   from zeroconf for the address that went away (`zeroconf WARNING: Error with
   socket ...`). No `Traceback`.

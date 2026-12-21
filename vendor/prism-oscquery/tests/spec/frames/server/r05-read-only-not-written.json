@@ -1,0 +1,20 @@
+{
+  "frame": 1,
+  "id": "r05-read-only-not-written",
+  "rule": "R5",
+  "title": "A read-only parameter keeps its value whoever writes, on the WebSocket and over UDP",
+  "role": "server",
+  "tree": {
+    "/ro": {"TYPE": "f", "ACCESS": 1, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f726f002c6600003f400000"},
+    {"host": "expect_stays", "address": "/ro", "value": [0.5], "for_ms": 300},
+    {"peer": "a", "do": "udp_open"},
+    {"peer": "a", "do": "send_osc", "via": "udp", "osc": "2f726f002c6600003f400000"},
+    {"host": "expect_stays", "address": "/ro", "value": [0.5], "for_ms": 300},
+    {"peer": "a", "do": "http_get", "target": "/ro?VALUE", "expect": {"status": 200, "json_any_of": [{"VALUE": [0.5]}, {"VALUE": 0.5}]}}
+  ]
+}

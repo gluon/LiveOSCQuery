@@ -1,0 +1,28 @@
+{
+  "frame": 1,
+  "id": "r02-arbitration-value-kept",
+  "rule": "R2",
+  "title": "The value an arbitrating server sends back is applied although it equals what the client wrote",
+  "role": "client",
+  "note": "The device answers a value query after 4 s, so that only the value sent back can bring the client to 0.25 in time.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}},
+    "value_reply_delay_ms": 4000
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/f"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}, "within_ms": 2000},
+    {"wait_ms": 500},
+    {"device": "drain"},
+    {"client": "set", "address": "/f", "value": [0.25]},
+    {"device": "expect_osc", "osc": "2f6600002c6600003e800000", "within_ms": 2000},
+    {"device": "send_osc", "osc": "2f6600002c6600003f400000", "hold": false},
+    {"client": "expect", "address": "/f", "value": [0.75], "within_ms": 1000},
+    {"device": "send_osc", "osc": "2f6600002c6600003e800000"},
+    {"client": "expect", "address": "/f", "value": [0.25], "within_ms": 1000}
+  ]
+}

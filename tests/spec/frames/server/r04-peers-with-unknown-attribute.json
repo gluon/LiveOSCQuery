@@ -1,0 +1,15 @@
+{
+  "frame": 1,
+  "id": "r04-peers-with-unknown-attribute",
+  "rule": "R4",
+  "title": "PEERS asked with an unknown attribute: 400",
+  "role": "server",
+  "kind": "case",
+  "note": "Follows from: one unknown attribute makes the whole request a 400, an extension declared in EXTENSIONS as any other query.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/?PEERS&BOGUS", "expect": {"status": 400}}
+  ]
+}

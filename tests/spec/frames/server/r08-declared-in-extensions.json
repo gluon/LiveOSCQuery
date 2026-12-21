@@ -1,0 +1,13 @@
+{
+  "frame": 1,
+  "id": "r08-declared-in-extensions",
+  "rule": "R8",
+  "title": "PEERS and CLIENT_NAME are declared in EXTENSIONS",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/?HOST_INFO", "expect": {"status": 200, "json": {"EXTENSIONS": {"PEERS": true, "CLIENT_NAME": true}}}}
+  ]
+}

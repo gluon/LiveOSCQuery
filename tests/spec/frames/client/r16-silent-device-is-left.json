@@ -1,0 +1,20 @@
+{
+  "frame": 1,
+  "id": "r16-silent-device-is-left",
+  "rule": "R16",
+  "title": "A device that answers no ping and sends nothing is left after 15 s, not before",
+  "role": "client",
+  "note": "The frame allows 1 s before 15 s for the time the client takes to read the tree once its WebSocket is open, and 3 s after.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "LISTEN": true, "PATH_ADDED": true}},
+    "answers_pings": false
+  },
+  "steps": [
+    {"client": "connect"},
+    {"device": "expect_ws_open", "for_ms": 14000},
+    {"device": "expect_ws_closed", "within_ms": 4000}
+  ]
+}

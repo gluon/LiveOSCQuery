@@ -30,13 +30,14 @@ UDP, so the server knows the sender and does not send its value back.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
 from .osc import IMPULSE, Message, encode_message
 from .params import COMPONENT_COLOR_UNITS, ParSpec
-from .tree import ACCESS_BI, ACCESS_GET
-from .values import Refusal, clamp
+from .tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
+from .values import NOT_FINITE, Refusal, clamp
 
 FLOAT_STYLES = ("Float", "XYZW", "UVW", "WH")
 _SEGMENT_RE = re.compile(r"[^a-z0-9._-]")
@@ -59,6 +60,7 @@ class ParDesc:
     readonly: bool = False
     menu: tuple | None = None
     address: str | None = None      # set by a host that chooses it; otherwise /<page>/<name>
+    writeonly: bool = False         # ACCESS 2: written by clients, never read (a function of the host)
 
 
 @dataclass(frozen=True)
@@ -87,7 +89,7 @@ class Leaf:
     def attributes(self, values=None) -> dict:
         """The leaf's node, without CONTENTS."""
         node = {"FULL_PATH": self.address, "TYPE": self.type_of(values),
-                "ACCESS": ACCESS_GET if self.readonly else ACCESS_BI, "DESCRIPTION": self.description,
+                "ACCESS": self.spec.access, "DESCRIPTION": self.description,
                 "CRITICAL": True}
         if self.kind == "Menu":
             node["RANGE"] = [{"VALS": list(self.spec.menu)}]
@@ -96,7 +98,7 @@ class Leaf:
             node["CLIPMODE"] = list(self.spec.clipmodes)
         if self.spec.units:     # the components of a color: not units, in the proposal
             node["EXTENDED_TYPE"] = list(self.spec.units)
-        value = json_value(self, values)
+        value = json_value(self, values) if self.spec.access != ACCESS_SET else None
         if value is not None:
             node["VALUE"] = value
         return node
@@ -172,7 +174,7 @@ def leaf_of(par: ParDesc) -> Leaf | Unpublished:
     spec = ParSpec(address, kind, size if numeric else 1, typetags, tuple(mins), tuple(maxs),
                    tuple(str(m) for m in par.menu) if kind == "Menu" else None,
                    par.readonly, numeric, segment(par.page), tuple(clipmodes),
-                   ACCESS_GET if par.readonly else ACCESS_BI, units)
+                   ACCESS_SET if par.writeonly else ACCESS_GET if par.readonly else ACCESS_BI, units)
     return Leaf(address, par.page, par.name, kind, spec, par.label or par.name)
 
 
@@ -234,16 +236,24 @@ def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+
+
 def decode(leaf: Leaf, message: Message) -> tuple | Refusal:
     """Values a received message sets on the leaf, bounded as its CLIPMODE
     says, or why it is refused. An impulse leaf takes any message and gives
-    (IMPULSE,)."""
+    (IMPULSE,). A number that is not finite is refused for every leaf: no
+    range bounds NaN, an integer cannot hold it, and JSON cannot write it,
+    so that one such value in the tree makes the whole tree unreadable. So
+    is a number that 32 bits do not hold, for an int leaf that does not
+    bound it: it could not be sent to the clients."""
     args = message.args
     if leaf.readonly:
         return Refusal(leaf.address, "ACCESS 1: read-only")
     if leaf.kind in ("Pulse", "Momentary"):
         return (IMPULSE,)
     if leaf.kind == "Toggle":
+        if len(args) == 1 and _number(args[0]) and not math.isfinite(args[0]):
+            return Refusal(leaf.address, NOT_FINITE)
         if len(args) == 1 and (isinstance(args[0], bool) or _number(args[0])):
             return (bool(args[0]),)
         return Refusal(leaf.address, f"expects T, F or a number, got {message.typetags!r}")
@@ -257,4 +267,10 @@ def decode(leaf: Leaf, message: Message) -> tuple | Refusal:
         return Refusal(leaf.address, f"expects a string, got {message.typetags!r}")
     if len(args) != leaf.size or not all(_number(a) for a in args):
         return Refusal(leaf.address, f"expects {leaf.spec.typetags!r}, got {message.typetags!r}")
-    return clamp(leaf.spec, args)[0]
+    if not all(map(math.isfinite, args)):
+        return Refusal(leaf.address, NOT_FINITE)
+    values = clamp(leaf.spec, args)[0]
+    if leaf.kind == "Int" and not all(-2 ** 31 <= v <= 2 ** 31 - 1 for v in values):
+        # once bounded: beyond a clamp it is the bound; without one, nothing can encode it
+        return Refusal(leaf.address, "a number 32 bits do not hold")
+    return values

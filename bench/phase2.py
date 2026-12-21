@@ -24,13 +24,16 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, os.path.join(ROOT, "bench"))
 import live as livectl  # noqa: E402
 
 livectl.vendor_paths()
 
 from prism_oscquery.net import OscQueryClient  # noqa: E402
+from clientwatch import Watch  # noqa: E402
 
 DEVICE = "LiveOSCQuery"
+STAMP = ""      # of this run's files in bench/out, set by main()
 STRING = "LOSCQ"
 
 
@@ -65,10 +68,12 @@ def leaves_of(node, out=None):
 class Recorder:
     """A core client that keeps every value and every text command it receives."""
 
-    def __init__(self, name, timeout=None):
+    def __init__(self, name, timeout=None, log=None):
         self.client = OscQueryClient(device=DEVICE, name=name)
         if timeout is not None:
             self.client.session.timeout = timeout   # the core's 5 s per step is shorter than reading a large tree
+        # with `log`, what the client does while it connects, to that file as it goes (bench/clientwatch.py)
+        self.watch = Watch(self.client, log) if log else None
         self.changes, self.texts = [], []
         self.client.on_change(lambda a, v: self.changes.append((time.perf_counter(), a, v)))
         original = self.client.session.on_ws_text
@@ -82,8 +87,15 @@ class Recorder:
         self.client.start()
         return self.client.wait_connected(timeout)
 
+    def where(self):
+        """What the client was at: its state, where it was told the device is,
+        its counters, and its last lines."""
+        return self.watch.summary() if self.watch else {"state": self.client.session.state}
+
     def close(self):
         self.client.close()
+        if self.watch:
+            self.watch.close()
 
 
 def new_value(leaf, current):
@@ -244,11 +256,11 @@ def structure(a):
     ex("song.view.selected_track = song.tracks[-1]")
     before = ex("result = [t._live_ptr for t in song.tracks]")
     mark = len(A.texts)
-    A.client.pulse("/create_midi_track")
+    A.client.pulse("/live/create_midi_track")
     wait_for(lambda: ex("result = len(song.tracks)") > len(before), 20)
     # Live adds the track after the selected track: found by identity
     n = ex(f"result = [i for i, t in enumerate(song.tracks) if t._live_ptr not in {before!r}][0]")
-    path = f"/tracks/{n}"
+    path = f"/live/tracks/{n}"
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and not any(path + "/" in a_ for a_ in A.client.parameters):
         time.sleep(0.1)
@@ -262,7 +274,7 @@ def structure(a):
     say(f"created: Live has {in_live}; texts {created}; server {len(server_leaves)} leaves under {path}, "
         f"model {model}, client {len(client_leaves)}")
     mark = len(A.texts)
-    A.client.set("/delete_track", n)
+    A.client.set("/live/delete_track", n)
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and any(p.startswith(path + "/") for p in A.client.parameters):
         time.sleep(0.1)
@@ -300,7 +312,7 @@ def renames(port):
                     else:
                         frames.extend((x.address, tuple(x.args)) for x in decode_packet(bytes(m)))
             task = asyncio.create_task(reader())
-            await ws.send(listen("/tracks/1/mute"))
+            await ws.send(listen("/live/tracks/1/mute"))
             await asyncio.sleep(0.5)
             moved = ex("result = song.tracks[1]._live_ptr")    # by identity: Live renumbers default names
             ex("song.duplicate_track(0)")
@@ -377,6 +389,9 @@ def load(a):
     W = Udp()
     before = ex("result = [t._live_ptr for t in song.tracks]")
     out["tracks_before"] = len(before)
+    # the addresses are under /live since 0.1.0's branch, at the root before (0.5.3's runs)
+    P = "/live" if ex("result = '/live/create_midi_track' in app.model.funcs") else ""
+    out["prefix"] = P
     idle = {"live": live_process(), "cpu_percent_10s": cpu_over(10)}
     ex("app._timer.stop()")
     idle["cpu_percent_10s_without_pump"] = cpu_over(10)
@@ -384,10 +399,10 @@ def load(a):
     out["idle_before"] = idle
     say(f"idle: Live CPU {idle['cpu_percent_10s']:.0f}% with the pump, {idle['cpu_percent_10s_without_pump']:.0f}% without")
     start = time.perf_counter()
-    W.send("/create_midi_track")      # Live inserts it after the selected track: found by identity
+    W.send(f"{P}/create_midi_track")      # Live inserts it after the selected track: found by identity
     wait_for(lambda: ex("result = len(song.tracks)") > len(before), 30)
     first = ex(f"result = [i for i, t in enumerate(song.tracks) if t._live_ptr not in {before!r}][0]")
-    path = f"/tracks/{first}"
+    path = f"{P}/tracks/{first}"
     wait_for(lambda: ex(f"result = '{path}/insert_device' in app.model.funcs"), 30)
     names = ["Wavetable", "Auto Filter", "EQ Eight", "Compressor", "Chorus-Ensemble", "Delay", "Reverb", "Utility",
              "Saturator", "Phaser-Flanger"][:a.devices]
@@ -396,7 +411,7 @@ def load(a):
         time.sleep(0.4)
     wait_for(lambda: ex(f"result = len(song.tracks[{first}].devices)") >= len(names), 30)
     for i in range(a.tracks - 1):
-        W.send("/duplicate_track", first + i)      # the last copy: the next lands right after it
+        W.send(f"{P}/duplicate_track", first + i)      # the last copy: the next lands right after it
         wait_for(lambda: ex("result = len(song.tracks)") >= len(before) + i + 2, 60)
     wait_for(lambda: ex("result = len(song.tracks)") >= len(before) + a.tracks, 600)
     out["build_s"] = time.perf_counter() - start
@@ -421,16 +436,20 @@ def load(a):
     if a.raw_listener:
         out["listeners"] = raw_listener(port, sorted(leaves_of(json.loads(body))))
         out["listeners_removed_s"] = out["listeners"].pop("removed_s")
-        cleanup(a, W, out, before, created)
+        cleanup(a, W, out, before, created, P)
         return out
     # listeners: a client that listens to every leaf, as the core's client does
     ex("app.reset_stats()")
     unheard = {"live": live_process(), "cpu_percent_10s": cpu_over(10)}
-    L = Recorder("bench2-listener", timeout=a.client_timeout)
+    client_log = os.path.join(ROOT, "bench", "out", f"phase2-load-{STAMP}-client.log")
+    L = Recorder("bench2-listener", timeout=a.client_timeout, log=client_log)
+    out["client_log"] = client_log
+    say(f"the listening client's lines: {client_log}")
     start = time.perf_counter()
-    ok = L.start(timeout=600)
+    ok = L.start(timeout=a.connect_wait)
     connected = time.perf_counter() - start
-    wait_for(lambda: ex("result = app.stats()['live_listeners']") >= 0.95 * ex("result = len([p for p in app.model.props.values() if p.observable])"), 600)
+    if ok:
+        wait_for(lambda: ex("result = app.stats()['live_listeners']") >= 0.95 * ex("result = len([p for p in app.model.props.values() if p.observable])"), 600)
     listening = time.perf_counter() - start
     time.sleep(2)
     ex("app.reset_stats()")
@@ -442,6 +461,12 @@ def load(a):
                         "before": unheard, "during": during, "live_tick_period": s["live_tick_period"],
                         "live_tick_duration": s["live_tick_duration"], "pump_duration": s["pump_duration"],
                         "server_tick_interval": s["server_tick_interval"]}
+    if not ok:
+        # 2026-12-18, on 0.6.2: never connected in 600 s, and nothing said why
+        w = out["listeners"]["client"] = L.where()
+        out["failed"] = f"the listening client did not connect in {connected:.0f} s"
+        say(f"FAILED: {out['failed']}: state {w['state']}, device at {w['host']}:{w['port']}, "
+            f"attempt {w['attempt']}, {w['counts']}; the last: {w['last'][-1] if w['last'] else None}")
     say(f"listening to everything: {s['live_listeners']} Live listeners, {s['polled']} polled; connect "
         f"{connected:.1f} s, all listened {listening:.1f} s; CPU {unheard['cpu_percent_10s']:.0f}% -> "
         f"{during['cpu_percent_10s']:.0f}%, RSS {unheard['live']['rss_mb']:.0f} -> {during['live']['rss_mb']:.0f} MB")
@@ -461,16 +486,16 @@ def load(a):
     L.close()
     wait_for(lambda: ex("result = app.stats()['live_listeners']") == 0, 600)
     out["listeners_removed_s"] = time.perf_counter() - start
-    cleanup(a, W, out, before, created)
+    cleanup(a, W, out, before, created, P)
     return out
 
 
-def cleanup(a, W, out, before, created):
+def cleanup(a, W, out, before, created, P="/live"):
     if not a.keep:
         start = time.perf_counter()
         for i in range(len(created)):
             index = ex(f"result = max(i for i, t in enumerate(song.tracks) if t._live_ptr in {created!r})")
-            W.send("/delete_track", index)
+            W.send(f"{P}/delete_track", index)
             ok = wait_for(lambda: ex("result = len(song.tracks)") <= len(before) + len(created) - 1 - i, 60)
             if not ok:
                 say(f"cleanup: track {index} not deleted in 60 s; Live has {ex('result = len(song.tracks)')} tracks")
@@ -562,7 +587,7 @@ def wait_for(condition, timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("check", choices=("properties", "structure", "load"))
-    parser.add_argument("--prefix", default="/")
+    parser.add_argument("--prefix", default="/live/")
     parser.add_argument("--skip", nargs="*", default=[])
     parser.add_argument("--match", help="a regular expression the addresses must contain")
     parser.add_argument("--batch", type=int, default=40)
@@ -575,14 +600,20 @@ def main():
                         help="listen to everything with a raw WebSocket client sending LISTEN in chunks")
     parser.add_argument("--client-timeout", type=float, default=None,
                         help="seconds per step of the listening client (the core's default: 5)")
+    parser.add_argument("--connect-wait", type=float, default=600.0,
+                        help="seconds the listening client is given to connect")
     a = parser.parse_args()
-    result = {"properties": properties, "structure": structure, "load": load}[a.check](a)
+    global STAMP
+    STAMP = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     os.makedirs(os.path.join(ROOT, "bench", "out"), exist_ok=True)
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    path = os.path.join(ROOT, "bench", "out", f"phase2-{a.check}-{stamp}.json")
+    result = {"properties": properties, "structure": structure, "load": load}[a.check](a)
+    path = os.path.join(ROOT, "bench", "out", f"phase2-{a.check}-{STAMP}.json")
     with open(path, "w") as f:
         json.dump(result, f, indent=1, default=str)
     say("results:", path)
+    if result.get("failed"):
+        say("FAILED:", result["failed"])
+        sys.exit(2)
 
 
 if __name__ == "__main__":

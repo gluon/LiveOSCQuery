@@ -5,12 +5,14 @@
     .venv/bin/python bench/phase1.py --device LiveOSCQuery-fake --dir DIR --log DIR/Log.txt
 
 Every client is the core's OscQueryClient, following the device by its mDNS
-name, never by an address typed in. Three of them:
+name, never by an address typed in. Four of them:
 
 - A, which listens to every leaf (the core's client does) and writes;
 - B, which listens and only receives;
 - C, the core's client with its LISTEN commands taken out: it must receive
-  nothing.
+  nothing;
+- D, made as C is, which then listens to /tempo alone: the last listener of
+  /tempo to leave, in step 6 (LISTENER_STEPS).
 
 Live's side is checked in Log.txt and read directly on Live's thread through
 tools/live.py exec. The results go to bench/out/phase1-<time>.json and are
@@ -23,6 +25,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -41,7 +44,60 @@ from prism_oscquery.osc import decode_packet  # noqa: E402
 from prism_oscquery.protocol import ignore, listen  # noqa: E402
 from prism_oscquery.session import SendText  # noqa: E402
 
-TEMPO = "/tempo"
+TEMPO = "/live/tempo"
+
+# Step 6, the Live listener of /tempo follows the count of the clients that listen to it:
+# (what, the client, what it does, the listener line Log.txt shows for /tempo or None for none,
+#  what Live then holds, its listeners and polled properties, or None when not checked).
+# A and B are the core's client, which listens to every leaf at connection; D listens to /tempo
+# alone. The last to leave /tempo is D: A's departure removes at once every listener it holds,
+# a burst Log.txt sums up (docs/decisions.md, 2026-11-13 and 2026-11-19), so it cannot name
+# /tempo, while D's removes /tempo alone. Where Live holds is checked, the bench waits for it,
+# so that the next step does not start inside a burst.
+# tests/test_listener_steps.py runs these steps outside Live.
+# The tempo has two addresses: the object model's and the schema's alias, which share one Live
+# listener. A and B listen to every leaf, so each step of A and B acts on both; D, made silent,
+# listens to the object model's address alone.
+TEMPO_ALIAS = "/transport/tempo"
+STEP_ADDRESSES = {"A": (TEMPO, TEMPO_ALIAS), "B": (TEMPO, TEMPO_ALIAS), "D": (TEMPO,)}
+
+LISTENER_STEPS = (
+    ("B: IGNORE the tempo (A still listens)", "B", "IGNORE", None, None),
+    ("A: IGNORE the tempo (last listener)", "A", "IGNORE", f"listener removed {TEMPO}", None),
+    ("A: LISTEN the tempo (first listener)", "A", "LISTEN", f"listener added {TEMPO}", None),
+    ("B: LISTEN the tempo (second)", "B", "LISTEN", None, None),
+    ("B disconnects (A still listens)", "B", "close", None, None),
+    ("D: LISTEN /live/tempo (A still listens)", "D", "LISTEN", None, None),
+    ("A disconnects (D still listens to /live/tempo)", "A", "close", None, [TEMPO]),
+    ("D disconnects (last listener)", "D", "close", f"listener removed {TEMPO}", []),
+)
+
+
+def tempo_listener_lines(lines):
+    """The lines of a step that name the Live listener of /tempo."""
+    return [line for line in lines if "listener" in line and f" {TEMPO} (" in line]
+
+
+LOST = re.compile(r"WebSocket (\S+) lost without a closing frame \(1006\)")
+
+
+def problem_lines(lines, own):
+    """The error lines of Log.txt the criterion "no freeze and no exception"
+    counts, and those it leaves out: a WebSocket lost without a closing frame
+    (1006) from an endpoint `own` holds, one of this bench's own clients (its
+    second client changing interface), decided by Julien Bayle, 2026-12-21."""
+    counted, left_out = [], []
+    for line in lines:
+        if not any(w in line for w in ("Traceback", "failed", "ERROR", "Exception", "WARNING")):
+            continue
+        m = LOST.search(line)
+        (left_out if m and m.group(1) in own else counted).append(line)
+    return counted, left_out
+
+
+def as_expected(expect, lines):
+    """None: no line; else exactly one line, the one expected."""
+    return (expect is None and not lines) or (expect is not None and len(lines) == 1 and expect in lines[0])
 
 
 def f32(x):
@@ -49,7 +105,11 @@ def f32(x):
 
 
 class SilentClient(OscQueryClient):
-    """The core's client, except that it sends no LISTEN."""
+    """The core's client, except that it sends no LISTEN, nor the reading that
+    follows each LISTEN since 0.6.0: its answer is a value it asked for."""
+
+    def __init__(self, **options):
+        super().__init__(read_after_listen=False, **options)
 
     def _do(self, actions):
         super()._do([a for a in actions if not (isinstance(a, SendText) and '"LISTEN"' in a.text)])
@@ -114,6 +174,7 @@ class Bench:
         self.criteria = {}
         self.measures = {}
         self.clients = []
+        self.own_endpoints = set()       # "host:port" of every WebSocket of this bench's own clients
         self.started = time.perf_counter()
 
     def say(self, *text):
@@ -135,7 +196,16 @@ class Bench:
     def client(self, name, cls=OscQueryClient):
         c = cls(device=self.device, name=name)
         self.clients.append(c)
+        c.on_status(lambda state, message, c=c: self.note_endpoint(c))
         return c
+
+    def note_endpoint(self, c):
+        """The address the device sees for each WebSocket of this bench's own
+        clients ("host:port", as in its Log.txt lines)."""
+        ws = getattr(getattr(c, "_ws", None), "ws", None)
+        local = getattr(ws, "local_address", None)
+        if local:
+            self.own_endpoints.add(f"{local[0]}:{local[1]}")
 
     def peers(self, host, port):
         return http_json(host, port, "/?PEERS")[1]
@@ -173,7 +243,9 @@ class Bench:
         status_tree, tree = http_json(host, port, "/")
         _, info = http_json(host, port, "/?HOST_INFO")
         status_value, value = http_json(host, port, TEMPO + "?VALUE")
-        node = tree["CONTENTS"]["tempo"] if tree and "tempo" in tree.get("CONTENTS", {}) else {}
+        node = tree or {}
+        for name in TEMPO.strip("/").split("/"):
+            node = node.get("CONTENTS", {}).get(name, {})
         spec = A.parameters.get(TEMPO)
         live_tempo = self.live("result = song.tempo")
         ok = (status_tree == 200 and node.get("TYPE") == "f" and node.get("ACCESS") == 3
@@ -250,27 +322,44 @@ class Bench:
                       f"{len(changes_c[mark_c:])} changes (after the value read with the tree at connection), during the {len(expected)} changes B received"])
 
         # 6. The Live listener follows the count of listening clients
+        criterion = "Log.txt: tempo listener added on the first LISTEN, removed on the last IGNORE or disconnection"
+        D = self.client("bench-D-tempo", SilentClient)
+        D.start()
+        if not D.wait_connected(20):
+            self.verdict(criterion, False, "D did not connect")
+            return
+        clients = {"A": A, "B": B, "D": D}
         steps = []
-
-        def step(what, action, expect):
+        for what, who, command, expect, held in LISTENER_STEPS:
+            client = clients[who]
             before = len(tail.ours())
-            action()
+            if command == "close":
+                client.close()
+            else:
+                for address in STEP_ADDRESSES[who]:
+                    send_text(client, (listen if command == "LISTEN" else ignore)(address))
             time.sleep(0.6)
-            lines = [line for line in tail.ours()[before:] if "listener" in line and f" {TEMPO} (" in line]
-            ok = (expect is None and not lines) or (expect is not None and len(lines) == 1 and expect in lines[0])
-            steps.append((what, ok, lines))
-        step("B: IGNORE /tempo (A still listens)", lambda: send_text(B, ignore(TEMPO)), None)
-        step("A: IGNORE /tempo (last listener)", lambda: send_text(A, ignore(TEMPO)), "listener removed /tempo")
-        step("A: LISTEN /tempo (first listener)", lambda: send_text(A, listen(TEMPO)), "listener added /tempo")
-        step("B: LISTEN /tempo (second)", lambda: send_text(B, listen(TEMPO)), None)
-        step("B disconnects (A still listens)", B.close, None)
-        step("A disconnects (last listener)", A.close, "listener removed /tempo")
+            holds = None
+            if held is not None:
+                deadline = time.monotonic() + 10
+                while True:
+                    holds = self.live("result = sorted(app.live.listeners) + sorted(app.live.polled)")
+                    if holds == held or time.monotonic() > deadline:
+                        break
+                    time.sleep(0.1)
+            ours = tail.ours()[before:]
+            lines = tempo_listener_lines(ours)
+            summed = [line.split(livectl.PREFIX, 1)[-1].split(" ", 1)[0] for line in ours
+                      if "not listed one by one" in line]
+            steps.append((what, as_expected(expect, lines) and (held is None or holds == held), lines,
+                          (f"; summed up in Log.txt: {' + '.join(summed)} listener changes" if summed else "")
+                          + (f"; Live then holds {holds}" if held is not None else "")))
         state = self.live("result = sorted(app.live.listeners)")
-        first = [line for line in tail.ours() if "listener added /tempo" in line][:1]
-        self.verdict("Log.txt: tempo listener added on the first LISTEN, removed on the last IGNORE or disconnection",
-                     all(ok for _, ok, _ in steps) and bool(first) and state == [] and not [c for c in others if TEMPO in c.get("LISTEN", [])],
-                     first + [f"{what}: {'as expected' if ok else 'NOT as expected'}: {lines or 'no listener line'}"
-                              for what, ok, lines in steps] + [f"Live listeners left: {state}"])
+        first = [line for line in tail.ours() if f"listener added {TEMPO}" in line][:1]
+        self.verdict(criterion,
+                     all(ok for _, ok, _, _ in steps) and bool(first) and state == [] and not [c for c in others if TEMPO in c.get("LISTEN", [])],
+                     first + [f"{what}: {'as expected' if ok else 'NOT as expected'}: {lines or 'no listener line'}{more}"
+                              for what, ok, lines, more in steps] + [f"Live listeners left: {state}"])
 
         # 7. Latency, and echo while dragging
         A = self.client("bench-A2")
@@ -348,12 +437,15 @@ class Bench:
                  f"server dropped {stats['server']['stale']} stale values from Live")
 
         # 8. No freeze, no exception
-        problems = [line for line in tail.ours()
-                    if any(w in line for w in ("Traceback", "failed", "ERROR", "Exception", "WARNING"))]
+        for c in self.clients:
+            self.note_endpoint(c)
+        problems, left_out = problem_lines(tail.ours(), self.own_endpoints)
         whole = self.live("result = app.stats()")
         tick_max = whole["live_tick_period"]["max"] if whole["live_tick_period"] else None
         self.verdict("no freeze and no exception", not problems and tick_max is not None and tick_max < 300,
                      [f"error lines from LiveOSCQuery in Log.txt during the bench: {len(problems)}"] + problems[:10]
+                     + [f"left out, a WebSocket of this bench's own clients lost without a closing frame (1006): "
+                        f"{len(left_out)}"] + left_out[:5]
                      + [f"Live tick period during the drag (ms): {fmt(whole['live_tick_period'])}",
                         f"our work per Live tick (ms): {fmt(whole['live_tick_duration'])}",
                         f"server tick interval (ms): {fmt(whole['server_tick_interval'])}"])

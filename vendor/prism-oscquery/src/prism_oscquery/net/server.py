@@ -7,32 +7,42 @@ HTTP and the WebSocket share one port, as the Web Server DAT gives them to the
 component; OSC arrives over UDP. In a tick, received values are applied first
 and local changes after them, so that a local change is never lost to a value
 received in the same tick: its value then reaches every client, the writer
-included.
+included. A tick compares only the values set() since the previous one, not
+every value of the device.
 """
 
 from __future__ import annotations
 
 import asyncio
+import collections
+import contextlib
+import math
 import re
 import threading
 import time
-from urllib.parse import parse_qsl
+from dataclasses import dataclass, replace
+from urllib.parse import parse_qsl, unquote
 
-from websockets.asyncio.server import serve
+from websockets.asyncio.server import ServerConnection, serve
 from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
 
 from ..publish import ParDesc, leaf_of
-from ..server import CloseWs, Log, Ping, Pulse, Reply, SendBinary, SendText, Server, SetValues, Trace
+from ..tree import ACCESS_SET
+from ..server import (CloseWs, Listening, Log, Ping, Pulse, Reply, SendBinary, SendText, Server, SetValues, Trace,
+                      Written)
 from ..values import clamp
 from . import announce as announce_mod
-from .host import MAX_QUEUED, PING, RATE, Host, Outgoing, flat, log, zeroconf_installed  # noqa: F401
+from .host import CLOSES_KEPT, MAX_QUEUED, PING, RATE, TURN, Closed, Host, Outgoing, closed, flat, log, \
+    zeroconf_installed  # noqa: F401
 
 _ADDRESS = re.compile(r"^(/[^\s/#*,?\[\]{}]+)+$")
 CLIPS = {"none": (False, False), "low": (True, False), "high": (False, True), "both": (True, True)}
 HTTP_PORT, OSC_PORT = 7110, 7111
 WITHDRAW_WAIT = 3.0
+OPEN_TIMEOUT = 10.0         # seconds for a request to arrive and a WebSocket to open
+HTTP_IDLE_TIMEOUT = 30.0    # seconds an HTTP reply waits for a reader that takes nothing
 
 
 def _tuple(value, size) -> tuple:
@@ -40,6 +50,38 @@ def _tuple(value, size) -> tuple:
     if len(value) != size:
         raise ValueError(f"expected {size} values, got {len(value)}")
     return value
+
+
+@dataclass(frozen=True)
+class Write:
+    """A value a client wrote: `values` bounded as its CLIPMODE says, from
+    `client`, received at `arrived` (time.monotonic()), the `number`-th write
+    handed to the host. `as_written`: the values are those the client sent;
+    False when CLIPMODE bounded them, and the writer is to be told."""
+    address: str
+    values: tuple
+    client: object
+    arrived: float | None
+    number: int
+    as_written: bool = True
+
+
+def _containers_of(address) -> list:
+    """The containers of `address`, the root excepted: /a/b/c -> /a, /a/b."""
+    parts = address.split("/")
+    return ["/".join(parts[:i]) for i in range(2, len(parts))]
+
+
+class _Connection(ServerConnection):
+    """A connection whose opening handshake is bounded by OPEN_TIMEOUT, as
+    websockets bounds it with open_timeout; an HTTP reply lifts the bound
+    (see OscQueryServer._unbound)."""
+
+    deadline = None
+
+    async def handshake(self, *args, **kwargs):
+        async with asyncio.timeout(OPEN_TIMEOUT) as self.deadline:
+            await super().handshake(*args, **kwargs)
 
 
 class _Udp(asyncio.DatagramProtocol):
@@ -61,50 +103,78 @@ class OscQueryServer(Host):
     restricts where it listens: empty, every interface; localhost; an interface
     or one of its addresses. Parameters may be added and removed while it
     runs. set() takes effect at the next tick, and get() tells it from then on.
+
+    A reading of the tree carries an ETag; a request whose If-None-Match is
+    the tree's current one is answered 304, without the tree.
+
+    An HTTP reply takes as long as its reader needs: it is cut only when the
+    reader took nothing for http_idle_timeout seconds. A connection must still
+    send its request, and a WebSocket open, within OPEN_TIMEOUT seconds.
     """
 
     def __init__(self, name: str, http_port: int = HTTP_PORT, osc_port: int = OSC_PORT, listen: str = "",
-                 announce: bool = True, interface: str = "", rate: float = RATE):
+                 announce: bool = True, interface: str = "", rate: float = RATE,
+                 http_idle_timeout: float = HTTP_IDLE_TIMEOUT, proposal_only: bool = False):
         super().__init__(rate)
         problem = announce_mod.check_name(name)
         if problem:
             raise ValueError(problem)
         self.name, self.http_port, self.osc_port = name, int(http_port), int(osc_port)
         self.listen, self.interface, self.announce = listen, interface, announce
+        if http_idle_timeout <= 0:
+            raise ValueError("http_idle_timeout must be above 0")
+        self.http_idle_timeout = float(http_idle_timeout)
         self.announced = None               # the name it is announced under, once it is
-        self.core = Server(name=name, osc_port=self.osc_port)
+        self.core = Server(name=name, osc_port=self.osc_port, proposal_only=bool(proposal_only))
         self._leaves, self._pars = {}, {}   # address -> Leaf, ParDesc, in the order added
         self._values = {}                   # address -> values, written on the owner's thread once started
+        self._dirty = set()                 # addresses set() since the last tick: the only ones compared
+        self._below = {}                    # container -> leaves below it, for the check of add_*()
+        self._added, self._removed = {}, []  # changes of the leaves since the last tick: address -> Leaf, paths
+        self._renamed, self._descriptions_changed = [], {}  # (old, new); container -> DESCRIPTION
+        self._described = {}                # container -> DESCRIPTION, as published
+        self._batching = 0                  # batch() under way: nothing published
         self._tree_changed = True
         self._lock = threading.Lock()
         self._peers = {}                    # client -> Outgoing
+        self._closes = collections.deque(maxlen=CLOSES_KEPT)   # Closed, the last ones
+        self._on_listen = []                # callback(address, listening, count, why)
+        self._on_write = []                 # callback(Write)
+        self._written = 0                   # writes handed to the host
+        self._handed = {}                   # address -> number of its last write handed, not yet applied
         self._ws = self._udp = self._announcer = None
 
     # -- parameters ------------------------------------------------------------
 
-    def add_float(self, address, value=0.0, min=0.0, max=1.0, clip="none", readonly=False, description=""):
+    def add_float(self, address, value=0.0, min=0.0, max=1.0, clip="none", readonly=False, description="",
+                  writeonly=False):
         """A float, or a vector of 2 to 4 when value is a sequence. clip says
-        which of min and max bound the values; the range is published anyway."""
+        which of min and max bound the values; the range is published anyway.
+        writeonly (every add_*() but add_pulse()): ACCESS 2, a leaf clients
+        write and never read, without VALUE (a function of the host)."""
         size = len(value) if isinstance(value, (tuple, list)) else 1
-        self._numeric(address, "Float", size, value, min, max, clip, readonly, description)
+        self._numeric(address, "Float", size, value, min, max, clip, readonly, description, writeonly)
 
-    def add_int(self, address, value=0, min=0, max=100, clip="none", readonly=False, description=""):
+    def add_int(self, address, value=0, min=0, max=100, clip="none", readonly=False, description="",
+                writeonly=False):
         size = len(value) if isinstance(value, (tuple, list)) else 1
-        self._numeric(address, "Int", size, value, min, max, clip, readonly, description)
+        self._numeric(address, "Int", size, value, min, max, clip, readonly, description, writeonly)
 
-    def add_rgb(self, address, value=(0.0, 0.0, 0.0), readonly=False, description=""):
-        self._numeric(address, "RGBA", 3, value, 0.0, 1.0, "none", readonly, description)
+    def add_rgb(self, address, value=(0.0, 0.0, 0.0), readonly=False, description="", writeonly=False):
+        self._numeric(address, "RGBA", 3, value, 0.0, 1.0, "none", readonly, description, writeonly)
 
-    def add_rgba(self, address, value=(0.0, 0.0, 0.0, 1.0), readonly=False, description=""):
-        self._numeric(address, "RGBA", 4, value, 0.0, 1.0, "none", readonly, description)
+    def add_rgba(self, address, value=(0.0, 0.0, 0.0, 1.0), readonly=False, description="", writeonly=False):
+        self._numeric(address, "RGBA", 4, value, 0.0, 1.0, "none", readonly, description, writeonly)
 
-    def add_bool(self, address, value=False, readonly=False, description=""):
-        self._add(ParDesc("", address, "Toggle", description, readonly=readonly, address=address), (bool(value),))
+    def add_bool(self, address, value=False, readonly=False, description="", writeonly=False):
+        self._add(ParDesc("", address, "Toggle", description, readonly=readonly, address=address,
+                          writeonly=writeonly), (bool(value),))
 
-    def add_string(self, address, value="", readonly=False, description=""):
-        self._add(ParDesc("", address, "Str", description, readonly=readonly, address=address), (str(value),))
+    def add_string(self, address, value="", readonly=False, description="", writeonly=False):
+        self._add(ParDesc("", address, "Str", description, readonly=readonly, address=address,
+                          writeonly=writeonly), (str(value),))
 
-    def add_menu(self, address, names, value=None, readonly=False, description=""):
+    def add_menu(self, address, names, value=None, readonly=False, description="", writeonly=False):
         """A string among names."""
         names = tuple(str(n) for n in names)
         if not names:
@@ -112,53 +182,160 @@ class OscQueryServer(Host):
         value = names[0] if value is None else str(value)
         if value not in names:
             raise ValueError(f"{value!r} is not one of {names}")
-        self._add(ParDesc("", address, "Menu", description, readonly=readonly, menu=names, address=address), (value,))
+        self._add(ParDesc("", address, "Menu", description, readonly=readonly, menu=names, address=address,
+                          writeonly=writeonly), (value,))
 
     def add_pulse(self, address, description=""):
         """An impulse: pulse() fires it; a client's arrives as values ()."""
         self._add(ParDesc("", address, "Pulse", description, address=address), None)
 
-    def _numeric(self, address, style, size, value, lo, hi, clip, readonly, description) -> None:
+    def _numeric(self, address, style, size, value, lo, hi, clip, readonly, description, writeonly=False) -> None:
         if clip not in CLIPS:
             raise ValueError(f"clip is one of {tuple(CLIPS)}")
         low, high = CLIPS[clip]
         los, his = _tuple(lo, size), _tuple(hi, size)
         desc = ParDesc("", address, style, description, size, los, his, los, his, (low,) * size, (high,) * size,
-                       readonly, address=address)
+                       readonly, address=address, writeonly=writeonly)
         self._add(desc, _tuple(value, size))
 
     def _add(self, desc: ParDesc, values) -> None:
         address = desc.address
         if not _ADDRESS.match(address):
             raise ValueError(f"{address!r} is not an OSC address")
+        if desc.readonly and desc.writeonly:
+            raise ValueError(f"{address}: readonly and writeonly")
         leaf = leaf_of(desc)
         if not hasattr(leaf, "spec"):
             raise ValueError(f"{address}: {leaf.reason}")
+        containers = _containers_of(address)
         with self._lock:
-            for other in self._leaves:
-                if other == address or other.startswith(address + "/") or address.startswith(other + "/"):
-                    raise ValueError(f"{address} conflicts with {other}")
-            self._leaves[address], self._pars[address] = leaf, desc
+            if address in self._leaves:
+                raise ValueError(f"{address} conflicts with {address}")
+            if address in self._below:
+                other = next(a for a in self._leaves if a.startswith(address + "/"))
+                raise ValueError(f"{address} conflicts with {other}")
+            for container in containers:
+                if container in self._leaves:
+                    raise ValueError(f"{address} conflicts with {container}")
+            self._register(address, leaf, desc)
             if values is not None:
                 self._values[address] = self._coerce(leaf, values)
+            self._added[address] = leaf
             self._tree_changed = True
 
-    def remove(self, address) -> None:
+    def remove(self, path) -> None:
+        """Remove a leaf, or a container with every leaf below it: one
+        PATH_REMOVED for `path`. Raises KeyError for a path that is neither."""
         with self._lock:
-            del self._leaves[address], self._pars[address]
-            self._values.pop(address, None)
+            gone = self._under(path)
+            for address in gone:
+                self._forget_leaf(address)
+            for container in [c for c in self._described if c == path or c.startswith(path + "/")]:
+                del self._described[container]
+            self._removed.append(path)
             self._tree_changed = True
+
+    def rename(self, old, new) -> None:
+        """Move a leaf or a container, with everything below it, its values
+        and its listeners, to `new`: one PATH_RENAMED. Raises KeyError for an
+        `old` that is not there, ValueError for a `new` that is not an OSC
+        address, is taken, or is inside `old`."""
+        if not _ADDRESS.match(new):
+            raise ValueError(f"{new!r} is not an OSC address")
+        with self._lock:
+            moving = self._under(old)
+            if new == old or new.startswith(old + "/"):
+                raise ValueError(f"{old} cannot move into itself ({new})")
+            if new in self._leaves or new in self._below:
+                raise ValueError(f"{new} is taken")
+            for container in _containers_of(new):
+                if container in self._leaves:
+                    raise ValueError(f"{new} conflicts with {container}")
+            for a in moving:
+                b = new + a[len(old):]
+                desc = replace(self._pars[a], address=b)
+                leaf = leaf_of(desc)
+                values = self._values.get(a)
+                pending = a in self._added
+                self._forget_leaf(a)
+                self._register(b, leaf, desc)
+                if values is not None:
+                    self._values[b] = values
+                if pending:                 # not published yet: added at its new address
+                    self._added[b] = leaf
+                else:
+                    self._added.pop(b, None)
+                if a in self._handed:
+                    self._handed[b] = self._handed.pop(a)
+            for container in [c for c in self._described if c == old or c.startswith(old + "/")]:
+                self._described[new + container[len(old):]] = self._described.pop(container)
+            self._renamed.append((old, new))
+            self._tree_changed = True
+
+    def describe(self, path, text) -> None:
+        """The DESCRIPTION of a container. Raises KeyError for a path that is
+        not a container."""
+        with self._lock:
+            if path not in self._below:
+                raise KeyError(path)
+            self._described[path] = str(text)
+            self._descriptions_changed[path] = str(text)
+            self._tree_changed = True
+
+    @contextlib.contextmanager
+    def batch(self):
+        """Changes made inside it (add_*(), remove(), rename(), describe())
+        are published together, at the first tick after it ends."""
+        with self._lock:
+            self._batching += 1
+        try:
+            yield self
+        finally:
+            with self._lock:
+                self._batching -= 1
+
+    def _under(self, path) -> list:
+        """The leaves of `path`, a leaf or a container; KeyError if neither."""
+        if path in self._leaves:
+            return [path]
+        if path in self._below:
+            prefix = path + "/"
+            return [a for a in self._leaves if a.startswith(prefix)]
+        raise KeyError(path)
+
+    def _register(self, address, leaf, desc) -> None:
+        for container in _containers_of(address):
+            self._below[container] = self._below.get(container, 0) + 1
+        self._leaves[address], self._pars[address] = leaf, desc
+
+    def _forget_leaf(self, address) -> None:
+        del self._leaves[address], self._pars[address]
+        for container in _containers_of(address):
+            n = self._below[container] - 1
+            if n:
+                self._below[container] = n
+            else:
+                del self._below[container]
+        self._values.pop(address, None)
+        self._dirty.discard(address)
+        self._added.pop(address, None)
 
     # -- values ----------------------------------------------------------------
 
-    def set(self, address, *values) -> None:
+    def set(self, address, *values, after=None) -> None:
         """Set a value, from any thread. Raises KeyError for an unknown address,
-        ValueError for a value that does not fit it."""
-        leaf = self._leaves[address]
+        ValueError for a value that does not fit it, NaN and the infinities
+        among them. `after`: the number of the
+        last write (on_write(defer=True)) the host had applied when it read the
+        value; a value read before a newer write is dropped. A leaf the host
+        put in the core itself, not with add_*(), is taken there."""
+        leaf = self._leaf(address)
         if leaf.kind == "Pulse":
             raise ValueError(f"{address} is a pulse: use pulse()")
+        if leaf.spec.access == ACCESS_SET:
+            raise ValueError(f"{address} is write-only: clients write it, it holds no value to set")
         coerced = self._coerce(leaf, flat(values))
-        self._ops.put(lambda: self._set_local(address, coerced))
+        self._ops.put(lambda: self._set_local(address, coerced, after))
 
     def pulse(self, address) -> None:
         leaf = self._leaves[address]
@@ -170,9 +347,71 @@ class OscQueryServer(Host):
         """The values of a parameter as a tuple, or None."""
         return self._values.get(address)
 
+    def on_listen(self, callback) -> None:
+        """callback(address, listening, count, why) when the first client
+        starts listening to a leaf (True, 1) and when the last one stops
+        (False, 0), whatever the way: why is LISTEN, IGNORE, disconnected,
+        dropped (silence), removed, added (listened to before it existed) or
+        reset. It runs on the thread of this object: it should not wait."""
+        self._on_listen.append(callback)
+
+    def on_write(self, callback, defer=False) -> None:
+        """callback(write), a Write, for each value a client writes. Without
+        defer, after the value is applied, as on_change(). With defer, the
+        value is neither applied nor sent: the host applies it when it can,
+        then calls applied(write, values) with the value it holds. It runs on
+        the thread of this object: it should not wait."""
+        self._on_write.append(callback)
+        if defer:
+            self.core.defer_writes = True
+
+    def applied(self, write, *values) -> None:
+        """The host applied `write` and holds `values`, from any thread: they
+        go to the clients that listen, the writer excepted if it got what it
+        wrote, the writer too if they differ. A write older than the last one
+        handed for its address is dropped: a newer one is on its way. A leaf
+        the host put in the core itself, not with add_*(), is taken there."""
+        leaf = self._leaf(write.address)
+        coerced = self._coerce(leaf, flat(values))
+        self._ops.put(lambda: self._applied(write, coerced))
+
+    def _leaf(self, address):
+        """The leaf of `address`: added with add_*(), or put in the core by a
+        host that keeps its own tree. KeyError if neither."""
+        leaf = self._leaves.get(address)
+        if leaf is None:
+            leaf = self.core.leaves.get(address)
+        if leaf is None:
+            raise KeyError(address)
+        return leaf
+
+    def _known(self, address) -> bool:
+        return address in self._leaves or address in self.core.leaves
+
+    def _applied(self, write, values) -> None:
+        if write.number < self._handed.get(write.address, 0) or not self._known(write.address):
+            return
+        self._handed.pop(write.address, None)
+        self._values[write.address] = values
+        self._do(self.core.applied(write.address, values, write.client, write.values))
+
+    def listeners(self, address) -> int:
+        """How many clients listen to `address` now, from any thread."""
+        return self._ask(lambda: self.core.listeners.get(address, 0))
+
+    def listen_counts(self) -> dict:
+        """address -> how many clients listen to it, from any thread."""
+        return self._ask(lambda: dict(self.core.listeners))
+
     def connections(self) -> dict:
         """Who follows this device, as ?PRISM_CONNECTIONS answers."""
         return self._ask(lambda: self.core.connections(time.monotonic()))
+
+    @property
+    def closes(self) -> tuple:
+        """The last CLOSES_KEPT WebSocket closes (Closed), oldest first: who
+        closed, code, reason, the client (host:port). From any thread."""
+        return tuple(self._closes)
 
     def peers(self) -> dict:
         """Who follows this device, as ?PEERS answers."""
@@ -190,11 +429,16 @@ class OscQueryServer(Host):
             if str(values[0]) not in leaf.spec.menu:
                 raise ValueError(f"{values[0]!r} is not one of {leaf.spec.menu}")
             return (str(values[0]),)
+        if not all(math.isfinite(float(v)) for v in values):
+            raise ValueError(f"{leaf.address} takes finite numbers, got {values!r}")
         return clamp(leaf.spec, values)[0]
 
-    def _set_local(self, address, values) -> None:
-        if address in self._leaves:
+    def _set_local(self, address, values, after=None) -> None:
+        if after is not None and after < self._handed.get(address, 0):
+            return                          # read before the write on its way to the host
+        if self._known(address):
             self._values[address] = values
+            self._dirty.add(address)
 
     # -- the tick --------------------------------------------------------------
 
@@ -202,10 +446,17 @@ class OscQueryServer(Host):
         self._publish()
 
     def _publish(self) -> None:
+        """The leaves added and removed since the last tick, to the core:
+        only them, not the whole tree."""
         with self._lock:
-            pars, values = list(self._pars.values()), dict(self._values)
+            if self._batching:
+                return
+            added, removed, renamed, described = self._added, self._removed, self._renamed, \
+                self._descriptions_changed
+            self._added, self._removed, self._renamed, self._descriptions_changed = {}, [], [], {}
+            values = {a: self._values[a] for a in added if a in self._values}
             self._tree_changed = False
-        self._do(self.core.update(pars, values))
+        self._do(self.core.change(added, removed, values, renamed, described))
 
     def _step(self, now: float) -> None:
         self._announce_events()
@@ -214,7 +465,9 @@ class OscQueryServer(Host):
         self._drain()                       # after flush_in: see the module's docstring
         if self._tree_changed:
             self._publish()
-        self.core.frame_values(dict(self._values))
+        if self._dirty:
+            dirty, self._dirty = self._dirty, set()
+            self.core.frame_values({a: self._values[a] for a in dirty if a in self._values})
         self._do(self.core.flush_out())
 
     def _do(self, actions) -> None:
@@ -239,7 +492,17 @@ class OscQueryServer(Host):
             elif isinstance(a, CloseWs):
                 peer = self._peers.get(a.client)
                 if peer is not None:
-                    peer.close()
+                    peer.close(a.code, a.reason)
+            elif isinstance(a, Written):
+                self._written += 1
+                if not a.applied:
+                    self._handed[a.address] = self._written
+                write = Write(a.address, a.values, a.origin, a.arrived, self._written, a.as_written)
+                for callback in list(self._on_write):
+                    self._emit(callback, write)
+            elif isinstance(a, Listening):
+                for callback in list(self._on_listen):
+                    self._emit(callback, a.address, a.listening, a.count, a.why)
             elif isinstance(a, Trace):
                 log.debug(a.message)
             elif isinstance(a, Log):
@@ -251,7 +514,8 @@ class OscQueryServer(Host):
         address, interface = announce_mod.listen(self.listen)
         host = address or "0.0.0.0"
         self._ws = await serve(self._client, host, self.http_port, process_request=self._http, compression=None,
-                               ping_interval=None, ping_timeout=None, max_size=None, close_timeout=1)
+                               ping_interval=None, ping_timeout=None, max_size=None, close_timeout=1,
+                               open_timeout=None, create_connection=_Connection)
         self.http_port = self._ws.sockets[0].getsockname()[1]
         loop = asyncio.get_running_loop()
         self._udp, _ = await loop.create_datagram_endpoint(lambda: _Udp(self._datagram), local_addr=(host, self.osc_port))
@@ -285,18 +549,66 @@ class OscQueryServer(Host):
             self._ws.close()
             await self._ws.wait_closed()
 
-    def _http(self, connection, request):
+    async def _http(self, connection, request):
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return None
+        self._unbound(connection)
         uri, _, query = request.path.partition("#")[0].partition("?")
         try:
+            if not query:
+                tag = self.core.etag()
+                if request.headers.get("If-None-Match") == tag and self.core.tree_json(unquote(uri or "/")):
+                    return self._response(Reply(304, "Not Modified", content_type=""), b"", tag)
+                body = await self._tree(uri)
+                if body is not None:
+                    return self._response(Reply(200, "OK"), body, tag)
             reply = self.core.http(uri, dict(parse_qsl(query, keep_blank_values=True)), time.monotonic())
         except Exception:
             log.exception("HTTP %s", request.path)
             reply = Reply(500, "Internal Server Error")
-        body = reply.body.encode()
+        return self._response(reply, reply.body.encode())
+
+    async def _tree(self, uri):
+        """A container or a leaf, written a slice at a time: the tick runs
+        between two slices (see Server.tree_json)."""
+        slices = self.core.tree_json(unquote(uri or "/"))
+        if slices is None:
+            return None
+        parts = []
+        for text in slices:
+            parts.append(text.encode())
+            await asyncio.sleep(0)
+        return b"".join(parts)
+
+    def _unbound(self, connection) -> None:
+        """An HTTP reply: no bound on its length, only on the time its reader
+        takes nothing, measured by what is left to send."""
+        deadline = getattr(connection, "deadline", None)
+        if deadline is None:
+            return
+        connection.close_timeout = None     # the reader closes once it has read everything
+        idle, loop = self.http_idle_timeout, asyncio.get_running_loop()
+        deadline.reschedule(loop.time() + idle)
+
+        async def watch():
+            left = None
+            while not connection.transport.is_closing():
+                await asyncio.sleep(min(0.5, idle / 4))
+                size = connection.transport.get_write_buffer_size()
+                if left is not None and size < left:
+                    try:
+                        deadline.reschedule(loop.time() + idle)
+                    except RuntimeError:        # the reply is over
+                        return
+                left = size
+        self._spawn(watch())
+
+    @staticmethod
+    def _response(reply, body, etag=None):
         headers = Headers([("Content-Length", str(len(body))), ("Connection", "close"),
                            ("Access-Control-Allow-Origin", "*")])
+        if etag:
+            headers["ETag"] = etag
         if reply.content_type:
             headers["Content-Type"] = reply.content_type
         return Response(reply.code, reply.reason, headers, body)
@@ -307,18 +619,30 @@ class OscQueryServer(Host):
     async def _client(self, ws) -> None:
         host, port = ws.remote_address[:2]
         client = f"{host}:{port}"
-        peer = self._peers[client] = Outgoing(ws, lambda: self._do(self.core.ws_pong(client, time.monotonic())))
+        peer = self._peers[client] = Outgoing(ws, lambda: self._do(self.core.ws_pong(client, time.monotonic())),
+                                              stopping=self._stop.is_set, write_slice=TURN)
         self._do(self.core.ws_open(client, time.monotonic(), host, port))
         writer = asyncio.create_task(peer.run())
+        turn = time.monotonic() + TURN
         try:
             async for message in ws:
                 if isinstance(message, str):
                     self._do(self.core.ws_text(client, message, time.monotonic()))
                 else:
                     self._do(self.core.ws_binary(client, bytes(message), time.monotonic()))
+                if time.monotonic() >= turn:
+                    # the frames websockets already holds come without a wait: the loop runs once per TURN
+                    await asyncio.sleep(0)
+                    turn = time.monotonic() + TURN
         except ConnectionClosed:
             pass
         finally:
             writer.cancel()
             del self._peers[client]
+            why = closed(ws, "device", "client", client)
+            self._closes.append(why)
+            if why.by == "client" and why.code in (1000, 1001):
+                log.info("WebSocket %s %s", client, why)
+            else:
+                log.warning("WebSocket %s %s", client, why)
             self._do(self.core.ws_close(client))

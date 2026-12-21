@@ -89,6 +89,10 @@ def encode_message(address: str, args=(), typetags: str | None = None) -> bytes:
             body += struct.pack(">f", float(value))
         elif tag == "i":
             body += struct.pack(">i", int(value))
+        elif tag == "h":
+            body += struct.pack(">q", int(value))
+        elif tag == "d":
+            body += struct.pack(">d", float(value))
         elif tag == "s":
             body += _osc_string(str(value))
         elif tag in "TFNI":
@@ -102,7 +106,10 @@ def _read_string(data: bytes, pos: int) -> tuple[str, int]:
     end = data.find(b"\0", pos)
     if end < 0:
         raise OscError("unterminated string")
-    text = data[pos:end].decode("utf-8")
+    try:
+        text = data[pos:end].decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise OscError(f"a string that is not UTF-8: {bytes(data[pos:end])[:32]!r}") from e
     return text, (end + 4) & ~3
 
 

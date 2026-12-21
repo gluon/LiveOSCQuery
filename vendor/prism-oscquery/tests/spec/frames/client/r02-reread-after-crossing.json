@@ -1,0 +1,29 @@
+{
+  "frame": 1,
+  "id": "r02-reread-after-crossing",
+  "rule": "R2",
+  "title": "A value that arrives on an address the client has just written makes it read the value again",
+  "role": "client",
+  "note": "The device sent 0.75 before it received 0.25 and holds 0.25: it does not arbitrate. The read made after LISTEN is answered on the WebSocket and consumed before the write; the device answers a value query over HTTP after 300 ms, so that the client is seen on 0.75 first.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}},
+    "ws_queries": true,
+    "value_reply_delay_ms": 300
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/f"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}, "within_ms": 2000},
+    {"wait_ms": 500},
+    {"device": "drain"},
+    {"client": "set", "address": "/f", "value": [0.25]},
+    {"device": "expect_osc", "osc": "2f6600002c6600003e800000", "within_ms": 2000},
+    {"device": "send_osc", "osc": "2f6600002c6600003f400000", "hold": false},
+    {"client": "expect", "address": "/f", "value": [0.75], "within_ms": 1000},
+    {"device": "expect_read", "address": "/f", "within_ms": 3000},
+    {"client": "expect", "address": "/f", "value": [0.25], "within_ms": 3000}
+  ]
+}

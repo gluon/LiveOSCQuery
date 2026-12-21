@@ -3,7 +3,10 @@
 Live 12.4.6 (build 2026-09-10_0de5c8fa9a), its Python 3.11.6, macOS 15.7.7,
 Apple M1 Max. The bench is `bench/phase1.py`, run from the repository's venv
 (Python 3.11.14) with the vendored prism-oscquery 0.4.0 client, on the same
-machine, 2026-11-12. Every client follows the device by its mDNS name.
+machine, 2026-11-12. Every client follows the device by its mDNS name. The
+figures below are that run's and keep it; the same bench was run again in Live
+12.4.16, on the 0.5.1 core on 2026-11-19 and on the 0.5.3 core on 2026-11-21,
+which the last two sections of this file record.
 
 ## Criteria
 
@@ -92,3 +95,107 @@ Each point checked by introspection on Live's thread (`tools/live.py exec`):
 Two reloads in a row: each closed the server (280 and 285 ms), opened port
 7120 again, announced `LiveOSCQuery` again within 2 s, with the same set of
 threads; a client found the device by name afterwards.
+
+## Run again in Live 12.4.16, 2026-11-19, on the 0.5.1 core
+
+The same bench, on the base set of the phase 3 figures
+(`~/Music/Ableton/LiveOSCQuery-benches/phase3-base-set.als`, 29,054 leaves
+published that day), in Live 12.4.16 with the vendored prism-oscquery 0.5.1
+client, as the first run of point 4's step 2 (`tools/step2_benches.sh`), from
+14:32:57 to 14:33:40. Nothing above is replaced: those figures are the 0.4.0
+ones, taken in Live 12.4.6 on Live's default set with an instrument rack, a
+drum kit, five audio effects and a clip, and a run on the base set does not
+compare with them.
+
+Seven criteria of eight proven. The eighth, "Log.txt: tempo listener added on
+the first `LISTEN`, removed on the last `IGNORE` or disconnection", was not
+proven, and step 2 stopped there: the last client to leave `/tempo` was A,
+which listens to every leaf, and its departure removed at once the 22,569 Live
+listeners it held, a burst Log.txt sums up by decision, so `/tempo` was never
+named. The criterion is unchanged; its steps were rewritten the same day
+(`LISTENER_STEPS` in `bench/phase1.py`, the 2026-11-19 row of
+[decisions.md](decisions.md)), so that the last client to leave `/tempo`
+listens to `/tempo` alone, and `tests/test_listener_steps.py` runs those steps
+outside Live.
+
+What the run measured, 200 writes from one client at 20 Hz:
+
+| Stage | p50 | p95 | max |
+| :- | -: | -: | -: |
+| Reception by the server to `song.tempo` set | 5.4 ms | 21.1 ms | 29.9 ms |
+| One client's write to another client's reception | 63.7 ms | 88.7 ms | 112.4 ms |
+| Live's `update_display` period | 100.2 ms | 108.7 ms | 111.4 ms |
+| Server tick interval, with the pump | 19.4 ms | 30.1 ms | 47.4 ms |
+
+Found by name and connected in 1.11 s, the machine's address having changed
+twice while Live was up, the announcement redone seven times. No error line
+from LiveOSCQuery in Log.txt. There is no figure for a writer's own echo: a
+client's write no longer comes back to it, which is the core's echo rule since
+0.5.0. In the 60 Hz drag that follows, 300 writes: Live's tick 100.1 ms p50
+and 111.0 ms at most, the work of this project per tick 4.3 ms p50 and 6.7 ms
+at most, the writer received nothing back, the second client 88 values with
+none going backwards, and Live ended on the last value written.
+
+After the steps were rewritten, `bench/phase1.py` was run again in Live
+12.4.16 on the base set and reported its eight criteria proven, three runs out
+of three (commit `853ad48`). `bench/out` is not versioned and holds no file of
+those three runs, so that commit is the only source for them here.
+
+The published figures of phase 1 are those of step 2 on the 0.5.3 core, in the
+next section. The same set publishes 31,265 leaves on 2026-11-20
+against 29,054 on 2026-11-19; the object model table changed in between
+(`c5bdd8b`, the qualified classes of 12.4.16's signatures). Whether that
+accounts for the whole difference is not checked here.
+
+## Run on the 0.5.3 core, Live 12.4.16, 2026-11-21
+
+`tools/step2_benches.sh`, from 11:24 to 12:11, on commit `0ad753e`, with the
+vendored prism-oscquery 0.5.3 as server and client, in Live 12.4.16 (its
+Python 3.11.6), macOS 15.7.7, Apple M1 Max, on mains power, no other client
+connected, on the saved base set
+(`~/Music/Ableton/LiveOSCQuery-benches/phase3-base-set Project/phase3-base-set.als`,
+31,265 leaves by `tools/count_published.py`). The results are the files of
+that run in `bench/out` (not versioned), `step2-20261121-121124.json` naming
+the set and the time of each run. A first run, at 11:20, stopped in
+`phase2.py properties` on a defect of `scale_name`, corrected by `0ad753e`;
+the whole step was then run again, so every figure here is from one commit.
+Before failing, that first run had written 200 properties and set them back
+with its own restore; nothing checks that afterwards, so the second run
+started from the set as that restore left it.
+
+The eight criteria proven, the listener criterion with the steps of the
+2026-11-19 row of [decisions.md](decisions.md): D, the last client to leave
+`/tempo`, gave the line `listener removed /tempo`; when A, which listens to
+every leaf, left first, Log.txt named no `/tempo` listener and summed up
+24,337 listener changes, and Live held the `/tempo` listener alone. Results:
+`bench/out/phase1-LiveOSCQuery-20261121-112520.json`.
+
+200 writes from one client at 20 Hz:
+
+| Stage | p50 | p95 | max |
+| :- | -: | -: | -: |
+| Reception by the server to `song.tempo` set | 1.4 ms | 21.2 ms | 37.0 ms |
+| of which: reception to the server's tick | 0.3 ms | 20.1 ms | 32.4 ms |
+| of which: the queue to Live's thread | 0.4 ms | 0.9 ms | 4.2 ms |
+| of which: the setter | 0.4 ms | 0.6 ms | 1.2 ms |
+| One client's write to another client's reception | 65.0 ms | 87.9 ms | 107.6 ms |
+| Live's `update_display` period | 100.4 ms | 110.0 ms | 111.6 ms |
+| Server tick interval, with the pump | 19.3 ms | 30.7 ms | 43.5 ms |
+
+Found by name and connected in 1.26 s, against 0.27 s on 2026-11-12 (0.4.0,
+Live 12.4.6, Live's default set) and 1.11 s on 2026-11-19; the difference is
+not investigated. A second listening client received the 25 changes in order,
+20 written by A at 10 Hz and 5 made in Live; a client without `LISTEN`
+received nothing. In the 60 Hz drag, 300 writes: the writer received nothing
+back, the second client 99 values with none going backwards, the server
+dropped 222 values reported by Live while a newer write was on its way, and
+Live ended on the last value written; Live's tick 100.2 ms p50 and 111.4 ms at
+most, the work of this project per tick 4.4 ms p50, 6.1 ms p95 and 12.2 ms at
+most. No error line from LiveOSCQuery in Log.txt.
+
+These figures are on the base set, the 0.4.0 ones above on Live's default
+set: the two runs do not compare line for line. Between the 0.4.0 series and this one, both the core (0.4.0 to 0.5.3) and
+Live (12.4.6 to 12.4.16) changed, and the set too: a difference between the two
+is not attributable to any one of them. The client to client time is
+longer than in 0.4.0 (65.0 against 41.5 ms p50), on another set; the cause is
+not looked for here.

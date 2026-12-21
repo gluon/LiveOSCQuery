@@ -1,0 +1,14 @@
+{
+  "frame": 1,
+  "id": "r15-impulse-value",
+  "rule": "R15",
+  "title": "?VALUE of an impulse is {} or a null VALUE",
+  "role": "server",
+  "tree": {
+    "/go": {"TYPE": "I", "ACCESS": 3},
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/go?VALUE", "expect": {"status": 200, "json_any_of": [{}, {"VALUE": null}]}}
+  ]
+}

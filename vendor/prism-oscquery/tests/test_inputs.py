@@ -38,9 +38,26 @@ def test_channels_named_after_leaves_become_changes():
     assert report == []
 
 
-def test_unchanged_values_are_not_sent_again():
-    current = {"/gain": (-3.0,)}
-    assert ChopInput().frame(specs(), {"/gain": -3.0}, current) == ([], [])
+def test_an_input_that_comes_back_to_the_value_received_is_sent():
+    """D-0108: the input wrote -3, the device then sent -6; the input moving
+    to -6 is a write, whatever the device holds."""
+    chop = ChopInput()
+    assert chop.frame(specs(), {"/gain": -3.0}, {"/gain": (0.0,)})[0] == [("/gain", (-3.0,))]
+    assert chop.frame(specs(), {"/gain": -6.0}, {"/gain": (-6.0,)})[0] == [("/gain", (-6.0,))]
+
+
+def test_a_component_that_moves_to_the_value_held_is_sent():
+    chop = ChopInput()
+    chop.frame(specs(), {"/pos:2": 0.5}, {"/pos": (0.0, 0.0, 0.0)})
+    changes, _ = chop.frame(specs(), {"/pos:2": 0.25}, {"/pos": (0.0, 0.25, 0.0)})
+    assert changes == [("/pos", (0.0, 0.25, 0.0))]
+
+
+def test_a_channel_that_did_not_move_since_its_last_reading_is_not_sent_again():
+    chop = ChopInput()
+    assert chop.frame(specs(), {"/gain": -3.0}, {})[0] == [("/gain", (-3.0,))]
+    assert chop.frame(specs(), {"/gain": -3.0}, {}) == ([], [])
+    assert chop.frame(specs(), {"/gain": -3.0}, {"/gain": (-6.0,)}) == ([], [])
 
 
 def test_unknown_or_undrivable_channels_are_reported_once():
@@ -98,3 +115,95 @@ def test_two_leaves_with_the_same_channel_name_are_reported_and_neither_is_drive
     changes, report = chop.frame(specs, {"/a_b": 0.5}, {})
     assert changes == []
     assert report == [("/a_b", "names several leaves: /a.b, /a_b")]
+
+
+def test_a_channel_not_finite_on_an_int_leaf_is_refused_counted_and_reported_once():
+    """D-0105: inf, -inf and 1e999 (inf as a float) on an int leaf are refused,
+    not rounded: int(round(inf)) raised OverflowError and the frame of the
+    host fell. The other channels of the frame still go."""
+    for bad in (float("inf"), float("-inf"), float("1e999")):
+        chop = ChopInput()
+        changes, report = chop.frame(specs(), {"/voices": bad, "/gain": -3.0}, {})
+        assert changes == [("/gain", (-3.0,))]
+        assert report == [("/voices", "NaN and the infinities are no value")]
+        assert chop.refused == 1
+        assert chop.frame(specs(), {"/voices": bad}, {}) == ([], [])   # reported once, counted once
+        assert chop.refused == 1
+        assert chop.frame(specs(), {"/voices": 4.0}, {})[0] == [("/voices", (4,))]
+
+
+def test_a_channel_not_finite_is_refused_on_every_leaf_a_chop_drives():
+    """D-0105: NaN on a Toggle was sent as off, inf on a Float went on to the
+    session; both are refused here, as on an int leaf."""
+    chop = ChopInput()
+    changes, report = chop.frame(specs(), {"/on": float("nan"), "/gain": float("inf"), "/pos:2": float("nan")},
+                                 {"/pos": (0.0, 0.0, 0.0)})
+    assert changes == []
+    assert sorted(name for name, _ in report) == ["/gain", "/on", "/pos:2"]
+    assert chop.refused == 3
+    assert chop.frame(specs(), {"/on": float("nan"), "/gain": float("inf"), "/pos:2": float("nan")}, {}) == ([], [])
+    assert chop.refused == 3                                           # still the same refusal: counted once
+
+
+def test_a_channel_refused_again_after_a_finite_value_is_counted_again():
+    chop = ChopInput()
+    chop.frame(specs(), {"/voices": float("inf")}, {})
+    chop.frame(specs(), {"/voices": 4.0}, {})
+    changes, report = chop.frame(specs(), {"/voices": float("-inf")}, {})
+    assert (changes, report, chop.refused) == ([], [], 2)               # reported once only, counted twice
+
+
+INT32 = "outside the 32-bit integers OSC carries"
+FLOAT32 = "outside the 32-bit floats OSC carries"
+
+
+def test_a_channel_outside_int32_on_an_int_leaf_is_refused_counted_and_reported_once():
+    """D-0121: 1e10 on an int leaf without CLIPMODE went to encode_write, where
+    struct.error made the frame of the host fall. It is refused as a value not
+    finite is; the bounds of int32 themselves still go."""
+    for bad in (1e10, -1e10, 2.0 ** 31, -(2.0 ** 31) - 1):
+        chop = ChopInput()
+        changes, report = chop.frame(specs(), {"/voices": bad, "/gain": -3.0}, {})
+        assert changes == [("/gain", (-3.0,))]
+        assert report == [("/voices", INT32)]
+        assert chop.refused == 1
+        assert chop.frame(specs(), {"/voices": bad * 2}, {}) == ([], [])    # the same stretch: counted once
+        assert chop.refused == 1
+    for edge in (2.0 ** 31 - 1, -(2.0 ** 31)):
+        assert ChopInput().frame(specs(), {"/voices": edge}, {})[0] == [("/voices", (int(edge),))]
+
+
+def test_a_channel_outside_float32_on_a_float_leaf_is_refused_counted_and_reported_once():
+    """D-0121, extended: 1e300 on a Float leaf went to encode_message, where
+    OverflowError made the frame fall; so on a component of a vector."""
+    chop = ChopInput()
+    changes, report = chop.frame(specs(), {"/gain": 1e300, "/pos:1": -1e300, "/voices": 4.0}, {"/pos": (0.0, 0.0, 0.0)})
+    assert changes == [("/voices", (4,))]
+    assert sorted(report) == [("/gain", FLOAT32), ("/pos:1", FLOAT32)]
+    assert chop.refused == 2
+    assert chop.frame(specs(), {"/gain": 1e300}, {}) == ([], [])
+    assert chop.refused == 2
+    assert chop.frame(specs(), {"/gain": 3.4e38}, {})[0] == [("/gain", (3.4e38,))]   # within float32
+
+
+def test_a_pulse_not_finite_does_not_fire_and_is_refused_once():
+    """D-0121: inf was above 0.5 and fired; NaN is no value either. Neither
+    fires, nor counts as the low before a rising edge."""
+    for bad in (float("inf"), float("nan")):
+        chop = ChopInput()
+        assert chop.frame(specs(), {"/bang": 0.0}, {}) == ([], [])
+        changes, report = chop.frame(specs(), {"/bang": bad}, {})
+        assert (changes, report, chop.refused) == ([], [("/bang", "NaN and the infinities are no value")], 1)
+        assert chop.frame(specs(), {"/bang": 1.0}, {})[0] == [("/bang", (None,))]
+
+
+def test_what_a_chop_sends_is_always_encodable():
+    """Whatever a channel holds, a change ChopInput gives encodes without
+    raising: the frame of the host never falls on it."""
+    from prism_oscquery.values import encode_write
+    sp = specs()
+    for bad in (float("inf"), float("nan"), 1e10, -1e10, 1e300, -1e300, 2.0 ** 63):
+        chop = ChopInput()
+        channels = {n: bad for n in ("/gain", "/voices", "/on", "/bang", "/pos:0")}
+        for address, values in chop.frame(sp, channels, {"/pos": (0.0, 0.0, 0.0)})[0]:
+            encode_write(sp[address], values)

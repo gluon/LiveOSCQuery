@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>A track's guid</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#diagram { width: 900px; }
+.states { display: grid; grid-template-columns: 180px 1fr 180px 140px 180px; align-items: center; row-gap: 8px; }
+.states .b { margin: 0; text-align: center; padding: 9px; }
+.states .b .d { display: block; margin-top: 2px; }
+.top, .bottom { font-size: 11.5px; color: var(--muted); text-align: center; padding: 0 6px; }
+.top { align-self: end; }
+.bottom { align-self: start; }
+.two { gap: 14px; }
+.top .av { height: 14px; margin: 6px auto 8px; }
+.nowrap { white-space: nowrap; }
+.two .lt { text-align: center; line-height: 1.3; }
+</style></head><body><main id="diagram">
+
+<div class="states">
+ <!-- app/schema.py, Guids.seen: none stored, or a duplicate's copy of another track's -->
+ <div class="top">a new or duplicated track<div class="av"></div></div>
+ <div></div>
+ <!-- app/schema.py, Guids.seen: the set held one -->
+ <div class="top">a set saved with one<div class="av"></div></div>
+ <div></div><div></div>
+
+ <!-- app/schema.py, Guids.value is None: served without a VALUE -->
+ <div class="b"><span class="n">no guid</span><span class="d">no value yet</span></div>
+ <!-- app/live.py _read_schema, Guids.ensure: Track.set_data -->
+ <div class="link"><div class="lt nowrap"><code>GET …/guid?VALUE</code></div><div class="ar accent"></div></div>
+ <!-- app/schema.py, Guids: held in the open set -->
+ <div class="b key"><span class="n">guid</span><span class="d">in the open set</span></div>
+ <!-- no module: Live saves and opens the set -->
+ <div class="link two">
+  <!-- Live 12.4.16, 2026-11-25: a guid alone is not a change Live counts (docs/track-identity.md) -->
+  <div><div class="lt">save, with a change<br>Live counts</div><div class="ar"></div></div>
+  <div><div class="ar left"></div><div class="lt">open</div></div>
+ </div>
+ <!-- no module: the set's file -->
+ <div class="b"><span class="n">guid</span><span class="d">in the saved set</span></div>
+
+ <!-- app/live.py _listen_guid, app/server.py _not_fresh: nothing written -->
+ <div class="bottom">LISTEN or reading the tree: nothing written</div>
+ <div></div>
+ <!-- app/schema.py, Guids.from_file: stored in this session -->
+ <div class="bottom"><code>guid_from_file</code> false. A save with no other change writes nothing: lost at close</div>
+ <div></div>
+ <!-- app/schema.py, Guids.from_file: read from the set as it opened -->
+ <div class="bottom">opened again: <code>guid_from_file</code> true</div>
+</div>
+
+<div class="legend"><span><span class="sw line"></span>the only time a guid is written</span></div>
+
+</main></body></html>

@@ -1,0 +1,13 @@
+{
+  "frame": 1,
+  "id": "r10d-port-5353-shared",
+  "rule": "R10",
+  "title": "An implementation that answers mDNS itself shares port 5353 with the system's responder",
+  "role": "server",
+  "kind": "manual",
+  "note": "An observation. Not applicable to a server that announces through the system's responder.",
+  "procedure": [
+    "On a machine whose system responder runs (macOS: mDNSResponder), start the server.",
+    "It starts without an error on port 5353, and dns-sd -B _oscjson._tcp on another machine shows it."
+  ]
+}

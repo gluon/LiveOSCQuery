@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r06-listen-is-per-address",
+  "rule": "R6",
+  "title": "Listening to an address gives neither its neighbour nor what is below a container",
+  "role": "server",
+  "tree": {
+    "/g/a": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/g/b": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/g/a"}},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/g"}},
+    {"wait_ms": 200},
+    {"host": "set", "address": "/g/b", "value": [0.75]},
+    {"peer": "a", "do": "expect_no_osc", "address": "/g/b", "for_ms": 400},
+    {"host": "set", "address": "/g/a", "value": [0.25]},
+    {"peer": "a", "do": "expect_osc", "osc": "2f672f61000000002c6600003e800000", "within_ms": 1000}
+  ]
+}

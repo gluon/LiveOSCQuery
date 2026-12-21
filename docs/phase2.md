@@ -155,3 +155,79 @@ set 5.2 ms p50, 42.9 ms at most.
 - Writes that Live refuses in the bench's set may change Live in another
   state (a rack with two chains, a parameter enabled, a pad with a chain).
 - prism-oscquery's client cannot follow the 64-track set (above).
+
+## Run on the 0.5.3 core, Live 12.4.16, 2026-11-21
+
+`tools/step2_benches.sh`, from 11:24 to 12:11, on commit `0ad753e`, with the
+vendored prism-oscquery 0.5.3 as server and client, in Live 12.4.16 (its
+Python 3.11.6), macOS 15.7.7, Apple M1 Max, on mains power, no other client
+connected, on the saved base set
+(`~/Music/Ableton/LiveOSCQuery-benches/phase3-base-set Project/phase3-base-set.als`,
+31,265 leaves by `tools/count_published.py`). The results are the files of
+that run in `bench/out` (not versioned), `step2-20261121-121124.json` naming
+the set and the time of each run. A first run, at 11:20, stopped in
+`phase2.py properties` on a defect of `scale_name`, corrected by `0ad753e`;
+the whole step was then run again, so every figure here is from one commit.
+Before failing, that first run had written 200 properties and set them back
+with its own restore; nothing checks that afterwards, so the second run
+started from the set as that restore left it.
+
+Nothing above is replaced: the figures above are the 0.4.0 ones, taken in
+Live 12.4.6 on Live's default set with devices added, unsaved. Between the 0.4.0 series and this one, both the core (0.4.0 to 0.5.3) and
+Live (12.4.6 to 12.4.16) changed, and the set too: a difference between the two
+is not attributable to any one of them.
+
+### Structure
+
+`bench/phase2.py structure`, from prism-oscquery's client following the
+device by name (`phase2-structure-20261121-112533.json`): `/tracks/4` created,
+`PATH_ADDED` then `PATH_CHANGED`, 246 leaves under it in the server, the model
+and the client; deleted, `PATH_REMOVED` then `PATH_CHANGED`, no leaf left in
+the client, `GET /tracks/4` 404; a track moved, `PATH_RENAMED` for each
+track shifted, the moved track found by its identity in Live at `/tracks/2`,
+and its mute, changed in Live, received at `/tracks/2/mute`.
+
+### Properties
+
+`bench/phase2.py properties --wait 2.0`, the whole tree
+(`phase2-properties-20261121-115308.json`): 5,336 writable properties; 4,909
+changed Live (2,682 as written, 2,227 adjusted by Live), 427 unchanged; 4,798
+of 4,806 listened properties reported back (4,797 of 4,805 observable, 1 of 1
+polled). The 8 not reported are the eight scenes' `tempo`, set back to -1 on
+Live's thread, for which Live does not call the listener, as in phase 2 and
+phase 3.
+
+### Load: 64 tracks of 8 devices
+
+`bench/phase2.py load` (`phase2-load-20261121-120206.json`), built through the
+address space as above:
+
+| Measure | Result |
+| :- | :- |
+| Live's CPU, idle, before the build, with and without the pump (10 s) | 77 % and 72 % |
+| The build, 64 tracks of 8 devices | 66.5 s |
+| The tree then | 25,975 containers, 346,276 leaves (269,564 properties, 76,712 functions), built on Live's thread in 156 ms |
+| `GET /`, the full tree | 48.5 MB in 2.94 s, then 2.90 s |
+| of which Live's thread, reading 269,564 values | 580 ms, spread over 61 ticks |
+| Live's tick during that reading | 102 ms p50, 118 ms p95, 126 ms at most |
+
+The listeners, from prism-oscquery 0.5.3's client following the device by
+name. On 0.4.0 that client could not follow this set (above), and the raw
+WebSocket client measured instead; the two are not the same measure.
+
+| Measure | Result |
+| :- | :- |
+| Connected | 11.3 s |
+| Every leaf listened, from the start | 24.5 s: 128,875 Live listeners, 140,617 properties polled |
+| Live's CPU, idle (10 s): before, then everything listened | 113 %, then 119 % |
+| Live's resident memory, before, then everything listened | 4,984 MB, then 5,113 MB |
+| Live's CPU, playing, everything listened | 119 %, 2,770 values received in 10 s |
+| Live's tick, everything listened | 100 ms p50, 108 ms p95 |
+| the pump, per call | 0.35 ms p50, 0.71 ms p95, 5.5 ms at most |
+| the server's tick | 18.5 ms p50, 22.9 ms p95 |
+| every listener removed, after the client closed | 3.4 s |
+| the 64 tracks deleted | 65.8 s; the tracks left are the base set's |
+
+Not measured in this run: one round of polling the 140,617 polled properties
+of the load set. The polling bench of step 2 runs on the base set
+([phase3.md](phase3.md)).

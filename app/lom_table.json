@@ -1,6 +1,6 @@
 {
- "live": "12.4.6",
- "date": "2026-11-13",
+ "live": "12.4.16",
+ "date": "2026-11-19",
  "classes": {
   "Application.Application": {
    "properties": {
@@ -80,11 +80,11 @@
      "doc": "Returns a string identifying the build.\n\n    C++ signature :\n        TString get_build_id(TPyHandle<ASongApp>)"
     },
     "get_document": {
-     "signature": "get_document( (Application)arg1) -> Song :",
+     "signature": "get_document( (Application)arg1) -> Song.Song :",
      "parameters": {
       "required": [],
       "optional": [],
-      "returns": "Song"
+      "returns": "Song.Song"
      },
      "doc": "Returns the current Live Set.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<ASong>> get_document(TPyHandle<ASongApp>)"
     },
@@ -155,11 +155,11 @@
      "doc": "Press a button, by index, on the current message box.\n\n    C++ signature :\n        void press_current_dialog_button(TPyHandle<ASongApp>,int)"
     },
     "show_message": {
-     "signature": "show_message( (Application)arg1, (Text)text [, (int)buttons=Application.MessageButtons.OK_BUTTON [, (bool)enable_markup=False [, (bool)show_success_icon=False]]]) -> int :",
+     "signature": "show_message( (Application)arg1, (Base.Text)text [, (int)buttons=Application.MessageButtons.OK_BUTTON [, (bool)enable_markup=False [, (bool)show_success_icon=False]]]) -> int :",
      "parameters": {
       "required": [
        [
-        "Text",
+        "Base.Text",
         "text",
         null
        ]
@@ -230,12 +230,12 @@
     "id": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Application.ControlDescription)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(TControlDescription {lvalue})"
     },
     "name": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Application.ControlDescription)arg1) -> str :\n\n    C++ signature :\n        TString None(TControlDescription)"
     }
    },
    "functions": {},
@@ -247,7 +247,7 @@
     "control_descriptions": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Application.ControlSurfaceProxy)arg1) -> Application.ControlDescriptionVector :\n\n    C++ signature :\n        std::__1::vector<TControlDescription, std::__1::allocator<TControlDescription>> None(APythonControlSurfaceProxy {lvalue})"
     },
     "pad_layout": {
      "set": false,
@@ -257,7 +257,7 @@
     "type_name": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Application.ControlSurfaceProxy)arg1) -> str :\n\n    C++ signature :\n        TString None(APythonControlSurfaceProxy {lvalue})"
     }
    },
    "functions": {
@@ -393,7 +393,7 @@
     "text": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Base.Text)arg1) -> str :\n\n    C++ signature :\n        TString None(TText {lvalue})"
     }
    },
    "functions": {},
@@ -405,7 +405,7 @@
     "running": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Base.Timer)arg1) -> bool :\n\n    C++ signature :\n        bool None(PythonTimer {lvalue})"
     }
    },
    "functions": {
@@ -990,7 +990,7 @@
      "doc": "Duplicate the device at the given index in the chain.\n\n    C++ signature :\n        void duplicate_device(TChainPyHandle,int)"
     },
     "insert_device": {
-     "signature": "insert_device( (Chain)arg1, (str)DeviceName [, (int)DeviceIndex=-1]) -> LomObject :",
+     "signature": "insert_device( (Chain)arg1, (str)DeviceName [, (int)DeviceIndex=-1]) -> LomObject.LomObject :",
      "parameters": {
       "required": [
        [
@@ -1006,7 +1006,7 @@
         "-1"
        ]
       ],
-      "returns": "LomObject"
+      "returns": "LomObject.LomObject"
      },
      "doc": "Add a device at a given index in the chain. At end if -1.\n\n    C++ signature :\n        TWeakPtr<TPyHandleBase> insert_device(TChainPyHandle,std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> [,int=-1])"
     }
@@ -1022,6 +1022,7 @@
      "int"
     ],
     "devices": [
+     "list:MaxDevice.MaxDevice",
      "list:RackDevice.RackDevice",
      "list:Device.Device",
      "list:SimplerDevice.SimplerDevice"
@@ -1057,7 +1058,7 @@
      "bool"
     ]
    },
-   "instances_read": 7
+   "instances_read": 8
   },
   "ChainMixerDevice.ChainMixerDevice": {
    "properties": {
@@ -1090,8 +1091,8 @@
    "functions": {},
    "read": {
     "canonical_parent": [
-     "ref:DrumChain.DrumChain",
-     "ref:Chain.Chain"
+     "ref:Chain.Chain",
+     "ref:DrumChain.DrumChain"
     ],
     "chain_activator": [
      "child:DeviceParameter.DeviceParameter"
@@ -1100,14 +1101,14 @@
      "child:DeviceParameter.DeviceParameter"
     ],
     "sends": [
-     "list:DeviceParameter.DeviceParameter",
-     "list:?"
+     "list:?",
+     "list:DeviceParameter.DeviceParameter"
     ],
     "volume": [
      "child:DeviceParameter.DeviceParameter"
     ]
    },
-   "instances_read": 11
+   "instances_read": 12
   },
   "Clip.Clip": {
    "properties": {
@@ -1291,6 +1292,11 @@
      "observe": true,
      "doc": "Available for AudioClips only.\nRead/write access to the Ram mode setting of the Audio Clip"
     },
+    "root_note": {
+     "set": true,
+     "observe": true,
+     "doc": "Set and access the root (i.e. key) of the Clip's scale. The root can be a number between 0 and 11, with 0 corresponding to C and 11 corresponding to B."
+    },
     "sample_length": {
      "set": false,
      "observe": false,
@@ -1300,6 +1306,21 @@
      "set": false,
      "observe": false,
      "doc": "Available for AudioClips only.\nRead-only access to the Clip's sampling rate."
+    },
+    "scale_intervals": {
+     "set": false,
+     "observe": true,
+     "doc": "Reports the Clip scale's intervals as a list of integers, starting with the root and representing the number of halfsteps (e.g. Major -> 0, 2, 4, 5, 7, 9, 11)"
+    },
+    "scale_mode": {
+     "set": true,
+     "observe": true,
+     "doc": "Access to the Scale Mode setting of the Clip. When on, pitch-based parameters in MIDI Tools and Devices can be edited in scale degrees rather than semitones, and key tracks that belong to the Clip's scale are highlighted in the MIDI Note Editor."
+    },
+    "scale_name": {
+     "set": true,
+     "observe": true,
+     "doc": "Set and access the Clip's scale by name. The default scale names that can be saved with a set and recalled are\n'Major', 'Minor', 'Dorian', 'Mixolydian' ,'Lydian' ,'Phrygian' ,'Locrian', \n'Whole Tone', 'Half-whole Dim.', 'Whole-half Dim.', 'Minor Blues', \n'Minor Pentatonic', 'Major Pentatonic', 'Harmonic Minor', 'Harmonic Major', \n'Dorian #4', 'Phrygian Dominant', 'Melodic Minor', 'Lydian Augmented', \n'Lydian Dominant', 'Super Locrian', 'Bhairav', 'Hungarian Minor', \n'8-Tone Spanish', 'Hirajoshi', 'In-Sen', 'Iwato', 'Kumoi', 'Pelog Selisir', \n'Pelog Tembung', 'Messiaen 3', 'Messiaen 4', 'Messiaen 5', 'Messiaen 6', \n'Messiaen 7'"
     },
     "signature_denominator": {
      "set": true,
@@ -1354,7 +1375,7 @@
    },
    "functions": {
     "add_new_notes": {
-     "signature": "add_new_notes( (Clip)arg1, (object)arg2) -> IntU64Vector :",
+     "signature": "add_new_notes( (Clip)arg1, (object)arg2) -> Base.IntU64Vector :",
      "parameters": {
       "required": [
        [
@@ -1364,7 +1385,7 @@
        ]
       ],
       "optional": [],
-      "returns": "IntU64Vector"
+      "returns": "Base.IntU64Vector"
      },
      "doc": "Expects a Python iterable holding a number of Live.Clip.MidiNoteSpecification\n    objects. The objects will be used to construct new notes in the clip.\n\n    C++ signature :\n        std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> add_new_notes(TPyHandle<AClip>,boost::python::api::object)"
     },
@@ -1399,17 +1420,17 @@
      "doc": "Expects a list of notes as returned from get_notes_extended. The content\n    of the list will be used to modify existing notes in the clip, based on\n    matching note IDs.\n    This function should be used when modifying existing notes, e.g. changing the\n    velocity or start time. The function ensures that per-note events attached to\n    the modified notes are preserved. This is NOT the case when replacing notes\n    via a combination of remove_notes_extended and add_new_notes.\n    The given list can be a subset of the notes in the clip, but it must not\n    contain any notes that are not present in the clip.\n    \n\n    C++ signature :\n        void apply_note_modifications(TPyHandle<AClip>,std::__1::vector<NClipApi::TNoteInfo, std::__1::allocator<NClipApi::TNoteInfo>>)"
     },
     "automation_envelope": {
-     "signature": "automation_envelope( (Clip)arg1, (DeviceParameter)arg2) -> Envelope :",
+     "signature": "automation_envelope( (Clip)arg1, (DeviceParameter.DeviceParameter)arg2) -> Envelope.Envelope :",
      "parameters": {
       "required": [
        [
-        "DeviceParameter",
+        "DeviceParameter.DeviceParameter",
         "arg2",
         null
        ]
       ],
       "optional": [],
-      "returns": "Envelope"
+      "returns": "Envelope.Envelope"
      },
      "doc": "Return the envelope for the given parameter.Returns None if the envelope doesn't exist.Returns None for Arrangement clips.Returns None for parameters from a different track.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AAutomation>> automation_envelope(TPyHandle<AClip>,TPyHandle<ATimeableValue>)"
     },
@@ -1438,11 +1459,11 @@
      "doc": "Clears all envelopes for this clip.\n\n    C++ signature :\n        void clear_all_envelopes(TPyHandle<AClip>)"
     },
     "clear_envelope": {
-     "signature": "clear_envelope( (Clip)arg1, (DeviceParameter)arg2) -> None :",
+     "signature": "clear_envelope( (Clip)arg1, (DeviceParameter.DeviceParameter)arg2) -> None :",
      "parameters": {
       "required": [
        [
-        "DeviceParameter",
+        "DeviceParameter.DeviceParameter",
         "arg2",
         null
        ]
@@ -1453,17 +1474,17 @@
      "doc": "Clears the envelope of this clips given parameter.\n\n    C++ signature :\n        void clear_envelope(TPyHandle<AClip>,TPyHandle<ATimeableValue>)"
     },
     "create_automation_envelope": {
-     "signature": "create_automation_envelope( (Clip)arg1, (DeviceParameter)arg2) -> Envelope :",
+     "signature": "create_automation_envelope( (Clip)arg1, (DeviceParameter.DeviceParameter)arg2) -> Envelope.Envelope :",
      "parameters": {
       "required": [
        [
-        "DeviceParameter",
+        "DeviceParameter.DeviceParameter",
         "arg2",
         null
        ]
       ],
       "optional": [],
-      "returns": "Envelope"
+      "returns": "Envelope.Envelope"
      },
      "doc": "Creates an envelope for a given parameter and returns it.This should only be used if the envelope doesn't exist.Raises an error if the envelope can't be created.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AAutomation>> create_automation_envelope(TPyHandle<AClip>,TPyHandle<ATimeableValue>)"
     },
@@ -1495,7 +1516,7 @@
      "doc": "Make the loop two times longer and duplicates notes and envelopes.\n    Duplicates the clip start/end range if the clip is not looped.\n\n    C++ signature :\n        void duplicate_loop(TPyHandle<AClip>)"
     },
     "duplicate_notes_by_id": {
-     "signature": "duplicate_notes_by_id( (Clip)self, (object)note_ids [, (object)destination_time=None [, (int)transposition_amount=0]]) -> IntU64Vector :",
+     "signature": "duplicate_notes_by_id( (Clip)self, (object)note_ids [, (object)destination_time=None [, (int)transposition_amount=0]]) -> Base.IntU64Vector :",
      "parameters": {
       "required": [
        [
@@ -1516,7 +1537,7 @@
         "0"
        ]
       ],
-      "returns": "IntU64Vector"
+      "returns": "Base.IntU64Vector"
      },
      "doc": "Duplicate all notes matching the given note IDs.\n    If the optional destination_time is not provided, new notes will be inserted\n    after the last selected note. This behavior can be observed when duplicating\n    notes in the Live GUI.\n    If the transposition_amount is specified, the notes in the region will be\n    transposed by the number of semitones.\n    Raises an error on audio clips.\n\n    C++ signature :\n        std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> duplicate_notes_by_id(TPyHandle<AClip>,boost::python::api::object [,boost::python::api::object=None [,int=0]])"
     },
@@ -2094,11 +2115,23 @@
     "ram_mode": [
      "error:RuntimeError: RAM Mode is only available for Audio Clips"
     ],
+    "root_note": [
+     "int"
+    ],
     "sample_length": [
      "error:RuntimeError: Sample length is only available for Audio Clips"
     ],
     "sample_rate": [
      "error:RuntimeError: Sample rate is only available for Audio Clips"
+    ],
+    "scale_intervals": [
+     "vector:int"
+    ],
+    "scale_mode": [
+     "bool"
+    ],
+    "scale_name": [
+     "str"
     ],
     "signature_denominator": [
      "int"
@@ -2116,7 +2149,7 @@
      "float"
     ],
     "view": [
-     "child:Clip.View"
+     "child:Clip.Clip.View"
     ],
     "warp_markers": [
      "error:RuntimeError: Warp markers are only available for Audio Clips"
@@ -2133,59 +2166,7 @@
    },
    "instances_read": 1
   },
-  "Clip.MidiNote": {
-   "properties": {
-    "duration": {
-     "set": true,
-     "observe": false,
-     "doc": ""
-    },
-    "mute": {
-     "set": true,
-     "observe": false,
-     "doc": ""
-    },
-    "note_id": {
-     "set": false,
-     "observe": false,
-     "doc": "A numerical ID that's unique within the originating clip of the note. Not to be\nused directly, but important for other API calls, namely apply_note_modifications."
-    },
-    "pitch": {
-     "set": true,
-     "observe": false,
-     "doc": ""
-    },
-    "probability": {
-     "set": true,
-     "observe": false,
-     "doc": ""
-    },
-    "release_velocity": {
-     "set": true,
-     "observe": false,
-     "doc": ""
-    },
-    "start_time": {
-     "set": true,
-     "observe": false,
-     "doc": ""
-    },
-    "velocity": {
-     "set": true,
-     "observe": false,
-     "doc": ""
-    },
-    "velocity_deviation": {
-     "set": true,
-     "observe": false,
-     "doc": ""
-    }
-   },
-   "functions": {},
-   "read": {},
-   "instances_read": 0
-  },
-  "Clip.View": {
+  "Clip.Clip.View": {
    "properties": {
     "canonical_parent": {
      "set": false,
@@ -2205,7 +2186,7 @@
    },
    "functions": {
     "hide_envelope": {
-     "signature": "hide_envelope( (View)arg1) -> None :",
+     "signature": "hide_envelope( (Clip.View)arg1) -> None :",
      "parameters": {
       "required": [],
       "optional": [],
@@ -2214,11 +2195,11 @@
      "doc": "Hide the envelope view.\n\n    C++ signature :\n        void hide_envelope(TPyViewData<AClip>)"
     },
     "select_envelope_parameter": {
-     "signature": "select_envelope_parameter( (View)arg1, (DeviceParameter)arg2) -> None :",
+     "signature": "select_envelope_parameter( (Clip.View)arg1, (DeviceParameter.DeviceParameter)arg2) -> None :",
      "parameters": {
       "required": [
        [
-        "DeviceParameter",
+        "DeviceParameter.DeviceParameter",
         "arg2",
         null
        ]
@@ -2229,7 +2210,7 @@
      "doc": "Select the given device parameter in the envelope view.\n\n    C++ signature :\n        void select_envelope_parameter(TPyViewData<AClip>,TPyHandle<ATimeableValue>)"
     },
     "show_envelope": {
-     "signature": "show_envelope( (View)arg1) -> None :",
+     "signature": "show_envelope( (Clip.View)arg1) -> None :",
      "parameters": {
       "required": [],
       "optional": [],
@@ -2238,7 +2219,7 @@
      "doc": "Show the envelope view.\n\n    C++ signature :\n        void show_envelope(TPyViewData<AClip>)"
     },
     "show_loop": {
-     "signature": "show_loop( (View)arg1) -> None :",
+     "signature": "show_loop( (Clip.View)arg1) -> None :",
      "parameters": {
       "required": [],
       "optional": [],
@@ -2259,6 +2240,58 @@
     ]
    },
    "instances_read": 1
+  },
+  "Clip.MidiNote": {
+   "properties": {
+    "duration": {
+     "set": true,
+     "observe": false,
+     "doc": "None( (Clip.MidiNote)arg1) -> float :\n\n    C++ signature :\n        double None(NClipApi::TNoteInfo)"
+    },
+    "mute": {
+     "set": true,
+     "observe": false,
+     "doc": "None( (Clip.MidiNote)arg1) -> bool :\n\n    C++ signature :\n        bool None(NClipApi::TNoteInfo)"
+    },
+    "note_id": {
+     "set": false,
+     "observe": false,
+     "doc": "A numerical ID that's unique within the originating clip of the note. Not to be\nused directly, but important for other API calls, namely apply_note_modifications."
+    },
+    "pitch": {
+     "set": true,
+     "observe": false,
+     "doc": "None( (Clip.MidiNote)arg1) -> int :\n\n    C++ signature :\n        int None(NClipApi::TNoteInfo)"
+    },
+    "probability": {
+     "set": true,
+     "observe": false,
+     "doc": "None( (Clip.MidiNote)arg1) -> float :\n\n    C++ signature :\n        float None(NClipApi::TNoteInfo)"
+    },
+    "release_velocity": {
+     "set": true,
+     "observe": false,
+     "doc": "None( (Clip.MidiNote)arg1) -> float :\n\n    C++ signature :\n        float None(NClipApi::TNoteInfo)"
+    },
+    "start_time": {
+     "set": true,
+     "observe": false,
+     "doc": "None( (Clip.MidiNote)arg1) -> float :\n\n    C++ signature :\n        double None(NClipApi::TNoteInfo)"
+    },
+    "velocity": {
+     "set": true,
+     "observe": false,
+     "doc": "None( (Clip.MidiNote)arg1) -> float :\n\n    C++ signature :\n        float None(NClipApi::TNoteInfo)"
+    },
+    "velocity_deviation": {
+     "set": true,
+     "observe": false,
+     "doc": "None( (Clip.MidiNote)arg1) -> float :\n\n    C++ signature :\n        float None(NClipApi::TNoteInfo)"
+    }
+   },
+   "functions": {},
+   "read": {},
+   "instances_read": 0
   },
   "Clip.WarpMarker": {
    "properties": {
@@ -2347,7 +2380,7 @@
    },
    "functions": {
     "create_audio_clip": {
-     "signature": "create_audio_clip( (ClipSlot)arg1, (object)arg2) -> Clip :",
+     "signature": "create_audio_clip( (ClipSlot)arg1, (object)arg2) -> Clip.Clip :",
      "parameters": {
       "required": [
        [
@@ -2357,12 +2390,12 @@
        ]
       ],
       "optional": [],
-      "returns": "Clip"
+      "returns": "Clip.Clip"
      },
      "doc": "Creates an audio clip referencing the file at the given absolute path in the slot.\n    Throws an error when called on non-empty slots or slots in non-audio or frozen tracks, or when the path doesn't point at a valid audio file.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AClip>> create_audio_clip(TPyHandle<AGroupAndClipSlotBase>,TString)"
     },
     "create_clip": {
-     "signature": "create_clip( (ClipSlot)arg1, (float)arg2) -> Clip :",
+     "signature": "create_clip( (ClipSlot)arg1, (float)arg2) -> Clip.Clip :",
      "parameters": {
       "required": [
        [
@@ -2372,7 +2405,7 @@
        ]
       ],
       "optional": [],
-      "returns": "Clip"
+      "returns": "Clip.Clip"
      },
      "doc": "Creates an empty clip with the given length in the slot.\n    Throws an error when called on non-empty slots or slots in non-MIDI tracks.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AClip>> create_clip(TPyHandle<AGroupAndClipSlotBase>,double)"
     },
@@ -2602,63 +2635,8 @@
      "doc": "Set the selected bank in the device for persistency.\n\n    C++ signature :\n        void store_chosen_bank(TPyHandle<ADevice>,int,int)"
     }
    },
-   "read": {
-    "available_input_routing_channels": [
-     "vector:RoutingChannel"
-    ],
-    "available_input_routing_types": [
-     "vector:RoutingType"
-    ],
-    "can_compare_ab": [
-     "bool"
-    ],
-    "can_have_chains": [
-     "bool"
-    ],
-    "can_have_drum_pads": [
-     "bool"
-    ],
-    "canonical_parent": [
-     "ref:Track.Track"
-    ],
-    "class_display_name": [
-     "str"
-    ],
-    "class_name": [
-     "str"
-    ],
-    "input_routing_channel": [
-     "other:RoutingChannel"
-    ],
-    "input_routing_type": [
-     "other:RoutingType"
-    ],
-    "is_active": [
-     "bool"
-    ],
-    "is_using_compare_preset_b": [
-     "bool"
-    ],
-    "latency_in_ms": [
-     "float"
-    ],
-    "latency_in_samples": [
-     "int"
-    ],
-    "name": [
-     "str"
-    ],
-    "parameters": [
-     "list:DeviceParameter.DeviceParameter"
-    ],
-    "type": [
-     "int"
-    ],
-    "view": [
-     "child:Device.View"
-    ]
-   },
-   "instances_read": 1
+   "read": {},
+   "instances_read": 0
   },
   "Device.Device": {
    "properties": {
@@ -2806,12 +2784,12 @@
      "int"
     ],
     "view": [
-     "child:Device.View"
+     "child:Device.Device.View"
     ]
    },
-   "instances_read": 9
+   "instances_read": 12
   },
-  "Device.View": {
+  "Device.Device.View": {
    "properties": {
     "canonical_parent": {
      "set": false,
@@ -2828,13 +2806,15 @@
    "read": {
     "canonical_parent": [
      "ref:Device.Device",
-     "ref:CompressorDevice.CompressorDevice"
+     "ref:MaxDevice.MaxDevice",
+     "ref:MeldDevice.MeldDevice",
+     "ref:SpectralResonatorDevice.SpectralResonatorDevice"
     ],
     "is_collapsed": [
      "bool"
     ]
    },
-   "instances_read": 10
+   "instances_read": 15
   },
   "DeviceIO.DeviceIO": {
    "properties": {
@@ -2998,8 +2978,9 @@
      "ref:MixerDevice.MixerDevice",
      "ref:Device.Device",
      "ref:RackDevice.RackDevice",
-     "ref:Eq8Device.Eq8Device",
-     "ref:CompressorDevice.CompressorDevice",
+     "ref:MaxDevice.MaxDevice",
+     "ref:MeldDevice.MeldDevice",
+     "ref:SpectralResonatorDevice.SpectralResonatorDevice",
      "ref:ChainMixerDevice.ChainMixerDevice",
      "ref:SimplerDevice.SimplerDevice"
     ],
@@ -3008,7 +2989,8 @@
      "error:RuntimeError: There is no default value available for this type of parameter"
     ],
     "display_value": [
-     "float"
+     "float",
+     "error:RuntimeError: Invalid display value"
     ],
     "is_enabled": [
      "bool"
@@ -3043,7 +3025,7 @@
      "vector:str"
     ]
    },
-   "instances_read": 194
+   "instances_read": 208
   },
   "DriftDevice.DriftDevice": {
    "properties": {
@@ -3529,7 +3511,7 @@
      "doc": "Duplicate the device at the given index in the chain.\n\n    C++ signature :\n        void duplicate_device(TChainPyHandle,int)"
     },
     "insert_device": {
-     "signature": "insert_device( (Chain)arg1, (str)DeviceName [, (int)DeviceIndex=-1]) -> LomObject :",
+     "signature": "insert_device( (Chain)arg1, (str)DeviceName [, (int)DeviceIndex=-1]) -> LomObject.LomObject :",
      "parameters": {
       "required": [
        [
@@ -3545,7 +3527,7 @@
         "-1"
        ]
       ],
-      "returns": "LomObject"
+      "returns": "LomObject.LomObject"
      },
      "doc": "Add a device at a given index in the chain. At end if -1.\n\n    C++ signature :\n        TWeakPtr<TPyHandleBase> insert_device(TChainPyHandle,std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> [,int=-1])"
     }
@@ -3790,17 +3772,17 @@
     "control_coefficients": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Envelope.EnvelopeEvent)arg1) -> Envelope.EnvelopeEventControlCoefficients :\n\n    C++ signature :\n        NApiHelpers::TEnvelopeEventControlCoefficients {lvalue} None(NApiHelpers::TEnvelopeEvent {lvalue})"
     },
     "time": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Envelope.EnvelopeEvent)arg1) -> float :\n\n    C++ signature :\n        double {lvalue} None(NApiHelpers::TEnvelopeEvent {lvalue})"
     },
     "value": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Envelope.EnvelopeEvent)arg1) -> float :\n\n    C++ signature :\n        float {lvalue} None(NApiHelpers::TEnvelopeEvent {lvalue})"
     }
    },
    "functions": {},
@@ -3812,22 +3794,22 @@
     "x1": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Envelope.EnvelopeEventControlCoefficients)arg1) -> float :\n\n    C++ signature :\n        double {lvalue} None(NApiHelpers::TEnvelopeEventControlCoefficients {lvalue})"
     },
     "x2": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Envelope.EnvelopeEventControlCoefficients)arg1) -> float :\n\n    C++ signature :\n        double {lvalue} None(NApiHelpers::TEnvelopeEventControlCoefficients {lvalue})"
     },
     "y1": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Envelope.EnvelopeEventControlCoefficients)arg1) -> float :\n\n    C++ signature :\n        double {lvalue} None(NApiHelpers::TEnvelopeEventControlCoefficients {lvalue})"
     },
     "y2": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Envelope.EnvelopeEventControlCoefficients)arg1) -> float :\n\n    C++ signature :\n        double {lvalue} None(NApiHelpers::TEnvelopeEventControlCoefficients {lvalue})"
     }
    },
    "functions": {},
@@ -3953,92 +3935,8 @@
      "doc": "Set the selected bank in the device for persistency.\n\n    C++ signature :\n        void store_chosen_bank(TPyHandle<ADevice>,int,int)"
     }
    },
-   "read": {
-    "can_compare_ab": [
-     "bool"
-    ],
-    "can_have_chains": [
-     "bool"
-    ],
-    "can_have_drum_pads": [
-     "bool"
-    ],
-    "canonical_parent": [
-     "ref:Track.Track"
-    ],
-    "class_display_name": [
-     "str"
-    ],
-    "class_name": [
-     "str"
-    ],
-    "edit_mode": [
-     "bool"
-    ],
-    "global_mode": [
-     "int"
-    ],
-    "is_active": [
-     "bool"
-    ],
-    "is_using_compare_preset_b": [
-     "bool"
-    ],
-    "latency_in_ms": [
-     "float"
-    ],
-    "latency_in_samples": [
-     "int"
-    ],
-    "name": [
-     "str"
-    ],
-    "oversample": [
-     "bool"
-    ],
-    "parameters": [
-     "list:DeviceParameter.DeviceParameter"
-    ],
-    "type": [
-     "int"
-    ],
-    "view": [
-     "child:Eq8Device.View"
-    ]
-   },
-   "instances_read": 1
-  },
-  "Eq8Device.View": {
-   "properties": {
-    "canonical_parent": {
-     "set": false,
-     "observe": false,
-     "doc": "Get the canonical parent of the View."
-    },
-    "is_collapsed": {
-     "set": true,
-     "observe": true,
-     "doc": "Get/Set/Listen if the device is shown collapsed in the device chain."
-    },
-    "selected_band": {
-     "set": true,
-     "observe": true,
-     "doc": "Access to the selected filter band."
-    }
-   },
-   "functions": {},
-   "read": {
-    "canonical_parent": [
-     "ref:Eq8Device.Eq8Device"
-    ],
-    "is_collapsed": [
-     "bool"
-    ],
-    "selected_band": [
-     "int"
-    ]
-   },
-   "instances_read": 1
+   "read": {},
+   "instances_read": 0
   },
   "Groove.Groove": {
    "properties": {
@@ -4285,7 +4183,7 @@
     "in_sassafras_mode": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Licensing.PythonLicensingBridge)arg1) -> bool :\n\n    C++ signature :\n        bool None(APythonLicensingBridge {lvalue})"
     },
     "license_must_match_variant": {
      "set": false,
@@ -4514,37 +4412,37 @@
     "authorization_deactivated": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Licensing.UnlockStatus)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(TUnlockStatus {lvalue})"
     },
     "authorization_expired": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Licensing.UnlockStatus)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(TUnlockStatus {lvalue})"
     },
     "has_max_unlock_products": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Licensing.UnlockStatus)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(TUnlockStatus {lvalue})"
     },
     "temp_demo_mode": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Licensing.UnlockStatus)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(TUnlockStatus {lvalue})"
     },
     "time_limited": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Licensing.UnlockStatus)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(TUnlockStatus {lvalue})"
     },
     "unlock_error": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Licensing.UnlockStatus)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(TUnlockStatus {lvalue})"
     },
     "unlocked": {
      "set": false,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Licensing.UnlockStatus)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(TUnlockStatus {lvalue})"
     }
    },
    "functions": {},
@@ -4716,11 +4614,11 @@
      "doc": "Double the speed of Looper's playback.\n\n    C++ signature :\n        void double_speed(TLooperDevicePyHandle)"
     },
     "export_to_clip_slot": {
-     "signature": "export_to_clip_slot( (LooperDevice)arg1, (ClipSlot)arg2) -> None :",
+     "signature": "export_to_clip_slot( (LooperDevice)arg1, (ClipSlot.ClipSlot)arg2) -> None :",
      "parameters": {
       "required": [
        [
-        "ClipSlot",
+        "ClipSlot.ClipSlot",
         "arg2",
         null
        ]
@@ -4960,11 +4858,11 @@
      "doc": "Get the indices of parameters of the given bank index. Empty slots are marked as -1. Bank index -1 refers to the best-of bank. This function is related to hardware control surfaces.\n\n    C++ signature :\n        boost::python::list get_bank_parameters(TMaxDevicePyHandle,int)"
     },
     "get_value_item_icons": {
-     "signature": "get_value_item_icons( (MaxDevice)arg1, (DeviceParameter)arg2) -> list :",
+     "signature": "get_value_item_icons( (MaxDevice)arg1, (DeviceParameter.DeviceParameter)arg2) -> list :",
      "parameters": {
       "required": [
        [
-        "DeviceParameter",
+        "DeviceParameter.DeviceParameter",
         "arg2",
         null
        ]
@@ -5004,8 +4902,63 @@
      "doc": "Set the selected bank in the device for persistency.\n\n    C++ signature :\n        void store_chosen_bank(TPyHandle<ADevice>,int,int)"
     }
    },
-   "read": {},
-   "instances_read": 0
+   "read": {
+    "audio_inputs": [
+     "list:?"
+    ],
+    "audio_outputs": [
+     "list:?"
+    ],
+    "can_compare_ab": [
+     "bool"
+    ],
+    "can_have_chains": [
+     "bool"
+    ],
+    "can_have_drum_pads": [
+     "bool"
+    ],
+    "canonical_parent": [
+     "ref:Chain.Chain"
+    ],
+    "class_display_name": [
+     "str"
+    ],
+    "class_name": [
+     "str"
+    ],
+    "is_active": [
+     "bool"
+    ],
+    "is_using_compare_preset_b": [
+     "error:RuntimeError: Device doesn't support AB Comparison!"
+    ],
+    "latency_in_ms": [
+     "float"
+    ],
+    "latency_in_samples": [
+     "int"
+    ],
+    "midi_inputs": [
+     "list:?"
+    ],
+    "midi_outputs": [
+     "list:?"
+    ],
+    "name": [
+     "str"
+    ],
+    "parameters": [
+     "list:DeviceParameter.DeviceParameter"
+    ],
+    "type": [
+     "int"
+    ],
+    "view": [
+     "child:Device.Device.View"
+    ]
+   },
+   "instances_read": 1
   },
   "MeldDevice.MeldDevice": {
    "properties": {
@@ -5131,35 +5084,90 @@
      "doc": "Set the selected bank in the device for persistency.\n\n    C++ signature :\n        void store_chosen_bank(TPyHandle<ADevice>,int,int)"
     }
    },
-   "read": {},
-   "instances_read": 0
+   "read": {
+    "can_compare_ab": [
+     "bool"
+    ],
+    "can_have_chains": [
+     "bool"
+    ],
+    "can_have_drum_pads": [
+     "bool"
+    ],
+    "canonical_parent": [
+     "ref:Chain.Chain"
+    ],
+    "class_display_name": [
+     "str"
+    ],
+    "class_name": [
+     "str"
+    ],
+    "is_active": [
+     "bool"
+    ],
+    "is_using_compare_preset_b": [
+     "bool"
+    ],
+    "latency_in_ms": [
+     "float"
+    ],
+    "latency_in_samples": [
+     "int"
+    ],
+    "mono_poly": [
+     "int"
+    ],
+    "name": [
+     "str"
+    ],
+    "parameters": [
+     "list:DeviceParameter.DeviceParameter"
+    ],
+    "poly_voices": [
+     "int"
+    ],
+    "selected_engine": [
+     "bool"
+    ],
+    "type": [
+     "int"
+    ],
+    "unison_voices": [
+     "int"
+    ],
+    "view": [
+     "child:Device.Device.View"
+    ]
+   },
+   "instances_read": 1
   },
   "MidiMap.CCFeedbackRule": {
    "properties": {
     "cc_no": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.CCFeedbackRule)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NPythonMidiMap::TCCFeedbackRule {lvalue})"
     },
     "cc_value_map": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.CCFeedbackRule)arg1) -> tuple :\n\n    C++ signature :\n        boost::python::tuple {lvalue} None(NPythonMidiMap::TCCFeedbackRule {lvalue})"
     },
     "channel": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.CCFeedbackRule)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NPythonMidiMap::TCCFeedbackRule {lvalue})"
     },
     "delay_in_ms": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.CCFeedbackRule)arg1) -> float :\n\n    C++ signature :\n        float {lvalue} None(NPythonMidiMap::TCCFeedbackRule {lvalue})"
     },
     "enabled": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.CCFeedbackRule)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(NPythonMidiMap::TCCFeedbackRule {lvalue})"
     }
    },
    "functions": {},
@@ -5171,27 +5179,27 @@
     "channel": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.NoteFeedbackRule)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NPythonMidiMap::TNoteFeedbackRule {lvalue})"
     },
     "delay_in_ms": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.NoteFeedbackRule)arg1) -> float :\n\n    C++ signature :\n        float {lvalue} None(NPythonMidiMap::TNoteFeedbackRule {lvalue})"
     },
     "enabled": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.NoteFeedbackRule)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(NPythonMidiMap::TNoteFeedbackRule {lvalue})"
     },
     "note_no": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.NoteFeedbackRule)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NPythonMidiMap::TNoteFeedbackRule {lvalue})"
     },
     "vel_map": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.NoteFeedbackRule)arg1) -> tuple :\n\n    C++ signature :\n        boost::python::tuple {lvalue} None(NPythonMidiMap::TNoteFeedbackRule {lvalue})"
     }
    },
    "functions": {},
@@ -5203,22 +5211,22 @@
     "channel": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.PitchBendFeedbackRule)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NPythonMidiMap::TPitchBendFeedbackRule {lvalue})"
     },
     "delay_in_ms": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.PitchBendFeedbackRule)arg1) -> float :\n\n    C++ signature :\n        float {lvalue} None(NPythonMidiMap::TPitchBendFeedbackRule {lvalue})"
     },
     "enabled": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.PitchBendFeedbackRule)arg1) -> bool :\n\n    C++ signature :\n        bool {lvalue} None(NPythonMidiMap::TPitchBendFeedbackRule {lvalue})"
     },
     "value_pair_map": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (MidiMap.PitchBendFeedbackRule)arg1) -> tuple :\n\n    C++ signature :\n        boost::python::tuple {lvalue} None(NPythonMidiMap::TPitchBendFeedbackRule {lvalue})"
     }
    },
    "functions": {},
@@ -5424,7 +5432,7 @@
    },
    "functions": {
     "get_parameter_names": {
-     "signature": "get_parameter_names( (PluginDevice)arg1 [, (int)begin=0 [, (int)end=-1]]) -> StringVector :",
+     "signature": "get_parameter_names( (PluginDevice)arg1 [, (int)begin=0 [, (int)end=-1]]) -> Base.StringVector :",
      "parameters": {
       "required": [],
       "optional": [
@@ -5439,7 +5447,7 @@
         "-1"
        ]
       ],
-      "returns": "StringVector"
+      "returns": "Base.StringVector"
      },
      "doc": "Get the range of plugin parameter names, bound by begin and end.\n    If end is smaller than 0 it is interpreted as the parameter count.\n    \n\n    C++ signature :\n        std::__1::vector<TString, std::__1::allocator<TString>> get_parameter_names(TPluginDevicePyHandle [,int=0 [,int=-1]])"
     },
@@ -5645,7 +5653,7 @@
      "doc": "Copies all contents of a drum pad from a source pad into a destination pad. copy_pad(source_index, destination_index) where source_index and destination_index correspond to the note number/index of the drum pad in a drum rack. Throws an exception when the source pad is empty, or when the source or destination indices are not between 0 - 127.\n\n    C++ signature :\n        void copy_pad(TRackDevicePyHandle,int,int)"
     },
     "delete_selected_variation": {
-     "signature": "delete_selected_variation( (Device)arg1) -> None :",
+     "signature": "delete_selected_variation( (Device.Device)arg1) -> None :",
      "parameters": {
       "required": [],
       "optional": [],
@@ -5654,7 +5662,7 @@
      "doc": "Deletes the currently selected macro variation.Does nothing if there is no selected variation.\n\n    C++ signature :\n        void delete_selected_variation(TPyHandle<ADevice>)"
     },
     "insert_chain": {
-     "signature": "insert_chain( (RackDevice)arg1 [, (int)Index=-1]) -> LomObject :",
+     "signature": "insert_chain( (RackDevice)arg1 [, (int)Index=-1]) -> LomObject.LomObject :",
      "parameters": {
       "required": [],
       "optional": [
@@ -5664,7 +5672,7 @@
         "-1"
        ]
       ],
-      "returns": "LomObject"
+      "returns": "LomObject.LomObject"
      },
      "doc": "Inserts a new chain, either at the specified index or, if not index was specified, at the end of the chain sequence.\n\n    C++ signature :\n        TWeakPtr<TPyHandleBase> insert_chain(TRackDevicePyHandle [,int=-1])"
     },
@@ -5678,7 +5686,7 @@
      "doc": "Randomizes the values for all macro controls not excluded from randomization.\n\n    C++ signature :\n        void randomize_macros(TRackDevicePyHandle)"
     },
     "recall_last_used_variation": {
-     "signature": "recall_last_used_variation( (Device)arg1) -> None :",
+     "signature": "recall_last_used_variation( (Device.Device)arg1) -> None :",
      "parameters": {
       "required": [],
       "optional": [],
@@ -5687,7 +5695,7 @@
      "doc": "Recalls the macro variation that was recalled most recently.Does nothing if no variation has been recalled yet.\n\n    C++ signature :\n        void recall_last_used_variation(TPyHandle<ADevice>)"
     },
     "recall_selected_variation": {
-     "signature": "recall_selected_variation( (Device)arg1) -> None :",
+     "signature": "recall_selected_variation( (Device.Device)arg1) -> None :",
      "parameters": {
       "required": [],
       "optional": [],
@@ -5734,7 +5742,7 @@
      "doc": "Set the selected bank in the device for persistency.\n\n    C++ signature :\n        void store_chosen_bank(TPyHandle<ADevice>,int,int)"
     },
     "store_variation": {
-     "signature": "store_variation( (Device)arg1) -> None :",
+     "signature": "store_variation( (Device.Device)arg1) -> None :",
      "parameters": {
       "required": [],
       "optional": [],
@@ -5766,9 +5774,8 @@
      "error:RuntimeError: Drum racks don't have a chain selector!"
     ],
     "chains": [
-     "list:?",
-     "list:DrumChain.DrumChain",
-     "list:Chain.Chain"
+     "list:Chain.Chain",
+     "list:DrumChain.DrumChain"
     ],
     "class_display_name": [
      "str"
@@ -5825,7 +5832,7 @@
      "int"
     ],
     "view": [
-     "child:RackDevice.View"
+     "child:RackDevice.RackDevice.View"
     ],
     "visible_drum_pads": [
      "error:RuntimeError: Only drum racks can have pads!",
@@ -5835,9 +5842,9 @@
      "int"
     ]
    },
-   "instances_read": 8
+   "instances_read": 7
   },
-  "RackDevice.View": {
+  "RackDevice.RackDevice.View": {
    "properties": {
     "canonical_parent": {
      "set": false,
@@ -5886,16 +5893,15 @@
      "bool"
     ],
     "selected_chain": [
-     "none",
-     "ref:DrumChain.DrumChain",
-     "ref:Chain.Chain"
+     "ref:Chain.Chain",
+     "ref:DrumChain.DrumChain"
     ],
     "selected_drum_pad": [
      "error:RuntimeError: Only drum racks can have pads!",
      "ref:DrumPad.DrumPad"
     ]
    },
-   "instances_read": 8
+   "instances_read": 7
   },
   "RoarDevice.RoarDevice": {
    "properties": {
@@ -6925,7 +6931,7 @@
      "int"
     ],
     "view": [
-     "child:SimplerDevice.View"
+     "child:SimplerDevice.SimplerDevice.View"
     ],
     "voices": [
      "int"
@@ -6933,7 +6939,7 @@
    },
    "instances_read": 4
   },
-  "SimplerDevice.View": {
+  "SimplerDevice.SimplerDevice.View": {
    "properties": {
     "canonical_parent": {
      "set": false,
@@ -7026,22 +7032,22 @@
     "bars": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Song.BeatTime)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NSongApi::TBeatTime {lvalue})"
     },
     "beats": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Song.BeatTime)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NSongApi::TBeatTime {lvalue})"
     },
     "sub_division": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Song.BeatTime)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NSongApi::TBeatTime {lvalue})"
     },
     "ticks": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Song.BeatTime)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NSongApi::TBeatTime {lvalue})"
     }
    },
    "functions": {},
@@ -7085,22 +7091,22 @@
     "frames": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Song.SmptTime)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NSongApi::TSmptTime {lvalue})"
     },
     "hours": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Song.SmptTime)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NSongApi::TSmptTime {lvalue})"
     },
     "minutes": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Song.SmptTime)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NSongApi::TSmptTime {lvalue})"
     },
     "seconds": {
      "set": true,
      "observe": false,
-     "doc": ""
+     "doc": "None( (Song.SmptTime)arg1) -> int :\n\n    C++ signature :\n        int {lvalue} None(NSongApi::TSmptTime {lvalue})"
     }
    },
    "functions": {},
@@ -7450,7 +7456,7 @@
      "doc": "Continue playing the song from the current position\n\n    C++ signature :\n        void continue_playing(TPyHandle<ASong>)"
     },
     "create_audio_track": {
-     "signature": "create_audio_track( (Song)arg1 [, (object)Index=None]) -> Track :",
+     "signature": "create_audio_track( (Song)arg1 [, (object)Index=None]) -> Track.Track :",
      "parameters": {
       "required": [],
       "optional": [
@@ -7460,12 +7466,12 @@
         "None"
        ]
       ],
-      "returns": "Track"
+      "returns": "Track.Track"
      },
      "doc": "Create a new audio track at the optional given index and return it.If the index is -1,\n    the new track is added at the end. It will create a default audio track if possible.\n    If the index is invalid or the new track would exceed the limitations, a limitation error is raised.If the index is missing, the track is created after the last selected item\n\n    C++ signature :\n        TWeakPtr<TTrackPyHandle> create_audio_track(TPyHandle<ASong> [,boost::python::api::object=None])"
     },
     "create_midi_track": {
-     "signature": "create_midi_track( (Song)arg1 [, (object)Index=None]) -> Track :",
+     "signature": "create_midi_track( (Song)arg1 [, (object)Index=None]) -> Track.Track :",
      "parameters": {
       "required": [],
       "optional": [
@@ -7475,21 +7481,21 @@
         "None"
        ]
       ],
-      "returns": "Track"
+      "returns": "Track.Track"
      },
      "doc": "Create a new midi track at the optional given index and return it.If the index is -1,\n     the new track is added at the end.It will create a default midi track if possible.\n    If the index is invalid or the new track would exceed the limitations, a limitation error is raised.If the index is missing, the track is created after the last selected item\n\n    C++ signature :\n        TWeakPtr<TTrackPyHandle> create_midi_track(TPyHandle<ASong> [,boost::python::api::object=None])"
     },
     "create_return_track": {
-     "signature": "create_return_track( (Song)arg1) -> Track :",
+     "signature": "create_return_track( (Song)arg1) -> Track.Track :",
      "parameters": {
       "required": [],
       "optional": [],
-      "returns": "Track"
+      "returns": "Track.Track"
      },
      "doc": "Create a new return track at the end and return it. If the new track would exceed \n    the limitations, a limitation error is raised. \n    If the maximum number of return tracks is exceeded, a RuntimeError is raised.\n\n    C++ signature :\n        TWeakPtr<TTrackPyHandle> create_return_track(TPyHandle<ASong>)"
     },
     "create_scene": {
-     "signature": "create_scene( (Song)arg1, (int)arg2) -> Scene :",
+     "signature": "create_scene( (Song)arg1, (int)arg2) -> Scene.Scene :",
      "parameters": {
       "required": [
        [
@@ -7499,7 +7505,7 @@
        ]
       ],
       "optional": [],
-      "returns": "Scene"
+      "returns": "Scene.Scene"
      },
      "doc": "Create a new scene at the given index. If the index is -1,\n    the new scene is added at the end. If the index is invalid or\n    the new scene would exceed the limitations, a limitation error is raised.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AScene>> create_scene(TPyHandle<ASong>,int)"
     },
@@ -7588,16 +7594,16 @@
      "doc": "C++ signature :\n        void end_undo_step(TPyHandle<ASong>)"
     },
     "find_device_position": {
-     "signature": "find_device_position( (Song)arg1, (Device)device, (LomObject)target, (int)target_position) -> int :",
+     "signature": "find_device_position( (Song)arg1, (Device.Device)device, (LomObject.LomObject)target, (int)target_position) -> int :",
      "parameters": {
       "required": [
        [
-        "Device",
+        "Device.Device",
         "device",
         null
        ],
        [
-        "LomObject",
+        "LomObject.LomObject",
         "target",
         null
        ],
@@ -7726,16 +7732,16 @@
      "doc": "Jump to the prior cue (marker) if possible.\n\n    C++ signature :\n        void jump_to_prev_cue(TPyHandle<ASong>)"
     },
     "move_device": {
-     "signature": "move_device( (Song)arg1, (Device)device, (LomObject)target, (int)target_position) -> int :",
+     "signature": "move_device( (Song)arg1, (Device.Device)device, (LomObject.LomObject)target, (int)target_position) -> int :",
      "parameters": {
       "required": [
        [
-        "Device",
+        "Device.Device",
         "device",
         null
        ],
        [
-        "LomObject",
+        "LomObject.LomObject",
         "target",
         null
        ],
@@ -7899,7 +7905,7 @@
    },
    "read": {
     "appointed_device": [
-     "ref:WavetableDevice.WavetableDevice"
+     "ref:RackDevice.RackDevice"
     ],
     "arrangement_overdub": [
      "bool"
@@ -8067,7 +8073,7 @@
      "none"
     ],
     "view": [
-     "child:Song.View"
+     "child:Song.Song.View"
     ],
     "visible_tracks": [
      "list:Track.Track"
@@ -8075,7 +8081,7 @@
    },
    "instances_read": 1
   },
-  "Song.View": {
+  "Song.Song.View": {
    "properties": {
     "canonical_parent": {
      "set": false,
@@ -8135,11 +8141,11 @@
    },
    "functions": {
     "select_device": {
-     "signature": "select_device( (View)arg1, (Device)arg2 [, (bool)ShouldAppointDevice=True]) -> None :",
+     "signature": "select_device( (Song.View)arg1, (Device.Device)arg2 [, (bool)ShouldAppointDevice=True]) -> None :",
      "parameters": {
       "required": [
        [
-        "Device",
+        "Device.Device",
         "arg2",
         null
        ]
@@ -8161,7 +8167,7 @@
      "ref:Song.Song"
     ],
     "detail_clip": [
-     "none"
+     "ref:Clip.Clip"
     ],
     "draw_mode": [
      "bool"
@@ -8357,8 +8363,87 @@
      "doc": "Set the selected bank in the device for persistency.\n\n    C++ signature :\n        void store_chosen_bank(TPyHandle<ADevice>,int,int)"
     }
    },
-   "read": {},
-   "instances_read": 0
+   "read": {
+    "can_compare_ab": [
+     "bool"
+    ],
+    "can_have_chains": [
+     "bool"
+    ],
+    "can_have_drum_pads": [
+     "bool"
+    ],
+    "canonical_parent": [
+     "ref:Chain.Chain"
+    ],
+    "class_display_name": [
+     "str"
+    ],
+    "class_name": [
+     "str"
+    ],
+    "frequency_dial_mode": [
+     "int"
+    ],
+    "frequency_dial_mode_list": [
+     "vector:str"
+    ],
+    "is_active": [
+     "bool"
+    ],
+    "is_using_compare_preset_b": [
+     "bool"
+    ],
+    "latency_in_ms": [
+     "float"
+    ],
+    "latency_in_samples": [
+     "int"
+    ],
+    "midi_gate": [
+     "int"
+    ],
+    "midi_gate_list": [
+     "vector:str"
+    ],
+    "mod_mode": [
+     "int"
+    ],
+    "mod_mode_list": [
+     "vector:str"
+    ],
+    "mono_poly": [
+     "int"
+    ],
+    "mono_poly_list": [
+     "vector:str"
+    ],
+    "name": [
+     "str"
+    ],
+    "parameters": [
+     "list:DeviceParameter.DeviceParameter"
+    ],
+    "pitch_bend_range": [
+     "int"
+    ],
+    "pitch_mode": [
+     "int"
+    ],
+    "pitch_mode_list": [
+     "vector:str"
+    ],
+    "polyphony": [
+     "int"
+    ],
+    "type": [
+     "int"
+    ],
+    "view": [
+     "child:Device.Device.View"
+    ]
+   },
+   "instances_read": 1
   },
   "TakeLane.TakeLane": {
    "properties": {
@@ -8380,7 +8465,7 @@
    },
    "functions": {
     "create_audio_clip": {
-     "signature": "create_audio_clip( (TakeLane)arg1, (object)arg2, (float)arg3) -> Clip :",
+     "signature": "create_audio_clip( (TakeLane)arg1, (object)arg2, (float)arg3) -> Clip.Clip :",
      "parameters": {
       "required": [
        [
@@ -8395,12 +8480,12 @@
        ]
       ],
       "optional": [],
-      "returns": "Clip"
+      "returns": "Clip.Clip"
      },
      "doc": "Creates an audio clip referencing the file at the given path and inserts it into the arrangement at the specified time.\n    Throws an error when called on a non-audio or a frozen track, when the specified time is outside the [0., 1576800.] range, when the track is currently being recorded into, or when the path doesn't point to a valid audio file.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AClip>> create_audio_clip(TPyHandle<ATakeLane>,TString,double)"
     },
     "create_midi_clip": {
-     "signature": "create_midi_clip( (TakeLane)arg1, (float)arg2, (float)arg3) -> Clip :",
+     "signature": "create_midi_clip( (TakeLane)arg1, (float)arg2, (float)arg3) -> Clip.Clip :",
      "parameters": {
       "required": [
        [
@@ -8415,7 +8500,7 @@
        ]
       ],
       "optional": [],
-      "returns": "Clip"
+      "returns": "Clip.Clip"
      },
      "doc": "Creates an empty MIDI clip and inserts it into the arrangement at the specified time.\n    Throws an error when called on a non-MIDI track or a frozen track, when the specified time is outside the [0., 1576800.] range, or when the track is currently being recorded into.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AClip>> create_midi_clip(TPyHandle<ATakeLane>,double,double)"
     }
@@ -8758,7 +8843,7 @@
    },
    "functions": {
     "create_audio_clip": {
-     "signature": "create_audio_clip( (Track)arg1, (object)arg2, (float)arg3) -> Clip :",
+     "signature": "create_audio_clip( (Track)arg1, (object)arg2, (float)arg3) -> Clip.Clip :",
      "parameters": {
       "required": [
        [
@@ -8773,12 +8858,12 @@
        ]
       ],
       "optional": [],
-      "returns": "Clip"
+      "returns": "Clip.Clip"
      },
      "doc": "Creates an audio clip referencing the file at the given path and inserts it into the arrangement at the specified time.\n    Throws an error when called on a non-audio or a frozen track, when the specified time is outside the [0., 1576800.] range, when the track is currently being recorded into, or when the path doesn't point to a valid audio file.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AClip>> create_audio_clip(TTrackPyHandle,TString,double)"
     },
     "create_midi_clip": {
-     "signature": "create_midi_clip( (Track)arg1, (float)arg2, (float)arg3) -> Clip :",
+     "signature": "create_midi_clip( (Track)arg1, (float)arg2, (float)arg3) -> Clip.Clip :",
      "parameters": {
       "required": [
        [
@@ -8793,25 +8878,25 @@
        ]
       ],
       "optional": [],
-      "returns": "Clip"
+      "returns": "Clip.Clip"
      },
      "doc": "Creates an empty MIDI clip and inserts it into the arrangement at the specified time.\n    Throws an error when called on a non-MIDI track or a frozen track, when the specified time is outside the [0., 1576800.] range, or when the track is currently being recorded into.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AClip>> create_midi_clip(TTrackPyHandle,double,double)"
     },
     "create_take_lane": {
-     "signature": "create_take_lane( (Track)arg1) -> LomObject :",
+     "signature": "create_take_lane( (Track)arg1) -> LomObject.LomObject :",
      "parameters": {
       "required": [],
       "optional": [],
-      "returns": "LomObject"
+      "returns": "LomObject.LomObject"
      },
      "doc": "Create a new TakeLane for this track.\n\n    C++ signature :\n        TWeakPtr<TPyHandleBase> create_take_lane(TTrackPyHandle)"
     },
     "delete_clip": {
-     "signature": "delete_clip( (Track)arg1, (Clip)arg2) -> None :",
+     "signature": "delete_clip( (Track)arg1, (Clip.Clip)arg2) -> None :",
      "parameters": {
       "required": [
        [
-        "Clip",
+        "Clip.Clip",
         "arg2",
         null
        ]
@@ -8852,11 +8937,11 @@
      "doc": "Duplicate a clip and put it into the next free slot and return the index\n    of the destination slot. A new scene is created if no free slot is\n    available. If creating the new scene would exceed the limitations,\n    a runtime error is raised.\n\n    C++ signature :\n        int duplicate_clip_slot(TTrackPyHandle,int)"
     },
     "duplicate_clip_to_arrangement": {
-     "signature": "duplicate_clip_to_arrangement( (Track)self, (Clip)clip, (float)destination_time) -> Clip :",
+     "signature": "duplicate_clip_to_arrangement( (Track)self, (Clip.Clip)clip, (float)destination_time) -> Clip.Clip :",
      "parameters": {
       "required": [
        [
-        "Clip",
+        "Clip.Clip",
         "clip",
         null
        ],
@@ -8867,7 +8952,7 @@
        ]
       ],
       "optional": [],
-      "returns": "Clip"
+      "returns": "Clip.Clip"
      },
      "doc": "Duplicate the given clip into the arrangement of this track at the provided\n    destination time and return it. When the type of the clip and the type of the\n    track are incompatible, a runtime error is raised.\n\n    C++ signature :\n        TWeakPtr<TPyHandle<AClip>> duplicate_clip_to_arrangement(TTrackPyHandle,TPyHandle<AClip>,double)"
     },
@@ -8907,7 +8992,7 @@
      "doc": "Get data for the given key, that was previously stored using set_data.\n\n    C++ signature :\n        boost::python::api::object get_data(TTrackPyHandle,TString,boost::python::api::object)"
     },
     "insert_device": {
-     "signature": "insert_device( (Track)arg1, (str)DeviceName [, (int)DeviceIndex=-1]) -> LomObject :",
+     "signature": "insert_device( (Track)arg1, (str)DeviceName [, (int)DeviceIndex=-1]) -> LomObject.LomObject :",
      "parameters": {
       "required": [
        [
@@ -8923,7 +9008,7 @@
         "-1"
        ]
       ],
-      "returns": "LomObject"
+      "returns": "LomObject.LomObject"
      },
      "doc": "Add a device at a given index in the 'devices' list. At end if -1.\n\n    C++ signature :\n        TWeakPtr<TPyHandleBase> insert_device(TTrackPyHandle,std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> [,int=-1])"
     },
@@ -9164,12 +9249,12 @@
      "list:?"
     ],
     "view": [
-     "child:Track.View"
+     "child:Track.Track.View"
     ]
    },
    "instances_read": 7
   },
-  "Track.View": {
+  "Track.Track.View": {
    "properties": {
     "canonical_parent": {
      "set": false,
@@ -9194,7 +9279,7 @@
    },
    "functions": {
     "select_instrument": {
-     "signature": "select_instrument( (View)arg1) -> bool :",
+     "signature": "select_instrument( (Track.View)arg1) -> bool :",
      "parameters": {
       "required": [],
       "optional": [],
@@ -9457,11 +9542,11 @@
    },
    "functions": {
     "add_parameter_to_modulation_matrix": {
-     "signature": "add_parameter_to_modulation_matrix( (WavetableDevice)self, (DeviceParameter)parameter) -> int :",
+     "signature": "add_parameter_to_modulation_matrix( (WavetableDevice)self, (DeviceParameter.DeviceParameter)parameter) -> int :",
      "parameters": {
       "required": [
        [
-        "DeviceParameter",
+        "DeviceParameter.DeviceParameter",
         "parameter",
         null
        ]
@@ -9507,11 +9592,11 @@
      "doc": "Get the value of a modulation amount for the given target-source connection.\n\n    C++ signature :\n        float get_modulation_value(TWavetableDevicePyHandle,int,int)"
     },
     "is_parameter_modulatable": {
-     "signature": "is_parameter_modulatable( (WavetableDevice)self, (DeviceParameter)parameter) -> bool :",
+     "signature": "is_parameter_modulatable( (WavetableDevice)self, (DeviceParameter.DeviceParameter)parameter) -> bool :",
      "parameters": {
       "required": [
        [
-        "DeviceParameter",
+        "DeviceParameter.DeviceParameter",
         "parameter",
         null
        ]

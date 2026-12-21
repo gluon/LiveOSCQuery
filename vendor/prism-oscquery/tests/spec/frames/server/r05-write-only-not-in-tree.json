@@ -1,0 +1,16 @@
+{
+  "frame": 1,
+  "id": "r05-write-only-not-in-tree",
+  "rule": "R5",
+  "title": "The value of a write-only parameter is not in the tree",
+  "role": "server",
+  "kind": "case",
+  "tree": {
+    "/wo": {"TYPE": "f", "ACCESS": 2, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/wo", "expect": {"status": 200, "body_lacks": ["\"VALUE\""]}},
+    {"peer": "a", "do": "http_get", "target": "/", "expect": {"status": 200, "json": {"CONTENTS": {"wo": {"FULL_PATH": "/wo"}}}}}
+  ]
+}

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>One listener for both trees</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#diagram { width: 860px; }
+.flow { display: grid; grid-template-columns: 340px 60px 200px 60px 1fr; align-items: center; }
+.flow .b { margin: 0; }
+.flow .b .d, .flow .b .m { display: block; margin-top: 2px; }
+.flow .b .m { font-size: 11px; color: var(--muted); }
+.clients .b + .b { margin-top: 10px; }
+.foot { margin-top: 14px; }
+</style></head><body><main id="diagram">
+
+<div class="flow">
+ <div class="clients">
+  <!-- any OSCQuery client, outside this repository -->
+  <div class="b"><span class="p">Client A</span><span class="m">/tracks/1/volume</span></div>
+  <!-- any OSCQuery client, outside this repository -->
+  <div class="b"><span class="p">Client B</span><span class="m">/live/tracks/0/mixer_device/<wbr>volume/display_value</span></div>
+ </div>
+ <div class="link"><div class="ar both"></div></div>
+ <!-- app/server.py (LiveServer) and app/live.py (LiveSide): Node.wanted, one listener per property -->
+ <div class="b key"><span class="p">LiveOSCQuery</span><span class="d">one listener in Live</span></div>
+ <div class="link"><div class="ar both"></div></div>
+ <!-- no module: Live, the first track's volume -->
+ <div class="b"><span class="p">Live</span><span class="d">track 1's volume</span></div>
+</div>
+
+<div class="note foot">Two addresses, one value: each change reaches both clients.</div>
+
+</main></body></html>

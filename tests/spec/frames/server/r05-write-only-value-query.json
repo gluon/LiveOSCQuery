@@ -1,0 +1,14 @@
+{
+  "frame": 1,
+  "id": "r05-write-only-value-query",
+  "rule": "R5",
+  "title": "The value of a write-only parameter is not given by ?VALUE",
+  "role": "server",
+  "tree": {
+    "/wo": {"TYPE": "f", "ACCESS": 2, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"},
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/wo?VALUE", "expect": {"status": [200, 204], "body_lacks": ["0.5"]}}
+  ]
+}

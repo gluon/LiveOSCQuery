@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r08-client-name-in-peers",
+  "rule": "R8",
+  "title": "?PEERS lists a client under the name it gave, what it listens to and the ports it declared",
+  "role": "server",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "CLIENT_NAME", "DATA": "spec-a"}},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"peer": "a", "do": "udp_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "START_OSC_STREAMING", "DATA": {"LOCAL_SERVER_PORT": "${a.udp_port}", "LOCAL_SENDER_PORT": "${a.udp_port}"}}},
+    {"wait_ms": 300},
+    {"peer": "b", "do": "http_get", "target": "/?PEERS", "expect": {"status": 200, "json": {"CLIENTS": [{"NAME": "spec-a", "LISTEN": ["/f"], "OSC_PORT": "${a.udp_port}", "SENDER_PORT": "${a.udp_port}"}]}}},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "CLIENT_NAME", "DATA": "spec-a2"}},
+    {"wait_ms": 300},
+    {"peer": "b", "do": "http_get", "target": "/?PEERS", "expect": {"status": 200, "json": {"CLIENTS": [{"NAME": "spec-a2"}]}, "body_lacks": ["\"spec-a\""]}}
+  ]
+}

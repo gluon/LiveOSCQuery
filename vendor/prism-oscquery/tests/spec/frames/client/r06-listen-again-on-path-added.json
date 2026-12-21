@@ -1,0 +1,28 @@
+{
+  "frame": 1,
+  "id": "r06-listen-again-on-path-added",
+  "rule": "R6",
+  "title": "The client listens again to an address it follows when PATH_ADDED says its node is back",
+  "role": "client",
+  "note": "The server forgot who listened to the node when it removed it (server/r06-removed-node-loses-listeners).",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}},
+    "bare_value_answers": true
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/f"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}, "within_ms": 2000},
+    {"wait_ms": 1500},
+    {"device": "drain"},
+    {"device": "send_text", "json": {"COMMAND": "PATH_REMOVED", "DATA": "/f"}},
+    {"wait_ms": 300},
+    {"device": "send_text", "json": {"COMMAND": "PATH_ADDED", "DATA": "/f"}},
+    {"wait_ms": 300},
+    {"client": "expect", "address": "/f", "value": [0.5], "within_ms": 2000},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}, "within_ms": 3000}
+  ]
+}

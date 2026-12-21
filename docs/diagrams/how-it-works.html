@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>How LiveOSCQuery works</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#diagram { width: 880px; }
+.grid { display: grid; grid-template-columns: 300px 1fr 230px; }
+.wire { align-self: end; padding-bottom: 12px; gap: 16px; }
+.under { display: grid; grid-template-columns: 300px 1fr 230px; }
+.under > div { display: flex; justify-content: center; align-items: center; gap: 10px; height: 52px; }
+.under .av { height: 30px; margin: 0; }
+.mdns { text-align: center; }
+</style></head><body><main id="diagram">
+
+<div class="grid">
+
+ <!-- Ableton Live, with the control surface script it loads -->
+ <div class="c accent"><div class="t">Ableton Live</div>
+  <!-- no module: Live's own objects, read and written through Live's Python API (app/lom.py, app/live.py) -->
+  <div class="b row"><span class="p">Your set</span></div>
+  <div class="av both"></div>
+  <!-- __init__.py (the ControlSurface Live loads), app/main.py (App) -->
+  <div class="c inner"><div class="t">LiveOSCQuery script</div>
+   <!-- app/server.py (LiveServer), on the bundled OSCQuery library in vendor/ -->
+   <div class="b key row"><span class="p">OSCQuery server</span><span class="d">ports 7120, 7121</span></div>
+  </div>
+ </div>
+
+ <!-- the three ways a client talks to the server -->
+ <div class="link wire">
+  <div><div class="lt"><b>HTTP</b>: the tree</div><div class="ar both"></div></div>
+  <div><div class="lt"><b>WebSocket</b>: live changes</div><div class="ar both"></div></div>
+  <div><div class="lt"><b>OSC</b>: writes</div><div class="ar left"></div></div>
+ </div>
+
+ <!-- programs outside this repository -->
+ <div class="c"><div class="t">Clients</div>
+  <!-- not in this repository: Max with the ossia package -->
+  <div class="b row"><span class="p">Max</span></div>
+  <!-- not in this repository -->
+  <div class="b row"><span class="p">TouchDesigner</span></div>
+  <!-- not in this repository -->
+  <div class="b row"><span class="p">OSCQuery Inspector</span></div>
+  <!-- not in this repository: the bundled Python client, or any other -->
+  <div class="b row"><span class="p">any OSCQuery client</span></div>
+ </div>
+</div>
+
+<div class="under">
+ <div><div class="av"></div><span class="lab">announces</span></div>
+ <div></div>
+ <div><div class="av up"></div><span class="lab">finds it</span></div>
+</div>
+
+<!-- the bundled library's announcement, through vendor/zeroconf -->
+<div class="b mdns"><span class="p">mDNS</span><span class="d">&nbsp;&nbsp;found by its name, <code>LiveOSCQuery</code>: no address to type</span></div>
+
+</main></body></html>

@@ -27,15 +27,17 @@ import threading
 import time
 import traceback
 
-from . import logs
+from . import logs, schema
 from .commands import Commands
+from .introspect import live_version
 from .live import LiveSide
 from .lom import Model
 from .paths import ROOT
 from .server import LiveServer
+from .settings import DEFAULTS, VERSION
 
-NAME = "LiveOSCQuery"
-HTTP_PORT, OSC_PORT = 7120, 7121
+NAME = DEFAULTS["name"]
+HTTP_PORT, OSC_PORT = DEFAULTS["http_port"], DEFAULTS["osc_port"]
 RETRY = 2.0                 # seconds between two attempts to open the ports
 SAMPLES = 4096
 PUMP_MS = 5                 # interval of the pump's Live.Base.Timer; it fires at most about 100 times a second
@@ -59,14 +61,17 @@ def song_of(host):
 
 
 class App:
-    def __init__(self, host, name=NAME, http_port=HTTP_PORT, osc_port=OSC_PORT, listen="", folder=ROOT):
+    def __init__(self, host, name=NAME, http_port=HTTP_PORT, osc_port=OSC_PORT, listen="", folder=ROOT,
+                 track_guid=True):
         self.host = host
         self.log = host.log
+        self.log(f"LiveOSCQuery {VERSION}")
         self.song = song_of(host)
         self.logs = logs.Bridge(host.log).install()
         self.inbox = queue.SimpleQueue()
         self.server = LiveServer(name, self.inbox, http_port=http_port, osc_port=osc_port, listen=listen)
-        self.model = Model(self.song, self.log, step=self._step_of(folder))
+        self.model = Model(self.song, self.log, step=self._step_of(folder), live=live_version(),
+                           guids=schema.Guids(write=track_guid))
         self.live = LiveSide(self.model, self.server, self.log, self.inbox)
         try:
             batch = self.model.build()
@@ -205,6 +210,7 @@ class App:
             "dequeued_to_applied": _summary([p - d for a, f, d, p in lat]),
         }
         return {
+            "version": VERSION,
             "uptime_s": time.perf_counter() - self.started,
             "serving": self.server.owner is not None,
             "announced": self.server.announced,
@@ -220,11 +226,12 @@ class App:
             "listener_add": _summary(list(self.live.listen_times)),
             "poll_cycle": _summary(list(self.live.poll_cycles)),
             "tree": self.model.counts(),
+            "guids_written": self.model.guids.written if self.model.guids else 0,
             "server_tree_batches": [{"leaves": n, "ms": s * 1000} for n, s in list(self.server.tree_times)[-10:]],
             "server_leaves": len(self.server.leaves),
             "server": dict(self.server.stats),
             "live": dict(self.live.counts),
-            "listened_addresses": len(self.server.core.refs),
+            "listened_addresses": len(self.server.core.listeners),
             "http_answering": self.server.answering,
             "live_listeners": self.live.listening,
             "polled": self.live.polling,

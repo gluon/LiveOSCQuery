@@ -15,7 +15,9 @@ def par(address, name="N", page="P"):
 
 
 def tree_texts(server):
-    return [json.loads(a.text) for a in server.flush_out() if hasattr(a, "text")]
+    """The commands sent, but the PATH_CHANGED that ends each batch (test_path_changed.py)."""
+    return [t for t in (json.loads(a.text) for a in server.flush_out() if hasattr(a, "text"))
+            if t["COMMAND"] != "PATH_CHANGED"]
 
 
 def texts_for(server, pars):

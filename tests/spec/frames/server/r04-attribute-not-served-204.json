@@ -1,0 +1,17 @@
+{
+  "frame": 1,
+  "id": "r04-attribute-not-served-204",
+  "rule": "R4",
+  "title": "An attribute of the proposal that the server does not serve: 204 and no body",
+  "role": "server",
+  "note": "Each attribute is asked only of a server that does not declare it in EXTENSIONS.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/f?TAGS", "when": {"extension": "TAGS", "is": false}, "expect": {"status": 204, "body": "empty"}},
+    {"peer": "a", "do": "http_get", "target": "/f?OVERLOADS", "when": {"extension": "OVERLOADS", "is": false}, "expect": {"status": 204, "body": "empty"}},
+    {"peer": "a", "do": "http_get", "target": "/f?HTML", "when": {"extension": "HTML", "is": false}, "expect": {"status": 204, "body": "empty"}},
+    {"peer": "a", "do": "http_get", "target": "/f?UNIT", "when": {"extension": "UNIT", "is": false}, "expect": {"status": 204, "body": "empty"}}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "frame": 1,
+  "id": "r01-json-write-no-echo",
+  "rule": "R1",
+  "title": "A value written as JSON in a text frame does not come back to its writer",
+  "role": "server",
+  "kind": "case",
+  "note": "Writing a value as JSON in a text frame is not in the proposal. A server that ignores such a frame passes; one that applies it must treat it as any other write.",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "ws_text", "json": {"/f": 0.25}},
+    {"peer": "a", "do": "expect_no_osc", "address": "/f", "for_ms": 400}
+  ]
+}

@@ -8,6 +8,7 @@ import contextlib
 import hashlib
 import http.server
 import json
+import logging
 import re
 import socket
 import threading
@@ -121,6 +122,39 @@ def test_pulses_go_both_ways(server, client):
     time.sleep(0.05)
     client.pulse("/a/go")
     assert until(lambda: device_side == [()])
+    for _ in range(20):
+        server.pulse("/a/go")
+    assert until(lambda: client_side == [()] * 20)
+    time.sleep(0.1)
+    assert client_side == [()] * 20 and client.get("/a/go") is None
+
+
+def test_the_pulses_of_one_tick_of_the_device_all_reach_the_client_in_order():
+    s = OscQueryServer("dev", http_port=0, osc_port=0, listen="localhost", announce=False)
+    s.add_pulse("/p/a")
+    s.add_pulse("/p/b")
+    s.add_int("/fire", 0, min=0, max=100)
+    order = ["/p/a" if i % 3 else "/p/b" for i in range(20)]
+
+    def fire(address, values):                  # on the device's thread: the 20 leave in the same tick
+        for a in order:
+            s.pulse(a)
+    s.on_change("/fire", fire)
+    with s.start():
+        c = OscQueryClient(host="127.0.0.1", port=s.http_port, name="py").start()
+        try:
+            assert c.wait_connected(4)
+            every, only_a = [], []
+            c.on_change(lambda address, values: every.append((address, values)))
+            c.on_change("/p/a", lambda address, values: only_a.append(values))
+            time.sleep(0.1)
+            c.set("/fire", 1)
+            assert until(lambda: len(every) >= 20)
+            time.sleep(0.1)
+            assert every == [(a, ()) for a in order]
+            assert only_a == [()] * order.count("/p/a")
+        finally:
+            c.close()
 
 
 def test_the_device_sees_the_name_of_the_client(server, client):
@@ -402,8 +436,37 @@ def recv_exact(conn, n):
     return data
 
 
-def answer_pings(conn, pongs):
-    """Answer the first `pongs` pings of a WebSocket client, read the rest."""
+def answer_pings(conn, pongs, late=None, talk=None):
+    """Answer the first `pongs` pings of a WebSocket client, read the rest.
+    `late`: the pings after the first are answered too, each `late` seconds
+    after it came. `talk`: a value frame for /a every `talk` seconds."""
+    send = threading.Lock()
+    gone = threading.Event()
+
+    def out(frame):
+        with send:
+            if not gone.is_set():
+                conn.sendall(frame)
+
+    def chatter():
+        n = 0
+        while not gone.wait(talk):
+            n += 1
+            data = encode_message("/a", [float(n % 10)])
+            try:
+                out(bytes([0x82, len(data)]) + data)
+            except OSError:
+                return
+
+    def pong_later(data):
+        if not gone.wait(late):
+            try:
+                out(bytes([0x8a, len(data)]) + data)
+            except OSError:
+                pass
+
+    if talk is not None:
+        threading.Thread(target=chatter, daemon=True).start()
     try:
         while True:
             head = recv_exact(conn, 2)
@@ -414,16 +477,23 @@ def answer_pings(conn, pongs):
                 size = int.from_bytes(recv_exact(conn, 8), "big")
             mask = recv_exact(conn, 4)
             data = bytes(b ^ mask[i % 4] for i, b in enumerate(recv_exact(conn, size)))
-            if head[0] & 0x0f == 9 and pongs > 0:
+            if head[0] & 0x0f != 9:
+                continue
+            if pongs > 0:
                 pongs -= 1
-                conn.sendall(bytes([0x8a, len(data)]) + data)
+                out(bytes([0x8a, len(data)]) + data)
+            elif late is not None:
+                threading.Thread(target=pong_later, args=(data,), daemon=True).start()
     except OSError:
         pass
+    finally:
+        gone.set()
 
 
 @contextlib.contextmanager
-def a_device(pongs):
-    """A device whose WebSocket answers `pongs` pings, then none."""
+def a_device(pongs, late=None, talk=None):
+    """A device whose WebSocket answers `pongs` pings, then none (or each
+    `late` seconds late), and sends a value every `talk` seconds."""
     listener = socket.create_server(("127.0.0.1", 0))
     held = []
 
@@ -443,7 +513,7 @@ def a_device(pongs):
                 conn.sendall(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                               f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
                 held.append(conn)
-                threading.Thread(target=answer_pings, args=(conn, pongs), daemon=True).start()
+                threading.Thread(target=answer_pings, args=(conn, pongs, late, talk), daemon=True).start()
                 continue
             info = {"NAME": "mute", "OSC_PORT": 9, "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"OSC_STREAMING": True}}
             body = json.dumps(info if "HOST_INFO" in head.split("\r\n")[0] else TREE).encode()
@@ -475,15 +545,112 @@ def test_a_device_that_stops_answering_pings_is_noticed(quick_keepalive):
             c.close()
 
 
-def test_a_device_that_never_answers_pings_is_kept(quick_keepalive):
-    """Answering them is the device's business: silence alone proves nothing."""
+def test_a_device_that_never_answers_pings_and_sends_nothing_is_closed(keepalive_015, caplog):
+    """R16 (D-0113): no exception for a device that never answered a ping.
+    Nothing comes from it, neither a pong nor a value: the client closes after
+    KEEPALIVE_TIMEOUT, counted from the opening, not before."""
+    caplog.set_level(logging.INFO)
     with a_device(pongs=0) as port:
         c = OscQueryClient(host="127.0.0.1", port=port).start()
         try:
             assert c.wait_connected(4)
-            for _ in range(50):             # past the close of the connection, which takes 1 s
-                assert c.state == "connected"
-                time.sleep(0.05)
+            t0 = time.time()
+            assert until(lambda: c.last_close is not None, 4)
+            assert (c.last_close.by, c.last_close.code) == ("client", 1011)
+            assert c.last_close.reason == "nothing came from the device in 0.3 s"
+            said = [r.created for r in caplog.records if r.getMessage() == c.last_close.reason]
+            assert len(said) == 1
+            assert 0.1 <= said[0] - t0 <= 0.7
+        finally:
+            c.close()
+
+
+def test_a_device_that_never_answers_pings_but_sends_values_is_kept(keepalive_015):
+    """R16 (D-0113): any frame from the device counts as an answer, even from
+    one that answers no ping at all."""
+    with a_device(pongs=0, talk=0.02) as port:
+        c = OscQueryClient(host="127.0.0.1", port=port).start()
+        try:
+            assert c.wait_connected(4)
+            assert stays_connected(c, 2.0)
+            assert c.last_close is None
+        finally:
+            c.close()
+
+
+def test_the_pings_a_talking_device_never_answers_do_not_pile_up(keepalive_015):
+    """Kept by its values, it answers no ping: a ping older than the timeout is
+    forgotten, so at most KEEPALIVE_TIMEOUT / KEEPALIVE + 1 of them wait."""
+    with a_device(pongs=0, talk=0.02) as port:
+        c = OscQueryClient(host="127.0.0.1", port=port).start()
+        try:
+            assert c.wait_connected(4)
+            assert stays_connected(c, 2.0)          # about twenty pings sent
+            ws = c._ws.ws
+            assert 2 <= len(ws.pending_pings) <= 4
+        finally:
+            c.close()
+
+
+@pytest.fixture
+def keepalive_015(monkeypatch):
+    """KEEPALIVE_TIMEOUT three times KEEPALIVE, as 15 s and 5 s."""
+    monkeypatch.setattr(net_client, "KEEPALIVE", 0.1)
+    monkeypatch.setattr(net_client, "KEEPALIVE_TIMEOUT", 0.3)
+
+
+def stays_connected(c, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if c.state != "connected":
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def test_an_idle_device_that_answers_its_pings_is_kept(keepalive_015):
+    """D-0113 (JB, A): the device sends nothing but its pongs; each one is a
+    frame from it, and it is kept."""
+    with a_device(pongs=10**6) as port:
+        c = OscQueryClient(host="127.0.0.1", port=port).start()
+        try:
+            assert c.wait_connected(4)
+            assert stays_connected(c, 2.0)          # past six times KEEPALIVE_TIMEOUT
+            assert c.last_close is None
+        finally:
+            c.close()
+
+
+def test_a_busy_device_whose_pongs_come_late_is_kept(keepalive_015):
+    """D-0113 (JB, A): any frame from the device counts as an answer. Its
+    pongs come 1 s late, behind its backlog, while its values keep coming."""
+    with a_device(pongs=1, late=1.0, talk=0.02) as port:
+        c = OscQueryClient(host="127.0.0.1", port=port).start()
+        try:
+            assert c.wait_connected(4)
+            assert stays_connected(c, 2.5)
+            assert c.last_close is None
+        finally:
+            c.close()
+
+
+def test_a_device_that_sends_nothing_for_the_timeout_is_closed(keepalive_015, caplog):
+    """D-0113 (JB, A): it answered one ping, then nothing comes from it, neither
+    a pong nor a value: the client closes after KEEPALIVE_TIMEOUT, not before."""
+    caplog.set_level(logging.INFO)
+    with a_device(pongs=1) as port:
+        c = OscQueryClient(host="127.0.0.1", port=port).start()
+        try:
+            assert c.wait_connected(4)
+            t0 = time.time()
+            assert until(lambda: c.last_close is not None, 4)
+            assert (c.last_close.by, c.last_close.code) == ("client", 1011)
+            assert c.last_close.reason == "nothing came from the device in 0.3 s"
+            # decided when the reason is logged; the close then waits for the device's frame
+            said = [r.created for r in caplog.records if r.getMessage() == c.last_close.reason]
+            assert len(said) == 1
+            # the pong came about KEEPALIVE after the opening, the silence is counted from it
+            assert 0.2 <= said[0] - t0 <= 0.8
         finally:
             c.close()
 

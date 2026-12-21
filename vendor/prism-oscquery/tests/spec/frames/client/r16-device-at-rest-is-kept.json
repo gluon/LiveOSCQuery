@@ -1,0 +1,19 @@
+{
+  "frame": 1,
+  "id": "r16-device-at-rest-is-kept",
+  "rule": "R16",
+  "title": "A device that sends nothing and answers the pings is pinged every 5 s and kept",
+  "role": "client",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "LISTEN": true, "PATH_ADDED": true}}
+  },
+  "steps": [
+    {"client": "connect"},
+    {"device": "expect_ws_ping", "within_ms": 7000},
+    {"device": "expect_ws_ping", "within_ms": 7000},
+    {"device": "expect_ws_open", "for_ms": 12000}
+  ]
+}

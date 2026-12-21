@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r02-crossing-burst",
+  "rule": "R2",
+  "title": "After two writes that cross a value of the server, the writer and the server hold the same value",
+  "role": "server",
+  "kind": "case",
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"wait_ms": 200},
+    {"host": "set", "address": "/f", "value": [0.75]},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6600002c6600003f400000", "within_ms": 1000},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6600002c6600003e800000"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f6600002c6600003e000000"},
+    {"expect_converged": {"address": "/f", "peers": ["a"], "for_ms": 600}},
+    {"host": "expect", "address": "/f", "value": [0.125], "within_ms": 1000}
+  ]
+}
