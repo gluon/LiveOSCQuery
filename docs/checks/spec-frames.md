@@ -47,7 +47,7 @@ any other frame fails, or if a listed one passes.
 
 ## Results
 
-On the Mac, 2026-12-20 at 19:18, commit `730616e`, under the bench lock
+On the Mac, 2026-12-20 at 19:18, commit `b87998e`, under the bench lock
 (`verrou.sh`, class mesure, held 19:18 to 19:20): the whole unit suite, 197
 tests OK in 29.8 s; then `tools/spec_frames.py` on the 49 server frames, then
 once per mutant. The same figures on a development machine (Linux) before.

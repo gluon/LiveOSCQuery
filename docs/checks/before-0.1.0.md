@@ -95,12 +95,12 @@ Mac once the set is open.
 5. Expected for 0.1.0: the README's Performance figures replaced by these,
    and in the properties bench, the writer's late own values counted.
 
-Two more runs of the phase 1 bench alone, 2026-12-21, commit `dc0ccc5`,
+Two more runs of the phase 1 bench alone, 2026-12-21, commit `39b7ed5`,
 on a copy of the base set, nobody else connected, under the lock: 8 of 8
 criteria each, the second client 25 changes of 25, A to B 71.8 and 60.3 ms at
 the median (111.2 and 80.9 at the 95th percentile), no 1006 left out.
 
-What the run of 2026-12-20 found: `fbd9c77`, prism-oscquery 0.6.3, Live
+What the run of 2026-12-20 found: `2e910ce`, prism-oscquery 0.6.3, Live
 12.4.16 opened by the run on a copy of the base set (31,487 leaves), nobody
 at the Mac, on mains power, under the lock from 09:51 to 10:43. The JSON of
 each run is in `bench/out/`, stamped `20261220`.
@@ -203,7 +203,7 @@ mains power, under the lock from 10:51 to 11:07. Live 12.4.16 on a copy of
 the base set, first with prism-oscquery 0.6.3 (not released: the local
 branch `prism/0.6.3`, `72e834e`, of its own repository, which has the fix
 above; this repository's local branch `void/trial-core-0.6.3`, 185 tests
-passed), then on 0.5.3 (`ba055d6`). Each run: `bench/phase2.py load`, then
+passed), then on 0.5.3 (`3471336`). Each run: `bench/phase2.py load`, then
 clients by port and by name, then a reload of the script and
 `phase3-network --simulate`, each followed by a client by name.
 

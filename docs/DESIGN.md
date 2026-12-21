@@ -105,7 +105,7 @@ A threshold that cannot be met is reported with its measurement and a proposal, 
 
 ### Phase 4, publication of 0.1.0
 
-Starts from `main` at `997920f`. The repository stays private: Julien Bayle switches it to public and publishes the release himself, after his checks by hand. Done when:
+Starts from `main` at `920fdd7`. The repository stays private: Julien Bayle switches it to public and publishes the release himself, after his checks by hand. Done when:
 
 - Install from the README alone, for someone who has never seen the project: requirements (macOS; Live 12.4.6 tested, earlier versions of Live 12 not tested; Windows not tested); download; the exact folder, `~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery`; restarting Live; choosing LiveOSCQuery as a control surface, input and output set to None; the macOS firewall prompt; checking that it works (a client that finds `LiveOSCQuery` by name, or `http://localhost:7120/?HOST_INFO` in a browser); updating; uninstalling; troubleshooting (where Log.txt is and which lines to look for, a port in use, the firewall, a network change, two Lives on one network).
 - Settings without editing Python, in one documented file that an update does not overwrite: the device name, the ports, and network access. Network access is open to the network by default; a setting accepts only this machine. Each setting is proven in Live.

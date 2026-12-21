@@ -132,7 +132,7 @@ before them, pid 36330, was not touched.
 
 ### 2026-12-21: passed on a new small set, on 0.6.3; the large set not run
 
-Live 12.4.16, prism-oscquery 0.6.3, commit `281ef04` of `void/release-0.1.0`,
+Live 12.4.16, prism-oscquery 0.6.3, commit `3e443f0` of `void/release-0.1.0`,
 Max 9.2.1 with the package ossia-prism 2.1.0+prism.23. Nobody at the Mac
 (Julien Bayle away, on request), under the bench lock as a measurement.
 The set: a copy of Julien Bayle's default template, as File > New gives it
