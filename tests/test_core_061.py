@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """What prism-oscquery 0.6.1 changed under this server.
 
 A client that reads each value again behind its LISTEN (the core's

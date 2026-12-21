@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The model and Live's side against a few fake Live objects: what is
 listened stays with the object when it moves, and goes with it.
 

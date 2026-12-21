@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Phase 2 acceptance bench (docs/DESIGN.md), from prism-oscquery's Python client.
 
     .venv/bin/python bench/phase2.py properties [--prefix /tracks/0]   every written and every listened property

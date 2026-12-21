@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 # Point 4, step 1: rebuild the object model table in the Live that is running,
 # then check that scale_name publishes the names Live takes.
 #

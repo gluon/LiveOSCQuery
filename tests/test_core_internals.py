@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Every internal of prism-oscquery this project touches, pinned.
 
 app/server.py publishes Live's tree through the core's own tables instead of

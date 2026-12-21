@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Live's side: what the server asks of Live, done on Live's thread only.
 
 At each tick, LiveSide drains what the server's thread asked for, in this

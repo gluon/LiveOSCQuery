@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Commands for development, run on Live's thread: python3 tools/live.py exec.
 
 tools/live.py writes .command, JSON {"id", "code"}, at the root of this

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """LiveOSCQuery: Ableton Live's object model as an OSCQuery server.
 
 This is the entry point Live loads: a control surface that runs the package

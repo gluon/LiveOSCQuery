@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Find the device by name over mDNS, connect, LISTEN, and see a value change.
 
     python3 tools/check_discovery.py [--name LiveOSCQuery] [--address /tempo] [--json]

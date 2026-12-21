@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The common address schema of the DAW servers, beside Live's object model.
 
 The object model is served complete under /live (app/lom.py). Beside it, at

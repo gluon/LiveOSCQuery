@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The automated step 4: its patch, and how it reads Log.txt and the patch's record.
 
     .venv/bin/python -m unittest discover tests

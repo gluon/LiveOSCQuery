@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 # Render the diagrams of docs/diagrams/*.html to docs/img/<name>.png and
 # docs/img/<name>-dark.png, at deviceScaleFactor 2: the light one with the
 # page's light colours, the dark one with prefers-color-scheme: dark.

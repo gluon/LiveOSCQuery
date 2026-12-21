@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The version, and the settings a user changes without editing Python.
 
 The settings are one JSON file outside the script's folder, so that replacing

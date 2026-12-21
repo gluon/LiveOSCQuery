@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Point 4, step 4, automated: a Max client against Live, with nobody in Max.
 
     .venv/bin/python tools/step4_max_auto.py --dry-run

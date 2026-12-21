@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The README lists what app/descriptions.py leaves out or calls with defaults.
 
     .venv/bin/python -m unittest discover tests

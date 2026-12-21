@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """What a core client does while it connects, line by line, to a file as it goes.
 
     watch = Watch(client, path)     # before client.start()

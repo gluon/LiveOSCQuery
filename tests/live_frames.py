@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The frames of the PRISM OSCQuery specification, replayed against LiveServer.
 
 tests/spec/ is a pinned copy of spec/frames of libossia PRISM (SPEC says which

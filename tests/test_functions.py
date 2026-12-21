@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The functions of app/lom_table.json, as the adapter publishes them.
 
     .venv/bin/python -m unittest discover tests

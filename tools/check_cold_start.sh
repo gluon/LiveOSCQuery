@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 # Does a cold start publish the whole tree, without touching the control surface?
 #
 #   tools/check_cold_start.sh              both cases, 3 runs each (quits and reopens Live 6 times)

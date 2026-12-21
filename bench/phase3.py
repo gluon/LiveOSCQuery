@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Phase 3 bench (docs/DESIGN.md, hardening).
 
     .venv/bin/python bench/phase3.py echo                 drag /tempo at 60 Hz; a write of 1200

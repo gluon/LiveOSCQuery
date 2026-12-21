@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Run app/ outside Live, against a fake song, for development and the bench.
 
     python3 tools/fake_live.py --name LiveOSCQuery-fake --http-port 7130 --osc-port 7131 \

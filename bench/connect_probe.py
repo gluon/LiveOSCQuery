@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """One core client connecting to the device, and everything it did, said.
 
     .venv/bin/python bench/connect_probe.py --device LiveOSCQuery --wait 180

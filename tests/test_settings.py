@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The settings file and the version: read without Live.
 
     .venv/bin/python -m unittest discover tests

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The OSCQuery server: prism-oscquery's server, with what Live needs.
 
 prism_oscquery.net.OscQueryServer serves the address space on its own thread.

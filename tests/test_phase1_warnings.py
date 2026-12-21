@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Criterion 8 of bench/phase1.py, "no freeze and no exception", outside Live:
 a WebSocket of the bench's own clients lost without a closing frame (1006) is
 left out (Julien Bayle, 2026-12-21, docs/decisions.md); every other error

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The address space as Live's object model: one generic adapter over the
 table of app/lom_table.json.
 
