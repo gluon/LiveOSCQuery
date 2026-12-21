@@ -270,7 +270,8 @@ needs nobody and goes before or after, never during.
 4. Alone: Ctrl-C in the lock's terminal.
 
 2026-12-21, on 0.6.3, nobody at the Mac: step 2 passed; step 3 not run, Live
-not having quit before it ([max.md](max.md)).
+not having quit before it. The same day, Julien Bayle at the Mac: step 3 NOT
+PASSED, the client refusing a tree over 268,435,456 bytes ([max.md](max.md)).
 
 ## 4. The Inspector, about 30 minutes
 
@@ -279,6 +280,11 @@ in that order, by hand, with the OSCQuery Inspector. Section 7b now expects
 `guid_from_file` and a counted change before the save (step 6). Alone (not
 in the pass above), hold the lock as section 3 does, 60 minutes, and Ctrl-C
 in its terminal at the end.
+
+2026-12-21, on 0.6.3, Julien Bayle at the Mac: sections 0, 2, 3, 5, 7b and 9
+passed, section 3 with a note on the Inspector; section 4 NOT PASSED (values
+lost on the way, no function called); section 6 NOT PASSED, a gap named for
+0.1.0 and treated after ([../acceptance.md](../acceptance.md), Record).
 
 ## 5. TouchDesigner, about 30 minutes
 

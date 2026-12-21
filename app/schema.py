@@ -301,8 +301,9 @@ class Guids:
     again when the set is opened.
 
     A guid is written only by ensure(), which runs when a client reads
-    /tracks/<n>/guid by its own address (GET ?VALUE): loading a set, reading
-    a container or listening writes nothing. A track whose stored guid
+    /tracks/<n>/guid by its own address (GET ?VALUE, or GET of the node, whose
+    JSON carries the value): loading a set, reading a container or listening
+    writes nothing. A track whose stored guid
     another track already holds (Live copies set_data with a duplicated
     track) is given a new one, the first time it is read; the track that
     held it first keeps it.

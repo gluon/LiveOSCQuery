@@ -154,3 +154,28 @@ The set: a copy of Julien Bayle's default template, as File > New gives it
   `AddOns: process stopped` at 03:33:22. It quit at 09:00:03, not by the
   script. Whether Live showed a dialog was not seen. Its dialogs are
   answered by Julien Bayle only, so the large set waits for Julien Bayle.
+
+### 2026-12-21: NOT PASSED on a copy of a large set, on 0.6.3
+
+Live 12.4.16, prism-oscquery 0.6.3, the same Max and package. Julien Bayle at
+the Mac, under the bench lock as a measurement. The set: a copy of one of his
+sets, 26 tracks, 127 Max for Live devices; the tree is 98,335 containers,
+1,052,315 properties and 300,484 functions, built in 7.5 s; 1,353,546 leaves
+served, 268,832,046 bytes for `/`.
+
+- `tools/step4_max_auto.py`, 11:15: NOT PASSED, exit 1. The client found the
+  device by name, then never built the tree. Max's console, many times: "the
+  body is larger than 268435456 bytes", then "the tree ... is larger than
+  268435456 bytes: not built", and once "Host not found (authoritative)".
+- What the device saw, 11:15:20 to 11:23:37: 37 connections, 32 full reads of
+  `/`, each answered `200`, none with `If-None-Match`, and 37 lines "lost
+  without a closing frame (1006)". No traceback. Live at 88 to 146 % of a
+  core and 14.8 to 16 GB while the client tried.
+- A second run at 11:30 gave the same; its Max was found reading `/` about
+  every 13 s 55 minutes later, and quit by Julien Bayle.
+- Not checked, then: whether this client reads the tree again at every
+  structure change (step 2's question), since it never held one.
+- Named a defect for 0.1.0 by Julien Bayle: the time and the size this
+  client needs on a tree of 1.35 million leaves. The limit of 268,435,456
+  bytes is the client's; the size is the device's.
+

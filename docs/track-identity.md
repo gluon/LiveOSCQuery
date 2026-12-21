@@ -8,8 +8,9 @@ they were weighed.
 ## What LiveOSCQuery did when this was written
 
 `/tracks/<n>/guid` is stored on the track with `Track.set_data`
-(`liveoscquery.guid`) the first time a client reads that address with
-`GET ?VALUE` (`app/schema.py`, `Guids.ensure`). Nothing else stores it:
+(`liveoscquery.guid`) the first time a client reads that address by itself, with `GET ?VALUE` or a
+`GET` of the node, whose JSON carries the value (`app/schema.py`,
+`Guids.ensure`; the second seen on 2026-12-21). Nothing else stores it:
 not loading a set, not reading the tree, not a `LISTEN`.
 
 ## What Live did
