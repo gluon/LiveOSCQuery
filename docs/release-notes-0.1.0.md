@@ -95,6 +95,14 @@ the 64-track set that day, before its release, with the same code.
   write to the second client. SAVE.1 and SAVE.2 noted as before: Live does
   not count a rename through the API ([checks/offline.md](checks/offline.md),
   Run so far).
+- Session 3, Max, step 1 on 0.6.3: `tools/step4_max_auto.py` on a new small
+  set passed, 2026-12-21, commit `281ef04`, nobody at the Mac: found by
+  name, listened, wrote, followed Live ([checks/max.md](checks/max.md)).
+- Session 6.1, a real network change on 0.6.3: Wi-Fi off 20 s and on,
+  2026-12-21, commit `281ef04`, nobody at the Mac: `200` all the time,
+  announced again 2.4 s after the new address, 19 lines in Log.txt, no
+  traceback, a client by name connected after ([phase3.md](phase3.md),
+  Network change).
 - The decision rows that were "default, not yet confirmed" in
   [decisions.md](decisions.md), six of them, among them the zip attached to
   a GitHub release (2026-11-13) and the settings file (2026-11-25):
@@ -163,15 +171,17 @@ the 64-track set that day, before its release, with the same code.
 
 ### JB's
 
-- Session 3, Max: `tools/step4_max_auto.py` on 0.6.1, then on a large set
-  (acceptance section 7, step 2, never checked).
+- Session 3, Max, step 2: `tools/step4_max_auto.py` on a copy of a large
+  set (acceptance section 7, step 2, never checked). Not run on 2026-12-21:
+  asked to quit "saving no" before it, Live did not quit for five and a half
+  hours, whether on a dialog was not seen.
 - Session 4, the Inspector: acceptance sections 0, 2 to 6, 7b and 9. No run
   recorded; section 9 comes closest by script (cold starts on 0.5.3, 6 of 6,
   [cold-start.md](cold-start.md)). Section 7b now asks for a counted change
   before the save, as decided for the guid.
-- Session 6: a real network change (proven only by a simulation in Live, on
-  0.5.3, [phase3.md](phase3.md)); another machine (optional); the macOS
-  firewall prompt, not seen on this Mac, where Live was already allowed.
+- Session 6, optional: another machine; the macOS firewall prompt, not seen
+  on this Mac, where Live was already allowed. The real network change is
+  done (above).
 - The phase 1 bench's "no freeze and no exception" counts every `WARNING`
   in Log.txt, and 0.6.0 writes one when a WebSocket is lost without a
   closing frame (1006). Against the fake Live it failed on 2026-12-03 for

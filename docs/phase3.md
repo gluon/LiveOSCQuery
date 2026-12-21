@@ -79,7 +79,7 @@ effects were used, so the next run can be built the same way.
 | No listener left after `LISTEN` then `IGNORE` of everything, after the last client's disconnection, after a reload | proven | 0 of 126,814 value listeners still attached in each case; below |
 | Polling: delay with 1,000 polled properties listened, at most 300 ms at p95 | proven | 238 ms at p95 |
 | Polling: delay with all of them | measured | 6.2 s p50, 8.2 s p95, for 138,126 |
-| Network change: reachable, announced again in less than 10 s, one line per event in Log.txt | proven by simulation inside Live; not proven on a real change | 3.80 to 3.95 s; 3 lines per event, no traceback; Network change below |
+| Network change: reachable, announced again in less than 10 s, one line per event in Log.txt | proven by simulation inside Live; a real change (Wi-Fi off and on) passed on 0.6.3, 2026-12-21 | simulated: 3.80 to 3.95 s, 3 lines per event; real: announced again 2.4 s after the new address; no traceback; Network change below |
 | The phase 1 and phase 2 benches pass again on the final code | proven | phase 1: 8 of 8; phase 2 structure and load pass; properties 4,764 of 4,772 reported back at a 2.0 s wait, the 8 others the scenes' tempo, as in phase 2; below |
 | The README lists the deviations and the status | done | README, Deviations and extensions, Status |
 
@@ -361,12 +361,37 @@ In the second run an outside client, from this machine's network address,
 listened to 17 properties of the song and then ignored them; its 17 lines
 were left out of the count above. It was not one of the benches.
 
-Not proven here: a real change of network. The machine's network was not
-cut, as other work depended on it. The check by hand is
-`docs/checks/network.md`, for the next real change of network or a Wi-Fi
-cut when nothing else runs. The simulation does not cover what zeroconf does
-with a socket whose address is gone, nor the delay of the system before the
-new address exists.
+The simulation does not cover what zeroconf does with a socket whose
+address is gone, nor the delay of the system before the new address exists.
+A real change does:
+
+### A real change: Wi-Fi off and on, 2026-12-21
+
+Live 12.4.16, prism-oscquery 0.6.3, commit `281ef04`, a new small set (the
+default template, 3 tracks), no other client; nobody at the Mac, under the
+bench lock, the steps of [checks/network.md](checks/network.md) by script.
+The Mac had Wi-Fi and two virtual-machine bridges, each with an address.
+Wi-Fi off at 03:29:35 (`networksetup -setairportpower en0 off`), on 20 s
+later; the new address existed at 03:29:56, the same as before.
+
+| Measure | Result |
+| :- | :- |
+| `200` from `HOST_INFO` on this machine, once a second | 113 of 113, from 03:29:14 to 03:31:14, during the cut too |
+| Wi-Fi off, `dns-sd -B` | `Rmv` on Wi-Fi at once; on a bridge, `Rmv` then `Add` again within 0.6 s (03:29:37 to 03:29:38) |
+| Wi-Fi on, `dns-sd -B` | `Add` on the three interfaces at 03:29:58, 2.4 to 2.6 s after the new address |
+| Log.txt, `announcement:` | `interfaces en0 ... -> none` at 03:29:36, `announced` at 03:29:38; `interfaces en0 none -> ...` at 03:29:56, `announced` at 03:29:59 |
+| Log.txt, zeroconf | 2 lines at 03:29:36, `[Errno 65] No route to host`, one per socket of the two bridges, whose addresses stayed; none for Wi-Fi |
+| Log.txt, lines and tracebacks from the change to the end | 19 lines, 0 traceback; 6 of them the change, 13 the client below |
+| A minute after, `dns-sd -L LiveOSCQuery _oscjson._tcp` | reached at port 7120, on the three interfaces |
+| A client of 0.6.3 that follows the device by name | connected in 1.11 s, listened to every leaf, left |
+
+Passed: the server answered all the time, the device was announced again
+less than 3 s after the new address, and Log.txt has one line per event.
+The two zeroconf lines carry the note "an address of this machine went
+away", while here the cut was Wi-Fi's and the lines came from the bridges'
+sockets, which lost their route: the note is not exact for this case.
+Not seen: another network, an address that changes, another machine
+(acceptance section 8).
 
 ## Run on the 0.5.3 core, Live 12.4.16, 2026-11-21
 

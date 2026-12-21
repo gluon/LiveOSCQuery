@@ -129,3 +129,28 @@ After the runs Live's tempo was set back to 188, its value before them. The
 three Max opened by the runs are left open (pids 48172, 51025, 51452), each
 with its client connected and listening to `/tempo`; the Max that was running
 before them, pid 36330, was not touched.
+
+### 2026-12-21: passed on a new small set, on 0.6.3; the large set not run
+
+Live 12.4.16, prism-oscquery 0.6.3, commit `281ef04` of `void/release-0.1.0`,
+Max 9.2.1 with the package ossia-prism 2.1.0+prism.23. Nobody at the Mac
+(Julien Bayle away, on request), under the bench lock as a measurement.
+The set: a copy of Julien Bayle's default template, as File > New gives it
+(3 tracks; 26,254 leaves served, `/live` included).
+
+- `--dry-run`: exit 0, nothing opened, nothing changed.
+- The run, 03:28:48: PASSED in 25.6 s, exit 0. A new Max, no other Max
+  running. Its client was found by name and connected as `max_client_<pid>`:
+  the patch's record has `connect 0` (not found yet) 0.6 s after the patch
+  loaded and `connect 1` 2.2 s after it. It listened to `/live/tempo`; Live
+  applied 101 and 133 from its address, one write each; the patch received
+  144, set from Live's side, then 120, the tempo set back. No failure in
+  Log.txt. The script's Max was quit afterwards.
+- Proven on 0.6.3: acceptance section 7, step 1, on a new small set, which
+  the runs of 2026-11-22 (base set) left open.
+- Not run: step 2, the large set. The script asked Live to quit "saving no"
+  at 03:31:15 to open a copy of a large set; the request timed out after 60 s
+  (AppleEvent -1712) and Live stayed open, its log silent after
+  `AddOns: process stopped` at 03:33:22. It quit at 09:00:03, not by the
+  script. Whether Live showed a dialog was not seen. Its dialogs are
+  answered by Julien Bayle only, so the large set waits for Julien Bayle.

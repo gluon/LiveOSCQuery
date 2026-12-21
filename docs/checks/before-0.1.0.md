@@ -269,6 +269,9 @@ needs nobody and goes before or after, never during.
    structure change (acceptance section 7, step 2).
 4. Alone: Ctrl-C in the lock's terminal.
 
+2026-12-21, on 0.6.3, nobody at the Mac: step 2 passed; step 3 not run, Live
+not having quit before it ([max.md](max.md)).
+
 ## 4. The Inspector, about 30 minutes
 
 [../acceptance.md](../acceptance.md), sections 0, 2, 3, 4, 5, 6, 7b and 9,
@@ -287,6 +290,8 @@ mention goes.
 ## 6. The network, when it can be done
 
 1. A real network change: [network.md](network.md) (acceptance section 10).
+   Passed on 0.6.3, 2026-12-21, Wi-Fi off and on ([../phase3.md](../phase3.md),
+   Network change).
 2. Another machine on the same network (optional, acceptance section 8): the
    device found by name, the tempo changed from there.
 3. The macOS firewall prompt: on this Mac Live is already allowed, so it is

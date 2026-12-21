@@ -204,9 +204,9 @@ Build the archive with `python3 tools/package.py`, then follow [checks/install.m
 | 4. Preset recall | | |
 | 5. Off and on | | |
 | 6. A large real set | | |
-| 7. Max with ossia | | |
+| 7. Max with ossia | Step 1: 2026-12-21, 0.6.3, `281ef04`, by `tools/step4_max_auto.py`, nobody at the Mac: passed, found by name, listened, wrote, followed Live ([checks/max.md](checks/max.md)) | Step 2, the large set: not run, Live did not quit before it |
 | 7b. Common schema | | |
 | 8. Another machine | | |
 | 9. Restart Live | | |
-| 10. Network change | | |
+| 10. Network change | 2026-12-21, 0.6.3, `281ef04`, Wi-Fi off 20 s and on, by script, nobody at the Mac: passed ([phase3.md](phase3.md), Network change) | |
 | 11. Release archive | 2026-12-15, 0.6.1, `a126002`, by `tools/offline_auto.py`: archive installed and loaded, each setting read; the phase 1 bench against it ran to its summary, 4 of 8 criteria proven | F: changes late and lost for about 53 s after two clients that listen to everything connect ([checks/offline.md](checks/offline.md), Run so far). On 0.6.0, 2026-12-11, `ba7766b`: the same but for F, not finished |
