@@ -6,7 +6,7 @@ Every notable change of LiveOSCQuery. Format:
 
 ## [Unreleased]
 
-## [0.1.0] - not released yet
+## [0.1.0] - 2026-12-21
 
 The first release: Live's object model as an OSCQuery server from a MIDI
 Remote Script, discoverable by name, in both directions. macOS, MIT.
