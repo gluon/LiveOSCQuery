@@ -95,6 +95,11 @@ Mac once the set is open.
 5. Expected for 0.1.0: the README's Performance figures replaced by these,
    and in the properties bench, the writer's late own values counted.
 
+Two more runs of the phase 1 bench alone, 2026-12-21, commit `dc0ccc5`,
+on a copy of the base set, nobody else connected, under the lock: 8 of 8
+criteria each, the second client 25 changes of 25, A to B 71.8 and 60.3 ms at
+the median (111.2 and 80.9 at the 95th percentile), no 1006 left out.
+
 What the run of 2026-12-20 found: `fbd9c77`, prism-oscquery 0.6.3, Live
 12.4.16 opened by the run on a copy of the base set (31,487 leaves), nobody
 at the Mac, on mains power, under the lock from 09:51 to 10:43. The JSON of

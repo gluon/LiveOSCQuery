@@ -75,9 +75,8 @@ Both come from publishing an impulse as a Live function:
   write-only leaf (`r05-write-only-value-query` passes), not 200 with `{}` or
   a null `VALUE`.
 
-Whether to keep this, or to publish Live's functions without arguments as
-impulses with `ACCESS` 3, is Julien Bayle's decision
-([../decisions.md](../decisions.md)).
+Kept as it is: Live's functions stay functions, not impulses with `ACCESS`
+3 (Julien Bayle, 2026-12-21, option A, [../decisions.md](../decisions.md)).
 
 ## Not applicable, and manual
 

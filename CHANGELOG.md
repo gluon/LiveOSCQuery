@@ -6,6 +6,11 @@ Every notable change of LiveOSCQuery. Format:
 
 ## [Unreleased]
 
+## [0.1.0] - not released yet
+
+The first release: Live's object model as an OSCQuery server from a MIDI
+Remote Script, discoverable by name, in both directions. macOS, MIT.
+
 ### Added
 
 - The server frames of the PRISM OSCQuery specification `spec/v1.3.0`
@@ -212,8 +217,3 @@ Every notable change of LiveOSCQuery. Format:
   as a number and failed: a change in Live never reached a listening client,
   a client's write had no answer, and the properties bench of phase 2 stopped
   on it. The HTTP reading was not affected.
-
-## [0.1.0] - not released yet
-
-The first release: Live's object model as an OSCQuery server from a MIDI
-Remote Script, discoverable by name, in both directions. macOS, MIT.
