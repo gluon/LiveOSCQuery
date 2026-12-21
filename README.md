@@ -492,6 +492,17 @@ round of polling 139,758 properties of that set took 9.1 s.
   again; Live gives nothing to watch for it.
 - **The names of an enumerated property** (`scale_name`) are published only
   when `app/lom_table.json` was built in the Live that is running.
+- **Thousands of writes at once over UDP can be lost.** A preset recall of
+  4,835 values sent in about 5 s to port 7121 lost about 600 on the way,
+  dropped by the system when the device's receive buffer was full. For a
+  recall of thousands of values, send the OSC messages over the WebSocket
+  (binary frames, on port 7120), where the system does not drop them, or pace
+  them over UDP. A recall over the WebSocket was not measured.
+- **The whole tree of a very large set takes more than 10 s to read.** On a
+  set of 26 tracks and 127 Max for Live devices (1,353,546 leaves), `GET /` is
+  268.8 MB and took 12.5 to 13.1 s. A client that gives up after 10 s, such as
+  the OSCQuery Inspector, shows no tree; Max's ossia client refuses a tree over
+  256 MiB.
 
 ## Tested versions
 

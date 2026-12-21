@@ -192,6 +192,7 @@ Build the archive with `python3 tools/package.py`, then follow [checks/install.m
 - Building and deleting many tracks makes Live's own memory grow until the set is closed.
 - No authentication: anyone on the network can control Live.
 - Some clients do not follow structure changes; refresh them.
+- Thousands of OSC writes sent at once over UDP can be lost when the device's receive buffer is full; a client recalling that many values should use the WebSocket, not measured (a gap named for 0.1.0, 2026-12-21).
 
 ## Record
 

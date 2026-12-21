@@ -183,21 +183,6 @@ the 64-track set that day, before its release, with the same code.
 
 ### JB's
 
-- **A preset recall loses values on the way** (session 4, acceptance
-  section 4, 2026-12-21, on 0.6.3): of 4,835 values the Inspector captured
-  and sent in about 5 s, 4,205 then 4,248 reached Live; track 1's mute and
-  volume were among those lost. During the second recall the Mac counted 724
-  more UDP datagrams "dropped due to full socket buffers". The device's UDP
-  socket keeps the default receive buffer (786,896 bytes) and is read every
-  5 ms; the Inspector does not pace what it sends. No function was called,
-  which is what the section proves. Whether this blocks 0.1.0 or is a gap
-  named and treated after is Julien Bayle's decision.
-- **Max on the large set** (session 3, step 2, 2026-12-21, on 0.6.3): NOT
-  PASSED, named a defect by Julien Bayle. Max's ossia client finds the device
-  by name, then refuses a tree over 268,435,456 bytes; this one is 268.8 MB.
-  It tried 37 times in 8 min 17 s, each time reading the whole tree
-  ([checks/max.md](checks/max.md)). Whether it is treated after 0.1.0, as
-  the large set's gaps below, is Julien Bayle's decision.
 - Session 6, optional: another machine; the macOS firewall prompt, not seen
   on this Mac, where Live was already allowed. The real network change is
   done (above).
@@ -261,7 +246,7 @@ the 64-track set that day, before its release, with the same code.
 
 ### Gaps named for 0.1.0, treated after
 
-Decided by Julien Bayle, 2026-12-21 ([decisions.md](decisions.md)).
+Decided by Julien Bayle, 2026-12-21, all four ([decisions.md](decisions.md)).
 
 - **A large set: the full tree takes more than 10 s to serve.** A copy of a
   set of 26 tracks and 127 Max for Live devices, 1,353,546 leaves: `/` is
@@ -271,6 +256,21 @@ Decided by Julien Bayle, 2026-12-21 ([decisions.md](decisions.md)).
 - **The Inspector's 10 s request.** On that set it shows no tree, "no answer
   ... within the timeout", also after Retry, while `curl` gets the tree in
   under 18 s by the same address. The Inspector's side.
+- **Max on the large set.** Max's ossia client finds the device by name,
+  then refuses a tree over 268,435,456 bytes (256 MiB); this one is
+  268,832,046 bytes. It tried 37 times in 8 min 17 s, reading the whole tree
+  each time (session 3, step 2, [checks/max.md](checks/max.md)). The limit is
+  the libossia client's: noted for libossia prism.25.
+- **A preset recall over UDP loses values.** Of 4,835 values the Inspector
+  captured and sent in about 5 s, 4,205 then 4,248 reached Live; track 1's
+  mute and volume were among those lost, and the Mac counted 724 more UDP
+  datagrams "dropped due to full socket buffers" during the second recall
+  (session 4, acceptance section 4). No function was called. The UDP socket
+  is opened by the core, `OscQueryServer._open` in
+  `vendor/prism-oscquery/src/prism_oscquery/net/server.py`, with the default
+  receive buffer (786,896 bytes); nothing in `app/` opens or sizes it. Fixed
+  in prism-oscquery after the freeze. Until then the README advises sending
+  a recall of thousands of values over the WebSocket.
 
 ### Not proven, and not a criterion
 
