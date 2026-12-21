@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The reloadable part of LiveOSCQuery: everything but the entry point."""
 
 from . import paths

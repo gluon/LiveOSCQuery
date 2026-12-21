@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The arguments of Live's functions, read from their Boost.Python
 signatures by app/introspect.py, as app/lom_table.json holds them.
 

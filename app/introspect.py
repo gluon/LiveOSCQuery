@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The object model table, built by introspection inside Live.
 
     python3 tools/live.py exec "from LiveOSCQuery.app import introspect; result = introspect.write(song)"

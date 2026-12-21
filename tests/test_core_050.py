@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """What prism-oscquery 0.5.0 changed under this server.
 
 The subclass in app/server.py relies on the core's internals. 0.5.0 moved

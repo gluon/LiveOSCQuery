@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Phase 1 acceptance bench (docs/DESIGN.md), from prism-oscquery's Python client.
 
     .venv/bin/python bench/phase1.py                 # Live, found by its name LiveOSCQuery

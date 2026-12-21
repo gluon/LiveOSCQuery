@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The server frames of the PRISM OSCQuery specification, replayed against LiveServer.
 
 tests/live_frames.py says what is under test and what stands in for Live;

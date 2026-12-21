@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """What Live refuses to set is not published as writable, and a range Live
 states is published.
 

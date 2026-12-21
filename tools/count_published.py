@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Count what the device publishes, as a client sees it.
 
     python3 tools/count_published.py [--host 127.0.0.1] [--port 7120] [--json]

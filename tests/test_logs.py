@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Records of other threads reach Live's log; a network error is one line.
 
     .venv/bin/python -m unittest discover tests

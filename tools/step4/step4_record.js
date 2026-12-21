@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Julien Bayle
+// SPDX-License-Identifier: MIT
 // step4_record.js: every message it receives, one line each, appended to
 // received.txt beside the patch: "<milliseconds since 1970> <message>".
 // tools/step4_max_auto.py reads that file. Written for Max's js object (ES5).

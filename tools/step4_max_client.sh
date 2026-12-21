@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 # Point 4, step 4: a Max client against Live, watched from here.
 #
 #   tools/step4_max_client.sh --note "Max 9.0.7, ossia package 2.x"

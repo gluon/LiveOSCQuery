@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Where the vendored packages are, put on sys.path.
 
 Live's Python has no package manager: the script imports only what this

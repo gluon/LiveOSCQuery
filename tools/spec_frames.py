@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Replay the server frames of the PRISM OSCQuery specification against LiveServer.
 
     .venv/bin/python tools/spec_frames.py                 # every server frame, one line each

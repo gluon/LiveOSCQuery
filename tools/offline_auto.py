@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """docs/checks/offline.md, automated as far as it goes: the release archive in
 Live 12, and every check OSCQuery itself can drive.
 

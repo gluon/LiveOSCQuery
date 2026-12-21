@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The app: the OSCQuery server and Live's side, run by the entry point.
 
 The host is the control surface of ../__init__.py, or tools/fake_live.py

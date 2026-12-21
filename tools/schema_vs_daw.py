@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Check the common schema LiveOSCQuery serves against the schema of the DAW
 servers (prism-daw-oscquery, REAPER's server), with that repository's own
 checker, bench/common/schema_check.py, at a given tag.

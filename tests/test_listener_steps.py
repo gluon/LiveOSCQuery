@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Step 6 of bench/phase1.py, outside Live: the Live listener of /tempo
 follows the count of the clients that listen to it, and Log.txt names it at
 each step, however Live's ticks cut what the core hands over at once.

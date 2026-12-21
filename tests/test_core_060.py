@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """What prism-oscquery 0.6.0 changed under this server.
 
 Each test here fails on 0.5.3, or on the code of app/server.py written for

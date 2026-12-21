@@ -6,6 +6,15 @@ Every notable change of LiveOSCQuery. Format:
 
 ## [Unreleased]
 
+### Added
+
+- Each Python file of the repository, the shell scripts of `tools/` and the
+  JavaScript of `tools/step4/` begin with an SPDX header:
+  `SPDX-FileCopyrightText: 2026 Julien Bayle` and
+  `SPDX-License-Identifier: MIT`, after the `#!` line where there is one.
+  `vendor/` and `tests/spec/`, copies of CNRS code, keep their copyright as
+  it is.
+
 ## [0.1.0] - 2026-12-21
 
 The first release: Live's object model as an OSCQuery server from a MIDI

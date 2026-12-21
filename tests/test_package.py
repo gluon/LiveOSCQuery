@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The release archive holds what Live needs and nothing else, and runs alone.
 
     .venv/bin/python -m unittest discover tests

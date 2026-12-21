@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """tools/offline_auto.py, without Live: what it reads from ps and lsof, the
 folder it expects, and that it restores what it moved.
 

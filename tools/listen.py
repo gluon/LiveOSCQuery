@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """LISTEN to addresses of a running device for a while; print what arrives.
 It writes nothing: no value, no GET of a leaf.
 

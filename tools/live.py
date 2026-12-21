@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Drive LiveOSCQuery inside Live, for development.
 
     python3 tools/live.py reload            reload app/ and wait for the result in Log.txt

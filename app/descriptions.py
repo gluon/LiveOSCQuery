@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """What this project says about Live's functions: which are not published,
 and the DESCRIPTION of those that take arguments.
 

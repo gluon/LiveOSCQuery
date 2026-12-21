@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The device is announced again when the network addresses change.
 
 Since prism-oscquery 0.5.0 the core's announcer reads the interfaces itself

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Build the release archive: dist/LiveOSCQuery-<version>.zip.
 
     python3 tools/package.py            # build it from the files committed at HEAD

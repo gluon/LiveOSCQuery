@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """The container JSON written slice by slice is the core's node(), and the
 echo rule of the server.
 

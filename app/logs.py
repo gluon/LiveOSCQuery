@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
 """Log records of every thread, written to Live's Log.txt on Live's thread.
 
 The server, zeroconf and websockets log from their own threads, and Live's
