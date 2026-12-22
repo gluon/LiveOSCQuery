@@ -158,7 +158,7 @@ set 5.2 ms p50, 42.9 ms at most.
 
 ## Run on the 0.5.3 core, Live 12.4.16, 2026-11-21
 
-`tools/step2_benches.sh`, from 11:24 to 12:11, on commit `0ad753e`, with the
+`tools/step2_benches.sh`, from 11:24 to 12:11, on commit `c0c7eb3`, with the
 vendored prism-oscquery 0.5.3 as server and client, in Live 12.4.16 (its
 Python 3.11.6), macOS 15.7.7, Apple M1 Max, on mains power, no other client
 connected, on the saved base set
@@ -166,7 +166,7 @@ connected, on the saved base set
 31,265 leaves by `tools/count_published.py`). The results are the files of
 that run in `bench/out` (not versioned), `step2-20261121-121124.json` naming
 the set and the time of each run. A first run, at 11:20, stopped in
-`phase2.py properties` on a defect of `scale_name`, corrected by `0ad753e`;
+`phase2.py properties` on a defect of `scale_name`, corrected by `c0c7eb3`;
 the whole step was then run again, so every figure here is from one commit.
 Before failing, that first run had written 200 properties and set them back
 with its own restore; nothing checks that afterwards, so the second run

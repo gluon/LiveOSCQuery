@@ -54,7 +54,7 @@ terminal whether Live asked to save.
 What stays by hand, and why, is at the top of the script. This sheet stays
 for a run with no Mac to come back to: on a train, alone.
 
-**Run so far.** Once, 2026-11-25 at 16:47, commit 168b0ee, prism-oscquery
+**Run so far.** Once, 2026-11-25 at 16:47, commit 463c3dc, prism-oscquery
 0.5.3, Live 12.4.16, before `guid_from_file` and the phase 1 bench were
 added: 32 checks passed, 4 failed, 6 noted (`bench/out/offline-auto-20261125-164715/result.json`,
 not committed, rebuilt from the printed lines).
@@ -72,7 +72,7 @@ not committed, rebuilt from the printed lines).
   of 2026-11-25 had 1 failure, C.4.
 - It stopped at question 4: Live did not quit at the end, and the script
   waited 30 minutes. It now writes `result.json` before quitting Live.
-- On prism-oscquery 0.6.0: 2026-12-11 at 19:45, commit 5f46a6b, Live
+- On prism-oscquery 0.6.0: 2026-12-11 at 19:45, commit cdbd682, Live
   12.4.16, on mains power, Julien Bayle at the Mac: NOT PASSED, 39 checks
   passed, 1 failed, 10 noted (`bench/out/offline-auto-20261211-194509/`,
   not committed). Passed: A.1 to A.5, D.1 to D.3, GF.1, GF.2, GF.SAVE.1,
@@ -91,7 +91,7 @@ not committed, rebuilt from the printed lines).
   server's replies while it answers the readings after `LISTEN` of 0.6.0,
   fixed in prism-oscquery 0.6.1, bundled 2026-12-14. Live showed one dialog
   at the first set change, "the audio playback will stop", answered yes.
-- On prism-oscquery 0.6.1: 2026-12-15, 22:59 to 23:06, commit 623a61f, Live
+- On prism-oscquery 0.6.1: 2026-12-15, 22:59 to 23:06, commit 9b7c82d, Live
   12.4.16, on mains power, Julien Bayle at the Mac: NOT PASSED, 43 checks
   passed, 4 failed, 10 noted (`bench/out/offline-auto-20261215-225917/`,
   not committed). A to E as on 2026-12-11, all passed, SAVE.1 and SAVE.2
@@ -122,7 +122,7 @@ not committed, rebuilt from the printed lines).
   ([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking).
 - The clients of prism-oscquery 0.6.2, not yet released then (its branch
   `prism/0.6.2`, `dfcf12a`, whose `src/` and `tests/` are those of the tag
-  `v0.6.2`, `655d233`, bundled here 2026-12-17), 2026-12-16, 22:11 to 22:17, commit 5a98c18, the
+  `v0.6.2`, `655d233`, bundled here 2026-12-17), 2026-12-16, 22:11 to 22:17, commit e09bc69, the
   device still on 0.6.1, Live 12.4.16, nobody at the Mac, a copy of the base
   set: past 256 leaves, a client reads what it listens to again in one
   `GET` of their container, not one by one. Same trace as above, one write
@@ -146,7 +146,7 @@ not committed, rebuilt from the printed lines).
   measured: a client that listens to a few addresses; a value changed in
   Live between the reading of the tree and the `LISTEN`.
 - Session 2 on prism-oscquery 0.6.2, device and clients: 2026-12-18, 00:19
-  to 01:30, commit ec7936f, Live 12.4.16, nobody at the Mac, Max open (asked
+  to 01:30, commit 3aa35ff, Live 12.4.16, nobody at the Mac, Max open (asked
   by Julien Bayle), on mains power, a copy of the base set (31,487 leaves),
   `tools/step2_benches.sh`, files `bench/out/*-20261218-*.json` (not
   committed). The phase 1 bench with its clients as they are by default: 8
@@ -162,7 +162,7 @@ not committed, rebuilt from the printed lines).
   clean copy was opened; left to Julien Bayle.
 - An earlier try the same day, 17:50, stopped at question 1 when the Mac
   went to sleep; its result is not counted.
-- On prism-oscquery 0.6.3: 2026-12-20, 20:45 to 21:06, commit 333d270, Live
+- On prism-oscquery 0.6.3: 2026-12-20, 20:45 to 21:06, commit 855616f, Live
   12.4.16, on mains power, Julien Bayle at the Mac, under the bench
   lock: PASSED, 47 checks passed, 0 failed, 10 noted
   (`bench/out/offline-auto-20261220-204550/`, not committed). A to E as on
@@ -176,7 +176,7 @@ not committed, rebuilt from the printed lines).
   "2-707 Core Kit" again; D.3, the same gesture on the same set after a
   duplicate through the API, wrote it, and both guids were kept,
   `guid_from_file` true on both. An earlier try the same day, 18:41 on
-  ee1b68f, stopped at question 1, unanswered in 30 minutes; not counted.
+  3e3ba3b, stopped at question 1, unanswered in 30 minutes; not counted.
 
 ## 0. Before
 

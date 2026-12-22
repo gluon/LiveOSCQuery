@@ -13,7 +13,7 @@ was connected: the Max patch whose ossia client was connected to the device
 during the first measurements was closed, then Max quit (see
 Interoperability).
 
-Before: the code of phase 2 (`b408769`, the branch's start). After: this
+Before: the code of phase 2 (`6bd1c6b`, the branch's start). After: this
 branch.
 
 ## The base set, built once
@@ -367,7 +367,7 @@ A real change does:
 
 ### A real change: Wi-Fi off and on, 2026-12-21
 
-Live 12.4.16, prism-oscquery 0.6.3, commit `3e443f0`, a new small set (the
+Live 12.4.16, prism-oscquery 0.6.3, commit `d1849a4`, a new small set (the
 default template, 3 tracks), no other client; nobody at the Mac, under the
 bench lock, the steps of [checks/network.md](checks/network.md) by script.
 The Mac had Wi-Fi and two virtual-machine bridges, each with an address.
@@ -395,7 +395,7 @@ Not seen: another network, an address that changes, another machine
 
 ## Run on the 0.5.3 core, Live 12.4.16, 2026-11-21
 
-`tools/step2_benches.sh`, from 11:24 to 12:11, on commit `0ad753e`, with the
+`tools/step2_benches.sh`, from 11:24 to 12:11, on commit `c0c7eb3`, with the
 vendored prism-oscquery 0.5.3 as server and client, in Live 12.4.16 (its
 Python 3.11.6), macOS 15.7.7, Apple M1 Max, on mains power, no other client
 connected, on the saved base set
@@ -403,7 +403,7 @@ connected, on the saved base set
 31,265 leaves by `tools/count_published.py`). The results are the files of
 that run in `bench/out` (not versioned), `step2-20261121-121124.json` naming
 the set and the time of each run. A first run, at 11:20, stopped in
-`phase2.py properties` on a defect of `scale_name`, corrected by `0ad753e`;
+`phase2.py properties` on a defect of `scale_name`, corrected by `c0c7eb3`;
 the whole step was then run again, so every figure here is from one commit.
 Before failing, that first run had written 200 properties and set them back
 with its own restore; nothing checks that afterwards, so the second run

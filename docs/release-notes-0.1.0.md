@@ -92,7 +92,7 @@ the 64-track set that day, before its release, with the same code.
 
 - [checks/before-0.1.0.md](checks/before-0.1.0.md), session 1, on 0.6.3:
   PASSED, 47 checks passed, 0 failed, 10 noted, 2026-12-20, commit
-  `333d270`, Julien Bayle at the Mac. F, the phase 1 bench on the installed
+  `855616f`, Julien Bayle at the Mac. F, the phase 1 bench on the installed
   copy: 8 of 8 criteria proven, 68.1 ms at the median from a client's
   write to the second client. SAVE.1 and SAVE.2 noted as before: Live does
   not count a rename through the API ([checks/offline.md](checks/offline.md),
@@ -104,14 +104,14 @@ the 64-track set that day, before its release, with the same code.
   Bayle, 2026-12-21 ([decisions.md](decisions.md)); `bench/phase1.py`,
   tested outside Live (`tests/test_phase1_warnings.py`, 202 tests green).
 - Session 3, Max, step 1 on 0.6.3: `tools/step4_max_auto.py` on a new small
-  set passed, 2026-12-21, commit `3e443f0`, nobody at the Mac: found by
+  set passed, 2026-12-21, commit `d1849a4`, nobody at the Mac: found by
   name, listened, wrote, followed Live ([checks/max.md](checks/max.md)).
 - Session 6.1, a real network change on 0.6.3: Wi-Fi off 20 s and on,
-  2026-12-21, commit `3e443f0`, nobody at the Mac: `200` all the time,
+  2026-12-21, commit `d1849a4`, nobody at the Mac: `200` all the time,
   announced again 2.4 s after the new address, 19 lines in Log.txt, no
   traceback, a client by name connected after ([phase3.md](phase3.md),
   Network change).
-- Session 4, the Inspector, on 0.6.3, 2026-12-21, commit `450d759`, Julien
+- Session 4, the Inspector, on 0.6.3, 2026-12-21, commit `0e79fa1`, Julien
   Bayle at the Mac: acceptance sections 0, 2, 3, 5, 7b and 9 passed. Section
   3's step 6 notes the Inspector: a pinned row went on writing to a moved
   track's old address. Section 7b: a guid survives a save and a reopening, a
@@ -143,7 +143,7 @@ the 64-track set that day, before its release, with the same code.
   `tests/test_core_061.py`, 2 tests, both failing on 0.6.0; 181 tests
   outside Live run green, under the bench lock, the 4 of the archive
   skipped, its files not being committed yet. Run on 2026-12-16, on
-  `62008ce`: 184 of 185 green, one of the archive's still expecting 0.6.0;
+  `4f5188f`: 184 of 185 green, one of the archive's still expecting 0.6.0;
   the test is corrected. Outside Live, Live's GIL
   emulated, 31,487 leaves, a client listening to every leaf: `GET /` 0.52
   and 0.58 s, against 0.41 s on 0.5.1 and 3.7 to 4.3 s on 0.6.0.
@@ -164,7 +164,7 @@ the 64-track set that day, before its release, with the same code.
   5) is part of `tools/offline_auto.py`, section F, 2026-12-06.
 - The tests outside Live, 181, and the phase 1 bench against
   `tools/fake_live.py`, under the bench lock, 2026-12-06 at commit
-  `0e8b664`, twice (the first while another job cleared disk caches):
+  `13605ae`, twice (the first while another job cleared disk caches):
   5 of 8 criteria proven both times. The 3 others were not proven on
   2026-12-03 either, on 0.6.0 and on 0.5.3: the fake Live's address space,
   4 of 25 changes missing at the second listening client, and the listener
@@ -174,7 +174,7 @@ the 64-track set that day, before its release, with the same code.
   (1A). They record what Live kept and fail nothing, so a run where Live
   behaves as on 2026-11-25 can pass. Tested outside Live.
 - `void/publication`'s two commits are in this branch: the acceptance
-  checklist as it was, and the Phase 4 criteria under another hash, `2df7861`.
+  checklist as it was, and the Phase 4 criteria under another hash, `00126e9`.
 
 - Closed by Julien Bayle, 2026-12-21 ([decisions.md](decisions.md)), the
   four items that were blocking:
@@ -185,7 +185,7 @@ the 64-track set that day, before its release, with the same code.
     are by default, each 8 of 8 criteria, the second client receiving 25
     changes of 25, A to B at the median 62.9 ms (2026-12-18, 0.6.2), 65.9
     and 68.1 ms (2026-12-20, 0.6.3), 71.8 and 60.3 ms (2026-12-21, 0.6.3,
-    commit `39b7ed5`, the last two run for this decision, on a copy of the
+    commit `fa2101e`, the last two run for this decision, on a copy of the
     base set, 31,487 leaves; `bench/out/phase1-LiveOSCQuery-20261221-194036.json`
     and `-194142.json`). A client that listens to a few addresses was not
     measured.

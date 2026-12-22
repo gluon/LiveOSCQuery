@@ -53,7 +53,7 @@ broken.
 | `/master_track/name` | read-only there only | every other track stays renameable |
 | `back_to_arranger` | 1A, stays writable | Live's own doc: writing 0 goes back to the Arranger playback; only `true` is meaningless, and Live refusing it is its semantics |
 | `/scenes/*/tempo` | 3A, `RANGE` 20 to 999 | the range Live takes, as for the song's tempo. Disabling stays `tempo_enabled = false`, and a disabled scene still publishes the -1 Live reports |
-| `scale_name` | 2A, the names as its `RANGE`, dormant | published as a leaf whose `RANGE` carries `VALS` **only when `app/lom_table.json` was built in the Live that is running**. The table is from 12.4.6, Live is 12.4.7, so today it stays a plain string; it becomes a menu by itself once the table is rebuilt. Since the table was rebuilt in 12.4.16 (2026-11-19), it is a menu there, read as the name Live reports since `0ad753e` |
+| `scale_name` | 2A, the names as its `RANGE`, dormant | published as a leaf whose `RANGE` carries `VALS` **only when `app/lom_table.json` was built in the Live that is running**. The table is from 12.4.6, Live is 12.4.7, so today it stays a plain string; it becomes a menu by itself once the table is rebuilt. Since the table was rebuilt in 12.4.16 (2026-11-19), it is a menu there, read as the name Live reports since `c0c7eb3` |
 | `arm` | left as it is | the cause of its refusal is not named: `can_be_armed` is true on the tracks that refused it |
 
 Two things the fixes carry with them:
