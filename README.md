@@ -502,10 +502,13 @@ round of polling 139,758 properties of that set took 9.1 s.
   recall of thousands of values, send the OSC messages over the WebSocket
   (binary frames, on port 7120), where the system does not drop them, or pace
   them over UDP. A recall over the WebSocket was not measured.
-- **The whole tree of a very large set takes more than 10 s to read.** On a
-  set of 26 tracks and 127 Max for Live devices (1,353,546 leaves), `GET /` is
-  268.8 MB and took 12.5 to 13.1 s. A client that gives up after 10 s, such as
-  the OSCQuery Inspector, shows no tree; Max's ossia client refuses a tree over
+- **The whole tree of a very large set takes about 10 s to read.** On a set
+  of 26 tracks and 127 Max for Live devices (1,353,546 leaves), `GET /` is
+  268.8 MB and took 12.5 to 13.1 s on 0.1.0, 9.8 to 10.3 s since 0.1.1
+  (2026-12-22, three reads, no client): about 3 s for Live to read again the
+  1.05 million values it does not keep up to date, about 4 s to write the
+  JSON, the rest to send it. A client that gives up after 10 s, such as the
+  OSCQuery Inspector, may show no tree; Max's ossia client refuses a tree over
   256 MiB.
 
 ## Tested versions

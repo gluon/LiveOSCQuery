@@ -22,6 +22,11 @@ Every notable change of LiveOSCQuery. Format:
 - The core is prism-oscquery 0.6.4, before its tag: the tree of its branch
   `prism/0.6.4` at `01984e2`, version `0.6.4.dev0`, to be taken again at the
   tag `v0.6.4`. It changes the server alone.
+- `GET` of a container writes its JSON with less work per leaf: one string
+  per leaf, a list per container joined once, a string value written without
+  making the core's leaf, and one pass over the leaves to find the values to
+  read again. The whole tree of a set of 1,353,546 leaves: 12.2 to 12.7 s
+  before, 9.8 to 10.3 s after, in Live on 2026-12-22; still about 10 s.
 
 ### Fixed
 
