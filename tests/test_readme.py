@@ -26,7 +26,10 @@ with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
 class Readme(unittest.TestCase):
     def test_every_setting_is_documented_with_its_default_and_the_file(self):
         from app import settings
-        self.assertIn(settings.PATH.replace(os.path.expanduser("~"), "~"), README)
+        if os.name == "nt":
+            self.assertIn("`%APPDATA%\\LiveOSCQuery\\settings.json`", README)
+        else:
+            self.assertIn(settings.PATH.replace(os.path.expanduser("~"), "~"), README)
         for key, default in settings.DEFAULTS.items():
             shown = json.dumps(default) if isinstance(default, bool) else default
             self.assertIn(f"| `{key}` | `{shown}` |", README, key)

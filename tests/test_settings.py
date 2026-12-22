@@ -119,8 +119,11 @@ class Options(unittest.TestCase):
     def test_the_file_is_outside_the_script_folder(self):
         # replacing the folder with a new release must keep the settings
         self.assertFalse(os.path.abspath(settings.PATH).startswith(ROOT + os.sep))
-        self.assertTrue(settings.PATH.endswith(os.path.join("Library", "Application Support",
-                                                            "LiveOSCQuery", "settings.json")))
+        if os.name == "nt":
+            self.assertEqual(settings.PATH, os.path.join(os.environ["APPDATA"], "LiveOSCQuery", "settings.json"))
+        else:
+            self.assertTrue(settings.PATH.endswith(os.path.join("Library", "Application Support",
+                                                                "LiveOSCQuery", "settings.json")))
 
     def test_on_macos_the_file_is_in_application_support(self):
         path = settings.settings_path("posix", {})
