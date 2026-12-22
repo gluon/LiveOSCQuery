@@ -24,10 +24,10 @@ checkout of `void/0.1.1` at `cc7f037`:
 
 - The unit suite: 206 tests OK, 6 skipped: the 5 checks of
   `tools/offline_auto.py`, which drives Live on macOS, and the macOS buffer
-  limit of `tests/test_udp_buffer.py`. The first run, on `7273b2e`, had 4
-  failures and 4 errors, all in tests written for macOS (the errno of an
-  address gone, the settings path, `ps`, symbolic links); the tests were
-  corrected, not the app.
+  limit of `tests/test_udp_buffer.py`. The first run, on the same code
+  before the tests were corrected, had 4 failures and 4 errors, all in tests
+  written for macOS (the errno of an address gone, the settings path, `ps`,
+  symbolic links); the tests were corrected, not the app.
 - `app/` against `tools/fake_live.py` (Live's API stood in for): the
   settings file under `%APPDATA%\LiveOSCQuery\`, with the line
   `settings: no file at ...\AppData\Roaming\LiveOSCQuery\settings.json,
