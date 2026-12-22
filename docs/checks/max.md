@@ -14,7 +14,7 @@ Watch: 12:34:47 to 12:49:47, run `step4-max-20261122-123447`.
 
 The patch: `ossia.client` with `connect LiveOSCQuery`, `ossia.remote /tempo`.
 
-| What | Seen by the device | Seen in Max (JB) |
+| What | Seen by the device | Seen in Max (Julien Bayle) |
 | :- | :- | :- |
 | Connect | no new connection during the watch: the one connection from Max, `192.0.2.47:60223`, was opened at 12:01:08 (below) | |
 | Listen | `listener added /tempo (Song.tempo)` at 12:44:39; removed and added again at 12:44:53 | the patch showed Live's tempo |
@@ -36,11 +36,11 @@ What the run proves and does not:
   `ossia.client` opened no connection of its own. The connection it used is
   the one a Max patch opened for another check at 12:01:08, from the same Max
   process (`max_client_82974` in `?PEERS`). That patch's `ossia` package
-  connected by itself, no address typed (JB): the device found over mDNS, not
+  connected by itself, no address typed (Julien Bayle): the device found over mDNS, not
   by the name the step asks for. That the two objects share one connection is what the
   device saw, not something checked in Max.
-- Not proven by the device: the Live to Max direction. It rests on what JB
-  saw; the device shows only that Live's tempo changed after the last write
+- Not proven by the device: the Live to Max direction. It rests on what Julien
+  Bayle saw; the device shows only that Live's tempo changed after the last write
   without a write of the patch.
 
 ### A second device with the same name

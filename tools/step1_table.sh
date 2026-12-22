@@ -19,7 +19,7 @@
 #      so this is where scale_name becomes a menu.
 #   6. Print what changed, and the git diff of the table in figures.
 #
-# JB does nothing while it runs. Live stays open; nothing is quit.
+# Nobody touches Live while it runs. Live stays open; nothing is quit.
 
 set -u
 

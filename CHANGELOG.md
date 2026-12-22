@@ -27,6 +27,12 @@ Every notable change of LiveOSCQuery. Format:
   making the core's leaf, and one pass over the leaves to find the values to
   read again. The whole tree of a set of 1,353,546 leaves: 12.2 to 12.7 s
   before, 9.8 to 10.3 s after, in Live on 2026-12-22; still about 10 s.
+- `tools/offline_auto.py` needs a bench lock only when one is asked:
+  `LIVEOSCQUERY_LOCK`, the lock's directory, and `LIVEOSCQUERY_LOCK_RUN`,
+  the command that takes it. Unset, the run needs no lock.
+- The documentation, the tests and the tools are written for a public
+  reader: no private paths, machine names or internal references. The
+  README's Status says what works, what it is tested on and what is not.
 
 ### Fixed
 
@@ -36,6 +42,10 @@ Every notable change of LiveOSCQuery. Format:
   busy (4,835 values sent, about 600 lost, 2026-12-21). Core 0.6.4 asks for
   8 MiB, the most macOS gives without a setting. Proven outside Live by the
   core's test (4,835 of 4,835); not yet replayed in Live.
+- The tests that ran only on macOS: the log filter's test uses the
+  platform's errno, the settings path is checked as Windows has it, and the
+  checks of `tools/offline_auto.py`, which drives Live on macOS, are skipped
+  elsewhere.
 
 ## [0.1.0] - 2026-12-21
 
@@ -44,7 +54,7 @@ Remote Script, discoverable by name, in both directions. macOS, MIT.
 
 ### Added
 
-- The server frames of the PRISM OSCQuery specification `spec/v1.3.0`
+- The server frames of the OSCQuery specification `spec/v1.3.0`
   replayed against `LiveServer` with a stand-in for Live
   (`tests/test_live_frames.py`, `tools/spec_frames.py`,
   `docs/checks/spec-frames.md`): 39 pass, 2 fail (an impulse is a Live

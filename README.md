@@ -557,62 +557,48 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-- Core: prism-oscquery 0.6.4 (MIT), bundled under `vendor/prism-oscquery`
-  since 2026-12-22, before its tag: the tree of its branch `prism/0.6.4` at
-  `01984e2`, version `0.6.4.dev0`, to be taken again at the tag `v0.6.4`.
-  It changes the server alone: its UDP socket asks for a receive buffer of
-  8 MiB (`udp_receive_buffer`) and logs it when the system gives less. Not
-  yet run in Live. Before it, 0.6.3 from 2026-12-19, whose server is that of 0.6.1 and 0.6.2, run in Live as
-  the device on 0.6.2 (session 2, 2026-12-18) and on 0.6.3 (the 64-track
-  set, 2026-12-19, and every bench, 2026-12-20); 0.6.2 and 0.6.3 change the
-  client. 0.6.3's client connects to the 64-track set at its first attempt,
-  where 0.6.2's timed out and connected late ([docs/checks/before-0.1.0.md](docs/checks/before-0.1.0.md),
-  sections 2 and 2b). On 0.6.1, for
-  about 53 s after two clients listening to every leaf connect, changes
-  arrived late (about 0.7 s) and some were replaced on the way by later ones;
-  the clients of 0.6.2, against the device on 0.6.1 in Live on 2026-12-16,
-  read every leaf in 1.6 to 2.7 s and the late changes were gone, none lost
-  ([docs/checks/offline.md](docs/checks/offline.md), Run so far). A client
-  listening to every leaf no longer holds the device's HTTP replies, as it
-  did on 0.6.0. On 0.6.0 the phase 1 bench against
-  `tools/fake_live.py` proved the same 4 of its 8 criteria as on 0.5.3
-  (the other 4 are not proven against the fake on either core). The server takes the
-  listeners, the writes and the echo rule from its extension points; the tree
-  goes through the core's own tables, not `change()`, which would need an
-  object per leaf. Since 0.6.0 the core offers what [docs/core-requests.md](docs/core-requests.md)
-  asked for; this project does not use it yet.
-- Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's
-  Python client, 2026-11-12, with the server inside Live, and again in Live
-  12.4.16 on 0.5.3, 2026-11-21: [docs/phase1.md](docs/phase1.md).
-- Phase 2, full object model: the six steps tested; the load set of 64 tracks
-  of 8 devices built, read and listened to; structure, properties and load
-  again in Live 12.4.16 on 0.5.3, 2026-11-21: [docs/phase2.md](docs/phase2.md).
-- Phase 3, hardening: proven in Live 12.4.6, 2026-11-13, but for what
-  [docs/phase3.md](docs/phase3.md) lists as not proven. Run again in Live
-  12.4.16 on 0.5.3, 2026-11-21: the echo to a second client and the client
-  that reads `/tracks` again are not proven there, and four checks of the
-  64-track set ran on the base set; its last section says which.
-- Cold start, 2026-11-17: an incomplete tree until the control surface was
-  reselected **did not reproduce** with 0.5.0, 6 runs of 6 and a check by hand
-  in the Inspector. Nothing was changed to correct it; the build-before-load
-  race is still there. Again with 0.5.3 in Live 12.4.16, 2026-11-21: not
-  reproduced, 6 runs of 6: [docs/cold-start.md](docs/cold-start.md).
-- Properties Live refuses, 2026-11-17: measured, decided and tested:
-  [docs/properties-refused.md](docs/properties-refused.md).
-- Phase 4, publication of 0.1.0 (macOS, MIT): in progress; criteria in
-  [docs/DESIGN.md](docs/DESIGN.md), the checks by hand before a release in
-  [docs/acceptance.md](docs/acceptance.md). What is left before it is
-  published, checks by hand and work not done, one list:
-  [docs/release-notes-0.1.0.md](docs/release-notes-0.1.0.md), Not ready yet.
-  In short (2026-12-15): the archive, the settings and the schema passed in
-  Live on 0.6.1. Left: the phase 1 to 3 benches on 0.6.2, which also say
-  whether the late changes above are gone with the device on 0.6.2, Max on a large set, the Inspector checks and a real
-  network change. TouchDesigner is not tested yet and blocks nothing. The checks
-  in order: [docs/checks/before-0.1.0.md](docs/checks/before-0.1.0.md).
-  Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
-  their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19;
-  a Max client on 0.5.3 and the base set, found by name, 2026-11-22
-  ([docs/checks/max.md](docs/checks/max.md)).
+LiveOSCQuery 0.1.0 was released on 2026-12-21; 0.1.1 is in preparation.
+
+**What works**, checked by hand in Live (the record:
+[docs/acceptance.md](docs/acceptance.md)):
+
+- Live's whole object model published under `/live`, and the common DAW
+  schema beside it at the root, both read and written by HTTP, the
+  WebSocket and OSC over UDP.
+- Found by name over mDNS by the OSCQuery Inspector and by Max's `ossia`
+  objects; a client that listens follows changes made in Live, with no echo
+  to the client that wrote them.
+- Tracks added or deleted in Live appear and go without a
+  reconnection; the device follows Live off and on, a restart of Live and a
+  network change.
+- The release archive installs and loads; each setting of `settings.json` is
+  read.
+
+**What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
+Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
+the `ossia` package. About 200 unit tests run outside Live, against a
+stand-in for it. The figures of [Performance](#performance) were measured
+in Live.
+
+**What is not tested, or does not pass yet**:
+
+- Windows: the script has not run in Live on Windows. Outside Live, the app
+  starts, serves and announces itself on Windows 11 with Python 3.11
+  ([docs/checks/windows.md](docs/checks/windows.md)). Linux has no Live.
+- TouchDesigner and a client on another machine: not checked by hand.
+- A large set: the whole tree of a set of 1.35 million leaves is read in
+  about 10 s, and Max's client refuses a tree over 256 MiB
+  ([Limits](#limits)).
+- A preset recall of thousands of values over UDP lost some of them on
+  0.1.0. 0.1.1 bundles prism-oscquery 0.6.4, which fixes it outside Live; it
+  is not yet replayed in Live
+  ([docs/checks/recall-0.1.1.md](docs/checks/recall-0.1.1.md)).
+
+The core is prism-oscquery 0.6.4 (MIT), bundled under
+`vendor/prism-oscquery` before its tag (version `0.6.4.dev0`), to be taken
+again at the tag. The history of each phase, with its figures, is in
+[docs/phase1.md](docs/phase1.md), [docs/phase2.md](docs/phase2.md),
+[docs/phase3.md](docs/phase3.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 

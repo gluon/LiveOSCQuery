@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Julien Bayle
 # SPDX-License-Identifier: MIT
-"""The frames of the PRISM OSCQuery specification, replayed against LiveServer.
+"""The frames of the OSCQuery specification, replayed against LiveServer.
 
-tests/spec/ is a pinned copy of spec/frames of libossia PRISM (SPEC says which
+tests/spec/ is a pinned copy of spec/frames of a libossia fork (SPEC says which
 commit, SHA256SUMS what it holds), taken with the core's
 vendor/prism-oscquery/tests/spec/update_frames.py. The runner is the core's
 spec_replay.py, used as it is in vendor/: it plays the clients with plain

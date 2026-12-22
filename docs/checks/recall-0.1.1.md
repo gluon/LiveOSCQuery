@@ -30,12 +30,8 @@ counted in `refused`, with the functions that fail, and logged one by one; they 
 
 ## Before Julien Bayle comes
 
-The operator, under the lock as a measure, with Julien Bayle first in the
-queue (about 45 min):
-
-```bash
-bash ~/DATA/WORK/_REPOS/prism-ir/scripts/verrou.sh executer "LiveOSCQuery" 45 "LiveOSCQuery 0.1.1: preset recall in Live, Julien Bayle at the Mac" --jb -- sleep 2700
-```
+On a Mac shared with other measurements, the operator holds its bench lock
+for the run, about 45 minutes, in a terminal of its own.
 
 1. Point Live's Remote Script at the clone of `void/0.1.1` (`W` below), Live
    closed, then note where it pointed before:

@@ -14,7 +14,7 @@
 # only drives them in order, times each one, and stops at the first failure so
 # that nothing later is measured on a set a failed run left behind.
 #
-# JB does nothing while it runs, but it is long and it uses Live: do not touch
+# Nothing to do while it runs, but it is long and it uses Live: do not touch
 # Live, do not open another client, and leave the machine on mains power, as the
 # 0.4.0 figures were taken (docs/phase3.md). A run that builds the load set
 # leaves 64 tracks in the set; the run after it deletes them.
@@ -22,7 +22,7 @@
 # Before: Live runs with LiveOSCQuery selected as a Control Surface, on the base
 # set the 0.4.0 figures used (docs/phase3.md: Live's default set with an
 # instrument rack, a drum kit, five audio effects and a clip). The script checks
-# that the device answers, not which set is open: that part is JB's to confirm.
+# that the device answers, not which set is open: that part is for the person at the Mac to confirm.
 
 set -u
 

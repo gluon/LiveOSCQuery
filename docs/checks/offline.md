@@ -7,7 +7,7 @@ and [../schema.md](../schema.md) only what runs on this Mac by itself:
 - A. the release archive in place of the development link;
 - B. the settings;
 - C. the common schema beside `/live`;
-- D. the track's guid, checks 1 to 3 of D-0101;
+- D. the track's guid, checks 1 to 3 of [../schema.md](../schema.md);
 - E. Max on the large set.
 
 Left out, because they need another machine, the internet or a network
@@ -16,7 +16,7 @@ acceptance section 8 (another machine) and the part of setting `network`
 seen from another machine.
 
 Everything runs on the archive, not on the development link: the link points
-to `~/DATA/WORK/_REPOS/LiveOSCQuery`, whose branch has neither `/live` nor
+to the development clone, whose branch has neither `/live` nor
 the schema. So do A first, and B to E before F puts the link back.
 
 **Do not change the network during the run.** Choose Wi-Fi off, or on and
@@ -40,14 +40,14 @@ base set, drives the checks through OSCQuery (the settings, the guid on a
 GET only, save and reopen, `guid_from_file`, a duplicated track, the schema
 beside `/live`, a write in dB), runs the phase 1 bench against the installed
 copy (`checks/install.md`, step 5), quits that Live and puts everything back,
-under the bench lock, which only `verrou.sh` takes for it (as a measurement:
-the queue, the loads and 5 minutes of calm first); it refuses to start
-otherwise. JB answers the dialogs, and says in the terminal whether Live
-asked to save.
+under the bench lock when one is asked (`LIVEOSCQUERY_LOCK` and
+`LIVEOSCQUERY_LOCK_RUN`, see the script's header); it refuses to start
+otherwise. The person at the Mac answers the dialogs, and says in the
+terminal whether Live asked to save.
 
 ```
 .venv/bin/python tools/offline_auto.py --dry-run
-bash ~/DATA/WORK/_REPOS/prism-ir/scripts/verrou.sh executer "JB" 50 "LiveOSCQuery 0.1.0: offline_auto" -- .venv/bin/python tools/offline_auto.py --yes
+.venv/bin/python tools/offline_auto.py --yes          # through the lock's command, if one is set
 .venv/bin/python tools/offline_auto.py --restore     # after a run that stopped
 ```
 
@@ -163,8 +163,8 @@ not committed, rebuilt from the printed lines).
 - An earlier try the same day, 17:50, stopped at question 1 when the Mac
   went to sleep; its result is not counted.
 - On prism-oscquery 0.6.3: 2026-12-20, 20:45 to 21:06, commit 333d270, Live
-  12.4.16, on mains power, Julien Bayle at the Mac, under the lock of
-  `verrou.sh`: PASSED, 47 checks passed, 0 failed, 10 noted
+  12.4.16, on mains power, Julien Bayle at the Mac, under the bench
+  lock: PASSED, 47 checks passed, 0 failed, 10 noted
   (`bench/out/offline-auto-20261220-204550/`, not committed). A to E as on
   2026-12-11; C.4: -70 sets the fader to its minimum. F, the phase 1 bench on
   the installed copy, its clients as they are by default: 8 of 8 criteria
@@ -184,8 +184,8 @@ not committed, rebuilt from the printed lines).
 
 1. The worktree up to date, nothing changed:
    ```
-   git -C ~/DATA/WORK/_REPOS/_WORKTREE/LiveOSCQuery-phase4 fetch -q origin
-   git -C ~/DATA/WORK/_REPOS/_WORKTREE/LiveOSCQuery-phase4 status -sb
+   git -C <worktree> fetch -q origin
+   git -C <worktree> status -sb
    ```
    Expected: `## void/phase4...origin/void/phase4` with nothing after it, and
    no file listed. If it says `behind`: `git -C <worktree> pull --ff-only`.
@@ -201,8 +201,8 @@ it. If it closes, run the block of step 1 again; `L` is kept in a file.
 
 1. The variables, the record, and the Mac kept awake while this shell lives:
    ```
-   W=~/DATA/WORK/_REPOS/_WORKTREE/LiveOSCQuery-phase4
-   V=~/DATA/WORK/_REPOS/LiveOSCQuery/.venv/bin/python
+   W=<the worktree of void/phase4>
+   V=<your clone>/.venv/bin/python
    R=~/Music/Ableton/User\ Library/Remote\ Scripts
    A="$R/LiveOSCQuery"
    S=~/Library/Application\ Support/LiveOSCQuery/settings.json
@@ -214,15 +214,9 @@ it. If it closes, run the block of step 1 again; `L` is kept in a file.
    ```
    `note <text>` writes a line to the record, with the time. Every "Note"
    below means: `note <what you saw>`.
-2. The bench lock, held in a terminal of its own that does nothing else,
-   through its script as a measurement (never a `mkdir` by hand, which does
-   not see the loads of `verrou.sh` version 2):
-   ```
-   bash ~/DATA/WORK/_REPOS/prism-ir/scripts/verrou.sh executer "JB" 240 "LiveOSCQuery 0.1.0: offline sheet" -- sleep 16200
-   ```
-   Go on once it says the lock is taken (after the queue, any load and 5
-   minutes of calm). Past 4 hours plus its margin of 30 minutes it gives the
-   lock back by itself.
+2. On a Mac shared with other measurements, the bench lock, held for 4
+   hours in a terminal of its own that does nothing else, through its own
+   command, running `sleep 16200`. Go on once it says the lock is taken.
 3. The machine:
    ```
    note "commit $(git rev-parse --short HEAD), macOS $(sw_vers -productVersion)"
