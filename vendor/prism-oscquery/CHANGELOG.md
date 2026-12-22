@@ -12,6 +12,29 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+### Added
+
+- Server: `OscQueryServer(udp_receive_buffer=)`, the receive buffer of the UDP
+  socket in bytes, 8,388,608 by default; 0 leaves the system's own. Once
+  started, the attribute tells what the system gave, and the log says at level
+  INFO when it is less than what was asked; on Linux, where getsockopt tells
+  twice what the system gives, the log compares half of it.
+
+### Fixed
+
+- Server: values written over UDP in a burst were lost while the server's
+  thread was busy: the socket kept the receive buffer the system gives by
+  default, 786,896 bytes on macOS, about 4,100 datagrams of one float. In
+  Ableton Live, the recall of a preset of 4,835 values by LiveOSCQuery lost
+  about 600 of them, and the system counted 724 datagrams dropped. In the test
+  that holds the server's thread while 4,835 values come, 736 were lost, and
+  none are now. The default is the most macOS gives as installed: about 43,000
+  such datagrams. Windows gives what is asked (1,171 kept by its default, the
+  4,835 now). Linux as installed (`net.core.rmem_max` 212,992) gives far less:
+  444 kept instead of 222, so such a preset still loses values there until
+  that limit is raised. Past the buffer, datagrams are still dropped, as UDP allows. Not
+  measured in Live yet.
+
 ## [0.6.3] - 2026-12-19
 
 A client connects to a device whose tree takes longer to read and decode than

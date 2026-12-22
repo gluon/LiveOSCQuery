@@ -342,7 +342,7 @@ the device works.
 
 ### Python
 
-With prism-oscquery 0.6.3 (MIT), the OSCQuery library bundled under
+With prism-oscquery 0.6.4 (MIT), the OSCQuery library bundled under
 `vendor/prism-oscquery`:
 
 ```python
@@ -492,9 +492,13 @@ round of polling 139,758 properties of that set took 9.1 s.
   again; Live gives nothing to watch for it.
 - **The names of an enumerated property** (`scale_name`) are published only
   when `app/lom_table.json` was built in the Live that is running.
-- **Thousands of writes at once over UDP can be lost.** A preset recall of
-  4,835 values sent in about 5 s to port 7121 lost about 600 on the way,
-  dropped by the system when the device's receive buffer was full. For a
+- **Thousands of writes at once over UDP were lost on 0.1.0.** A preset
+  recall of 4,835 values sent in about 5 s to port 7121 lost about 600 on the
+  way, dropped by the system when the device's receive buffer was full (core
+  0.6.3, 786,896 bytes on macOS). Since the core 0.6.4 the device's UDP socket
+  asks for 8 MiB, the most macOS gives without a setting, about 43,000 values
+  of one float waiting; the same 4,835 values then arrive whole, in the
+  core's own test, outside Live. Not yet replayed in Live: until it is, for a
   recall of thousands of values, send the OSC messages over the WebSocket
   (binary frames, on port 7120), where the system does not drop them, or pace
   them over UDP. A recall over the WebSocket was not measured.
@@ -548,8 +552,12 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-- Core: prism-oscquery 0.6.3 (MIT), bundled under `vendor/prism-oscquery`
-  since 2026-12-19. Its server is that of 0.6.1 and 0.6.2, run in Live as
+- Core: prism-oscquery 0.6.4 (MIT), bundled under `vendor/prism-oscquery`
+  since 2026-12-22, before its tag: the tree of its branch `prism/0.6.4` at
+  `01984e2`, version `0.6.4.dev0`, to be taken again at the tag `v0.6.4`.
+  It changes the server alone: its UDP socket asks for a receive buffer of
+  8 MiB (`udp_receive_buffer`) and logs it when the system gives less. Not
+  yet run in Live. Before it, 0.6.3 from 2026-12-19, whose server is that of 0.6.1 and 0.6.2, run in Live as
   the device on 0.6.2 (session 2, 2026-12-18) and on 0.6.3 (the 64-track
   set, 2026-12-19, and every bench, 2026-12-20); 0.6.2 and 0.6.3 change the
   client. 0.6.3's client connects to the 64-track set at its first attempt,
@@ -610,13 +618,13 @@ The linked install, reload, the tools, the benches and the tests:
 
 Copied unmodified under `vendor/`, each with its own license:
 
-- `vendor/prism-oscquery`: prism-oscquery 0.6.3 (MIT), the tree of its tag `v0.6.3`.
+- `vendor/prism-oscquery`: prism-oscquery 0.6.4 (MIT), the tree of its branch `prism/0.6.4` at `01984e2` (version `0.6.4.dev0`), before its tag `v0.6.4`.
 - `vendor/websockets`: websockets 17.4 (BSD-3-Clause), pure Python, built with `BUILD_EXTENSION=no`.
 - `vendor/zeroconf`: zeroconf 0.154.0 (LGPL-2.1-or-later), pure Python, built with `SKIP_CYTHON=1`.
 - `vendor/ifaddr`: ifaddr 0.2.0 (MIT).
 - `vendor/cpython-ctypes`: the `ctypes` package of CPython 3.11.14 (PSF-2.0), used only by a Python that lacks it, as Live's does.
 
-The versions satisfy what prism-oscquery 0.6.3 requires, as 0.6.0 to 0.6.2 did: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
+The versions satisfy what prism-oscquery 0.6.4 requires, as 0.6.0 to 0.6.3 did: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
 
 ## License
 

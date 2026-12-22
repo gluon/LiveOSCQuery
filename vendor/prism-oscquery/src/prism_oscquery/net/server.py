@@ -18,6 +18,8 @@ import collections
 import contextlib
 import math
 import re
+import socket
+import sys
 import threading
 import time
 from dataclasses import dataclass, replace
@@ -43,6 +45,11 @@ HTTP_PORT, OSC_PORT = 7110, 7111
 WITHDRAW_WAIT = 3.0
 OPEN_TIMEOUT = 10.0         # seconds for a request to arrive and a WebSocket to open
 HTTP_IDLE_TIMEOUT = 30.0    # seconds an HTTP reply waits for a reader that takes nothing
+# Bytes of datagrams the system keeps while the server's thread is busy; past them it drops the next
+# ones and tells nobody. The most macOS gives by default (kern.ipc.maxsockbuf): 43,690 datagrams of one
+# float, at 192 bytes each, where its own default (786,896) keeps 4,098. It is a bound, not a
+# reservation: memory is taken by the datagrams that wait.
+UDP_RECEIVE_BUFFER = 8 << 20
 
 
 def _tuple(value, size) -> tuple:
@@ -84,6 +91,27 @@ class _Connection(ServerConnection):
             await super().handshake(*args, **kwargs)
 
 
+def _receive_buffer(sock, size) -> int:
+    """Ask `size` bytes of receive buffer for `sock`, 0 to leave the system's;
+    what getsockopt then tells, on Linux twice what the system gives. One that refuses the size (ENOBUFS on some systems;
+    others give less without a word) is asked half of it, down to what the
+    socket already has."""
+    given = sock.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
+    ask = first = min(size, 2 ** 31 - 1)        # an int, for setsockopt
+    while ask and (ask == first or ask > given):
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, ask)
+            break
+        except OSError:
+            ask //= 2
+    given = sock.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
+    linux = sys.platform == "linux"
+    if (given // 2 if linux else given) < size:
+        log.info("UDP receive buffer: %d bytes%s, %d asked: the system gives no more", given,
+                 " (Linux tells twice what it gives)" if linux else "", size)
+    return given
+
+
 class _Udp(asyncio.DatagramProtocol):
     def __init__(self, receive):
         self.datagram_received = receive
@@ -110,11 +138,16 @@ class OscQueryServer(Host):
     An HTTP reply takes as long as its reader needs: it is cut only when the
     reader took nothing for http_idle_timeout seconds. A connection must still
     send its request, and a WebSocket open, within OPEN_TIMEOUT seconds.
+
+    The values that come over UDP while this object's thread is busy wait in
+    the system's receive buffer, udp_receive_buffer bytes (0: the system's
+    default); once started, the attribute tells what the system gave.
     """
 
     def __init__(self, name: str, http_port: int = HTTP_PORT, osc_port: int = OSC_PORT, listen: str = "",
                  announce: bool = True, interface: str = "", rate: float = RATE,
-                 http_idle_timeout: float = HTTP_IDLE_TIMEOUT, proposal_only: bool = False):
+                 http_idle_timeout: float = HTTP_IDLE_TIMEOUT, proposal_only: bool = False,
+                 udp_receive_buffer: int = UDP_RECEIVE_BUFFER):
         super().__init__(rate)
         problem = announce_mod.check_name(name)
         if problem:
@@ -124,6 +157,9 @@ class OscQueryServer(Host):
         if http_idle_timeout <= 0:
             raise ValueError("http_idle_timeout must be above 0")
         self.http_idle_timeout = float(http_idle_timeout)
+        if udp_receive_buffer < 0:
+            raise ValueError("udp_receive_buffer must be 0 or above")
+        self.udp_receive_buffer = int(udp_receive_buffer)
         self.announced = None               # the name it is announced under, once it is
         self.core = Server(name=name, osc_port=self.osc_port, proposal_only=bool(proposal_only))
         self._leaves, self._pars = {}, {}   # address -> Leaf, ParDesc, in the order added
@@ -520,6 +556,7 @@ class OscQueryServer(Host):
         loop = asyncio.get_running_loop()
         self._udp, _ = await loop.create_datagram_endpoint(lambda: _Udp(self._datagram), local_addr=(host, self.osc_port))
         self.osc_port = self._udp.get_extra_info("sockname")[1]
+        self.udp_receive_buffer = _receive_buffer(self._udp.get_extra_info("socket"), self.udp_receive_buffer)
         self.core.osc_port = self.osc_port
         self._open_core()
         if self.announce:

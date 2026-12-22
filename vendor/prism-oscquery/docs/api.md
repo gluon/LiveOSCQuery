@@ -19,7 +19,7 @@ from any thread, callbacks on the object's thread. See the README, How it runs.
 
 ```python
 OscQueryServer(name, http_port=7110, osc_port=7111, listen="", announce=True, interface="", rate=60.0,
-               http_idle_timeout=30.0, proposal_only=False)
+               http_idle_timeout=30.0, proposal_only=False, udp_receive_buffer=8388608)
 ```
 
 A device that publishes parameters over OSCQuery.
@@ -35,6 +35,7 @@ A device that publishes parameters over OSCQuery.
 | `rate` | 60.0 | ticks per second |
 | `http_idle_timeout` | 30.0 | seconds an HTTP reply waits for a reader that takes nothing, then is cut; a reply takes as long as its reader needs otherwise (0.5.0). A connection must still send its request, and a WebSocket open, within 10 s |
 | `proposal_only` | `False` | speak the OSCQuery proposal and nothing else (0.5.0): `HOST_INFO` declares no extension outside it, the server sends none (no `ATTRIBUTES_CHANGED`: what it said goes into the `PATH_CHANGED`) and serves none (`?PEERS` and `?PRISM_CONNECTIONS` are 400; `CLIENT_NAME`, `PRISM_NAME` and `START_OSC_STREAMING` are ignored). `False` is the behaviour of 0.4.0 |
+| `udp_receive_buffer` | 8388608 | bytes of datagrams the system keeps while the server's thread is busy (0.6.4); past them it drops the next ones and tells nobody. 0 leaves the system's default. The default is the most macOS gives without a change of `kern.ipc.maxsockbuf`: about 43,000 values of one float, against 4,100 with the system's own. A system that gives less is logged at level INFO; on Linux, `net.core.rmem_max` is the limit: 212,992 as installed, which keeps about 440 such values (220 without this option), so a burst of thousands needs it raised. Windows gives what is asked. The memory is taken only by datagrams that wait |
 
 A reading of the tree carries an `ETag`; a request whose `If-None-Match` is the
 tree's current one is answered 304, without the tree (0.5.0). The tree is
@@ -50,6 +51,7 @@ nothing; so is any such query with `proposal_only`.
 | Attribute | Meaning |
 |---|---|
 | `http_port`, `osc_port` | the ports, the real ones once started |
+| `udp_receive_buffer` | the receive buffer the system gave, once started (Linux tells twice what was asked) |
 | `announced` | the name it is announced under, once it is; `None` before |
 
 ### Parameters

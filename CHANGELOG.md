@@ -14,6 +14,23 @@ Every notable change of LiveOSCQuery. Format:
   `SPDX-License-Identifier: MIT`, after the `#!` line where there is one.
   `vendor/` and `tests/spec/`, copies of CNRS code, keep their copyright as
   it is.
+- `tests/test_udp_buffer.py`: LiveServer's UDP socket has the receive buffer
+  the core asks for, read back from the socket.
+
+### Changed
+
+- The core is prism-oscquery 0.6.4, before its tag: the tree of its branch
+  `prism/0.6.4` at `01984e2`, version `0.6.4.dev0`, to be taken again at the
+  tag `v0.6.4`. It changes the server alone.
+
+### Fixed
+
+- A preset recall of thousands of values over UDP lost some of them: the
+  device's UDP socket had the system's receive buffer (786,896 bytes on
+  macOS), and the system dropped what did not fit while Live's thread was
+  busy (4,835 values sent, about 600 lost, 2026-12-21). Core 0.6.4 asks for
+  8 MiB, the most macOS gives without a setting. Proven outside Live by the
+  core's test (4,835 of 4,835); not yet replayed in Live.
 
 ## [0.1.0] - 2026-12-21
 
