@@ -507,9 +507,11 @@ round of polling 139,758 properties of that set took 9.1 s.
   268.8 MB and took 12.5 to 13.1 s on 0.1.0, 9.8 to 10.3 s since 0.1.1
   (2026-12-22, three reads, no client): about 3 s for Live to read again the
   1.05 million values it does not keep up to date, about 4 s to write the
-  JSON, the rest to send it. A client that gives up after 10 s, such as the
-  OSCQuery Inspector, may show no tree; Max's ossia client refuses a tree over
-  256 MiB.
+  JSON, the rest to send it. Those values are read again on purpose: a `GET`
+  serves fresh values, never stale ones to save time. The OSCQuery Inspector
+  and libossia's client now count the server's silence, not the whole read,
+  so 10 s no longer cuts them (not measured here); Max's ossia client refuses
+  a tree over 256 MiB.
 
 ## Tested versions
 
