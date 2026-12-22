@@ -17,6 +17,28 @@ and Live, in [../acceptance.md](../acceptance.md), Record.
 | mDNS | announced and found by name (`dns-sd -B`) | announced and found by name from another machine; Windows has no `dns-sd` by default |
 | Firewall | asked once, kept in System Settings | asked once per network type |
 
+## Outside Live, 2026-12-22
+
+On Windows 11 (x64), Python 3.11.15, a PC of the network, from a clean
+checkout of `void/0.1.1` at `c4582c6`:
+
+- The unit suite: 206 tests OK, 6 skipped: the 5 checks of
+  `tools/offline_auto.py`, which drives Live on macOS, and the macOS buffer
+  limit of `tests/test_udp_buffer.py`. The first run, on `7273b2e`, had 4
+  failures and 4 errors, all in tests written for macOS (the errno of an
+  address gone, the settings path, `ps`, symbolic links); the tests were
+  corrected, not the app.
+- `app/` against `tools/fake_live.py` (Live's API stood in for): the
+  settings file under `%APPDATA%\LiveOSCQuery\`, with the line
+  `settings: no file at ...\AppData\Roaming\LiveOSCQuery\settings.json,
+  defaults used`; `ctypes` from the Python that runs it; serving within 20 s;
+  `HOST_INFO`; the tempo read over HTTP, written over OSC on UDP and read
+  back; a tempo of 5 bounded to 20 by the range; announced over mDNS; no
+  traceback. 10 checks of 10.
+
+Not covered: Live itself, its own Python on Windows, the install folder, the
+firewall prompt and a client on another machine. The checks below remain.
+
 ## The checks
 
 1. **Install from the archive**, as in the README, On Windows. Expected:

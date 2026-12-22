@@ -16,6 +16,9 @@ Every notable change of LiveOSCQuery. Format:
   it is.
 - `tests/test_udp_buffer.py`: LiveServer's UDP socket has the receive buffer
   the core asks for, read back from the socket.
+- Windows, outside Live: the unit suite and `app/` against
+  `tools/fake_live.py` run on Windows 11 with Python 3.11
+  (`docs/checks/windows.md`). Not yet run in Live on Windows.
 
 ### Changed
 
