@@ -12,7 +12,7 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.0,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.1,
 macOS, MIT. Tested in Ableton Live 12.4.16.
 
 ## How to install
@@ -95,7 +95,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.1.0
+LiveOSCQuery: LiveOSCQuery 0.1.1
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
@@ -369,17 +369,16 @@ not fire on your own write: the device sends a writer no echo of its own value
 the client reads each value again right after its `LISTEN`, so it holds the
 value of that moment, not the one read with the tree.
 
-To run it with the copy bundled in the release, put its packages first on
-`sys.path` (Python 3.11 or later, which the bundled packages require):
+To run it with the copy bundled in the release, or in a clone of this
+repository, put its packages first on `sys.path` (Python 3.11 or later, which
+the bundled packages require):
 
 ```python
 import sys
-folder = "/path/to/LiveOSCQuery"          # the folder of the release zip
+folder = "/path/to/LiveOSCQuery"          # the folder of the release zip, or the clone
 for p in ("vendor/prism-oscquery/src", "vendor/websockets", "vendor/zeroconf", "vendor/ifaddr"):
     sys.path.insert(0, f"{folder}/{p}")
 ```
-
-Or install prism-oscquery 0.6.3 with its `mdns` extra from its own project.
 
 Without a client library, the device speaks plain HTTP and OSC:
 

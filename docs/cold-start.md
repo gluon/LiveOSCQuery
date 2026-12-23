@@ -133,8 +133,8 @@ A document whose loading runs well past the control surface's construction,
 where the race has room to cost something. In order of cost:
 
 1. `SET="$HOME/Music/Ableton/User Library/Beam/2.0 Demo Project/Beam Demo.als" CASES=saved tools/check_cold_start.sh`
-   — 1.4 MB against the 152 KB of the point 9 set, with Max for Live devices,
-   which load slowly. Nothing to build.
+   The set is 1.4 MB, against the 152 KB of the point 9 set, with Max for Live
+   devices, which load slowly. Nothing to build.
 2. The load set of phase 2 (64 tracks of 8 devices, 25,824 containers), built
    by `bench/phase2.py load` and saved as an `.als`, then the same check on
    it. The heaviest document this project has measured.
