@@ -12,6 +12,11 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-23
+
+A burst of values written over UDP is kept while the server's thread is busy, up
+to the receive buffer the system gives, now asked at 8 MiB.
+
 ### Added
 
 - Server: `OscQueryServer(udp_receive_buffer=)`, the receive buffer of the UDP
@@ -32,8 +37,9 @@ This repository is the only source of the package since 0.4.0.
   such datagrams. Windows gives what is asked (1,171 kept by its default, the
   4,835 now). Linux as installed (`net.core.rmem_max` 212,992) gives far less:
   444 kept instead of 222, so such a preset still loses values there until
-  that limit is raised. Past the buffer, datagrams are still dropped, as UDP allows. Not
-  measured in Live yet.
+  that limit is raised. Past the buffer, datagrams are still dropped, as UDP allows.
+  In Ableton Live on 2026-12-23, with this code, LiveOSCQuery received the 4,814
+  values of a preset at each of two recalls.
 
 ## [0.6.3] - 2026-12-19
 

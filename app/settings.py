@@ -32,7 +32,7 @@ from __future__ import annotations
 import json
 import os
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 

@@ -192,7 +192,7 @@ Build the archive with `python3 tools/package.py`, then follow [checks/install.m
 - Building and deleting many tracks makes Live's own memory grow until the set is closed.
 - No authentication: anyone on the network can control Live.
 - Some clients do not follow structure changes; refresh them.
-- Thousands of OSC writes sent at once over UDP can be lost when the device's receive buffer is full; a client recalling that many values should use the WebSocket, not measured (a gap named for 0.1.0, 2026-12-21).
+- Thousands of OSC writes sent at once over UDP were lost on 0.1.0, the device's receive buffer being full. 0.1.1, with core 0.6.4 and a buffer of 8 MiB, took a recall of 4,814 values whole, twice (section 4); a recall much larger can still fill it, and is better sent over the WebSocket, not measured.
 
 ## Record
 

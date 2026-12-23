@@ -4,7 +4,7 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.1] - 2026-12-23
 
 ### Added
 
@@ -22,9 +22,10 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Changed
 
-- The core is prism-oscquery 0.6.4, before its tag: the tree of its branch
-  `prism/0.6.4` at `01984e2`, version `0.6.4.dev0`, to be taken again at the
-  tag `v0.6.4`. It changes the server alone.
+- The core is prism-oscquery 0.6.4, the tree of its tag `v0.6.4`
+  (`d74f40f`), byte for byte. It changes the server alone. The checks in
+  Live of 0.1.1 ran on the tree of its branch before the tag (`01984e2`,
+  version `0.6.4.dev0`), which differs from the tag by the version alone.
 - `GET` of a container writes its JSON with less work per leaf: one string
   per leaf, a list per container joined once, a string value written without
   making the core's leaf, and one pass over the leaves to find the values to
