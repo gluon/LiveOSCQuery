@@ -12,17 +12,13 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.1,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.2,
 macOS, MIT. Tested in Ableton Live 12.4.16.
 
-**Known issue in 0.1.1: LiveOSCQuery accepts any web page.** While Live runs
-with LiveOSCQuery selected, a page open in a web browser on this computer, or
-on a computer of the network that reaches it, can read the set's addresses
-over HTTP and, over the WebSocket, change values and call Live's functions
-(delete a track, for example). How far a page gets depends on the browser.
-LiveOSCQuery 0.1.2 will refuse web pages from other origins. Until then, set
-the LiveOSCQuery row to None in Live's Settings, Link, Tempo & MIDI, while
-you browse the web and do not use it.
+**Update from 0.1.1:** 0.1.1 accepted any web page, so that a page open in
+a browser could read the set and change it while LiveOSCQuery ran. 0.1.2
+answers only native clients, the pages of this computer and the origins you
+allow (Settings, `allowed_origins`).
 
 ## How to install
 
@@ -105,7 +101,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.1.1
+LiveOSCQuery: LiveOSCQuery 0.1.2
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
@@ -249,7 +245,8 @@ script's folder, so that installing a new release keeps them:
   "http_port": 7120,
   "osc_port": 7121,
   "network": "all",
-  "track_guid": true
+  "track_guid": true,
+  "allowed_origins": []
 }
 ```
 
@@ -260,6 +257,17 @@ script's folder, so that installing a new release keeps them:
 | `osc_port` | `7121` | OSC over UDP: the same, not the HTTP port |
 | `network` | `all` | `"all"`: any machine on the network connects and finds the device by name. `"this machine"`: only clients on this Mac |
 | `track_guid` | `true` | `true`: a track's identity, `/tracks/<n>/guid`, is stored in the set the first time a client reads it by its own address (`GET /tracks/<n>/guid?VALUE`); reading the tree or a `LISTEN` stores nothing. Live saves it only with a change it counts: a guid alone is lost at close. `/tracks/<n>/guid_from_file` reads `true` when the guid was read from the saved set. `false`: nothing is stored, and neither address is served |
+| `allowed_origins` | `[]` | web pages that may connect besides this computer's, each as its origin: `"https://example.org"`, `"http://studio.local:8080"` (a scheme, a host, a port at most) |
+
+**Web pages.** A native client (Max, TouchDesigner, the OSCQuery Inspector, a
+Python script) sends no origin and is always answered. A web page's browser
+sends the page's origin; the device answers it over HTTP and the WebSocket
+only if it is a page of this computer (`localhost`, `127.0.0.1`, `[::1]`),
+a page served at the device's own IP address, or one of `allowed_origins`.
+Any other origin, `null` included, is answered 403, and the first refusal of
+each origin in a minute is a line in Live's log: `origin refused: <origin>`.
+A domain name that leads to this computer is still refused: the origin's
+host is compared, never the address it leads to.
 
 There is no file until you write one, and every key may be left out: a key
 left out keeps its default. The file is read when the script starts: when Live
@@ -540,7 +548,7 @@ Against the OSCQuery proposal at `e3d8e3b` (line numbers of its `README.md`):
 - l. 158 to 167: followed. A structure change gives one `PATH_REMOVED`, `PATH_RENAMED` or `PATH_ADDED` per container, not per method, then one `PATH_CHANGED` with the highest common path of the batch (l. 160). The core's `ATTRIBUTES_CHANGED` after `PATH_ADDED` is not sent for these containers.
 - l. 96 to 101: Live functions are methods with `ACCESS` 2 and no `VALUE`; `?VALUE` on them is 204. A function without required argument has `TYPE` `I`; one with required arguments has the `TYPE` of their values. Writing calls it.
 - l. 103: numbers have a `RANGE` only where Live gives one (a device parameter's value, the song's tempo, a scene's tempo). A `RANGE` says what a client may write, and a write is bounded to it; a value Live reports is published as Live reports it, even outside the range (a scene with no tempo of its own reads -1). A string Live takes only certain values of carries them as `RANGE` `VALS` (`scale_name`), when the object model table was built in the Live that is running.
-- l. 107, `DESCRIPTION`: a container carries the Live object's name when it has one, read when the container is published. A function with required arguments carries a description written in this project, which names its arguments and their units (`app/descriptions.py`). Properties and functions without required argument carry none. Live's docstrings are not published; they stay in `app/lom_table.json`.
+- l. 107, `DESCRIPTION`: a container carries the Live object's name when it has one, under `/live` and in the schema. It follows the name: an object renamed in Live gets its new `DESCRIPTION`, and the clients connected receive it as `ATTRIBUTES_CHANGED`. A device parameter keeps the name read when it was published (a rack's renamed macro), since a listener on every parameter's name would cost a large set too much. A function with required arguments carries a description written in this project, which names its arguments and their units (`app/descriptions.py`). Properties and functions without required argument carry none. Live's docstrings are not published; they stay in `app/lom_table.json`.
 
 Not published:
 
@@ -567,6 +575,8 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 ## Status
 
 LiveOSCQuery 0.1.1 was released on 2026-12-23, after 0.1.0 on 2026-12-21.
+0.1.2, not released yet, refuses web pages from other origins and has a
+container's `DESCRIPTION` follow the Live object's name.
 
 **What works**, checked by hand in Live (the record:
 [docs/acceptance.md](docs/acceptance.md)):

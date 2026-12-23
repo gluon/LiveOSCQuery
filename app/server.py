@@ -30,6 +30,11 @@ This subclass adds what the core does not do, without changing it:
 - Live functions are leaves with ACCESS 2, without VALUE; the core answers
   ?VALUE on them 204 (l. 96 to 101). Containers carry the Live name in
   DESCRIPTION, in the core's own table.
+- A request that names its origin (a web page's, in the Origin header) is
+  answered only from this computer's pages, from the address the device is
+  served at, or from an origin the settings open (allowed_origins); any
+  other, "null" included, is answered 403, on HTTP as on the WebSocket, and
+  logged. Native clients send no Origin and are served as before.
 - Only the values that changed are compared at each tick, not all of them.
 - A container's JSON is written from each leaf's ready members, a slice of
   leaves at a time, never as one json.dumps of the whole tree: one long call
@@ -57,10 +62,11 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import ipaddress
 import json
 import time
 from dataclasses import dataclass, field
-from urllib.parse import parse_qsl, unquote
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from prism_oscquery.net import OscQueryServer
 from prism_oscquery.net.host import flat, log
@@ -77,6 +83,53 @@ READ_TIMEOUT = 1.0          # seconds an HTTP query waits for Live's values, per
 READ_LIMIT = 15.0           # at most; the core no longer cuts a reply at 10 s (http_idle_timeout)
 SLICE = 4000                # leaves handled between two pauses that let the server's tick run
 SAMPLES = 4096              # tick intervals kept for the statistics
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+REFUSAL_EVERY = 60.0        # seconds between two log lines for the same refused origin
+
+
+def normal_origin(origin):
+    """An origin as "scheme://host[:port]", in lower case, or None if it is
+    not one (a path, no host, "null")."""
+    text = origin.strip().lower()
+    try:
+        parts = urlsplit(text)
+        parts.port                              # raises on a port that is not a number
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.path not in ("", "/") \
+            or parts.query or parts.fragment or parts.username is not None:
+        return None
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+def _ip(text):
+    try:
+        ip = ipaddress.ip_address(text.split("%")[0])
+    except ValueError:
+        return None
+    return ip.ipv4_mapped or ip if ip.version == 6 else ip
+
+
+def origin_allowed(origins, served, allowed=()):
+    """Whether a request carrying these Origin headers is answered. None or
+    no header: a native client, answered. One origin: answered if its host
+    is localhost, 127.0.0.1 or [::1], or the IP address the request reached
+    (`served`), or if it is one of `allowed`. The host is compared, never the
+    Host header: a domain name that points to 127.0.0.1 does not pass."""
+    if not origins:
+        return True
+    if len(origins) > 1:
+        return False
+    origin = normal_origin(origins[0])
+    if origin is None:
+        return False
+    if origin in allowed:
+        return True
+    host = urlsplit(origin).hostname
+    if host in LOCAL_HOSTS:
+        return True
+    ip, here = _ip(host), _ip(served or "")
+    return ip is not None and ip == here
 
 
 class Shape:
@@ -342,7 +395,11 @@ class CountingServer(Server):
         dict.update(self.leaves, leaves)
         self.values.update(values)
         self.leaves.changed()
+        # a container renamed in Live: its new DESCRIPTION, as the core says a description (ATTRIBUTES_CHANGED)
+        renamed = [(p, d) for p, d in descriptions.items() if p in self.descriptions and self.descriptions[p] != d]
         self.descriptions.update(descriptions)
+        if not self.proposal_only:
+            texts += [_command("ATTRIBUTES_CHANGED", {"FULL_PATH": p, "DESCRIPTION": d}) for p, d in renamed]
         self._fast = {}
         if removed or renames or leaves or descriptions:
             # etag() names the state of the tree through it: a reader holding an older tree
@@ -358,6 +415,12 @@ class CountingServer(Server):
             if count:
                 actions.append(Listening(address, True, count, "added"))
         return actions
+
+
+def _served(connection):
+    """The IP address a request reached on this computer."""
+    address = getattr(connection, "local_address", None)
+    return address[0] if address else None
 
 
 def _index(path):
@@ -377,9 +440,11 @@ class LiveServer(OscQueryServer):
         ("read", addresses, ticket, generation)    ticket.answer(values, numbers) on Live's thread
     """
 
-    def __init__(self, name, to_live, **options):
+    def __init__(self, name, to_live, allowed_origins=(), **options):
         super().__init__(name, **options)
         self.to_live = to_live
+        self.allowed_origins = frozenset(filter(None, map(normal_origin, allowed_origins)))
+        self._refused = {}          # origin -> [requests refused since its last log line, time of that line]
         self.core = CountingServer(name=name, osc_port=self.osc_port)
         self.on_listen(self._listening)
         self.on_write(self._wrote, defer=True)      # defer=True sets core.defer_writes: Live applies the writes
@@ -577,6 +642,11 @@ class LiveServer(OscQueryServer):
     # -- HTTP ------------------------------------------------------------------
 
     async def _http(self, connection, request):
+        headers = request.headers
+        origins = headers.get_all("Origin") if hasattr(headers, "get_all") else [headers[k] for k in headers
+                                                                                 if k.lower() == "origin"]
+        if not origin_allowed(origins, _served(connection), self.allowed_origins):
+            return self._refuse(connection, request, origins)
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return None
         self.answering += 1
@@ -584,6 +654,28 @@ class LiveServer(OscQueryServer):
             return await self._answer(connection, request)
         finally:
             self.answering -= 1
+
+    def _refuse(self, connection, request, origins):
+        """403 to a request from an origin that is not allowed, logged once
+        per origin and minute at most: a page that keeps trying does not fill
+        Live's log."""
+        origin = " ".join(origins)
+        now = time.monotonic()
+        seen = self._refused.get(origin)
+        if seen is None or now - seen[1] >= REFUSAL_EVERY:
+            if len(self._refused) > 256:
+                self._refused.clear()
+            what = "WebSocket" if request.headers.get("Upgrade", "").lower() == "websocket" else f"HTTP {request.path}"
+            more = f", {seen[0]} more refused since the last line" if seen and seen[0] else ""
+            peer = getattr(connection, "remote_address", None)
+            log.warning("origin refused: %s, %s from %s%s; settings.json allowed_origins opens an origin",
+                        origin, what, peer[0] if peer else "?", more)
+            self._refused[origin] = [0, now]
+        else:
+            seen[0] += 1
+        body = b"403 Forbidden: this origin is not allowed\n"
+        return Response(403, "Forbidden", Headers([("Content-Length", str(len(body))), ("Connection", "close"),
+                                                   ("Content-Type", "text/plain")]), body)
 
     async def _answer(self, connection, request):
         # an answer is cut only after http_idle_timeout seconds in which its reader took nothing,

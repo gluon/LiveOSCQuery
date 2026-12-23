@@ -64,14 +64,15 @@ def song_of(host):
 
 class App:
     def __init__(self, host, name=NAME, http_port=HTTP_PORT, osc_port=OSC_PORT, listen="", folder=ROOT,
-                 track_guid=True):
+                 track_guid=True, allowed_origins=()):
         self.host = host
         self.log = host.log
         self.log(f"LiveOSCQuery {VERSION}")
         self.song = song_of(host)
         self.logs = logs.Bridge(host.log).install()
         self.inbox = queue.SimpleQueue()
-        self.server = LiveServer(name, self.inbox, http_port=http_port, osc_port=osc_port, listen=listen)
+        self.server = LiveServer(name, self.inbox, http_port=http_port, osc_port=osc_port, listen=listen,
+                                 allowed_origins=allowed_origins)
         self.model = Model(self.song, self.log, step=self._step_of(folder), live=live_version(),
                            guids=schema.Guids(write=track_guid))
         self.live = LiveSide(self.model, self.server, self.log, self.inbox)

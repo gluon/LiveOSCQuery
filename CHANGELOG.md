@@ -4,15 +4,41 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.2] - Unreleased
+
+### Security
+
+- Web pages from other origins are refused. Up to 0.1.1 the device answered
+  any page: a page open in a browser, on this computer or on another that
+  reaches it, could read the set over HTTP (`Access-Control-Allow-Origin: *`)
+  and, over the WebSocket, change values and call Live's functions. A
+  request without an `Origin` header (a native client) is answered as
+  before; one from `localhost`, `127.0.0.1`, `[::1]` or the device's own IP
+  address too; any other origin, `null` included, is answered 403 on HTTP
+  and on the WebSocket, with a line in Live's log (`origin refused:`, once a
+  minute per origin at most). The origin's host is compared, not the `Host`
+  header: a domain name pointing to 127.0.0.1 is refused.
+  `tests/test_origin.py`, failing on 0.1.1.
 
 ### Added
+
+- `allowed_origins` in `settings.json`, empty by default: the web origins
+  whose pages may connect besides this computer's.
 
 - `CONTRIBUTING.md`: what a report should hold, and how a change is agreed
   before a pull request.
 - `CODE_OF_CONDUCT.md`: the Contributor Covenant 2.1.
 - `THIRD-PARTY.md`: the vendored packages, each with its license and its
   copyright holder. It is in the release archive.
+
+### Fixed
+
+- A container's `DESCRIPTION` follows the Live object's name: a track renamed
+  Drums no longer keeps `1-MIDI`, under `/live` and in the schema. A listener
+  on each name gives the new `DESCRIPTION` in the next change of the tree,
+  without reading the tree again, and the clients connected receive it as
+  `ATTRIBUTES_CHANGED`. Device parameters keep the name they were published
+  with. `tests/test_description.py`, failing on 0.1.1.
 
 ### Changed
 

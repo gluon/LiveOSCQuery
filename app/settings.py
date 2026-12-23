@@ -13,14 +13,20 @@ the folder with a new release keeps them:
       "http_port": 7120,
       "osc_port": 7121,
       "network": "all",
-      "track_guid": true
+      "track_guid": true,
+      "allowed_origins": []
     }
 
 Every key may be left out; a key left out keeps its default. "network" is
 "all", the default (any machine on the network reaches the device and finds it
 by name), or "this machine" (only clients on this Mac). "track_guid": true,
 the default, stores a track's identity in the set the first time a client
-asks for /tracks/<n>/guid; false stores nothing, and the guid is not served. The file is read when
+asks for /tracks/<n>/guid; false stores nothing, and the guid is not served.
+"allowed_origins", empty by default, lists the web origins whose pages may
+connect, as "https://example.org" or "http://studio.local:8080": a page
+sends its origin, and those of this computer (localhost, 127.0.0.1, [::1])
+and of the address the device is served at are always allowed, any other
+refused (app/server.py). The file is read when
 the script starts: at Live's start, when LiveOSCQuery is selected again in
 Live's settings, or at a reload. A file that cannot be read, a key that is not
 known and a value that is not valid are each logged, and the default is used:
@@ -32,7 +38,7 @@ from __future__ import annotations
 import json
 import os
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 
 
@@ -54,7 +60,8 @@ def settings_path(system=None, environ=None):
 
 PATH = settings_path()
 
-DEFAULTS = {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "network": "all", "track_guid": True}
+DEFAULTS = {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "network": "all", "track_guid": True,
+            "allowed_origins": []}
 
 NETWORK = {"all": "", "this machine": "localhost"}     # the value, and the core's `listen`
 
@@ -80,11 +87,21 @@ def _flag(value):
     return value if isinstance(value, bool) else None
 
 
-CHECKS = {"name": _name, "http_port": _port, "osc_port": _port, "network": _network, "track_guid": _flag}
+def _origins(value):
+    from .server import normal_origin
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        return None
+    origins = [normal_origin(v) for v in value]
+    return None if None in origins else origins
+
+
+CHECKS = {"name": _name, "http_port": _port, "osc_port": _port, "network": _network, "track_guid": _flag,
+          "allowed_origins": _origins}
 
 WHY = {"name": "a name of 1 to 63 bytes, without a dot", "http_port": "a whole number from 1024 to 65535",
        "osc_port": "a whole number from 1024 to 65535", "network": '"all" or "this machine"',
-       "track_guid": "true or false"}
+       "track_guid": "true or false",
+       "allowed_origins": 'a list of origins such as "https://example.org", each a scheme, a host and a port at most'}
 
 
 def shown(path):
@@ -132,4 +149,4 @@ def options(settings):
     """The keyword arguments of App for these settings."""
     return {"name": settings["name"], "http_port": settings["http_port"],
             "osc_port": settings["osc_port"], "listen": NETWORK[settings["network"]],
-            "track_guid": settings["track_guid"]}
+            "track_guid": settings["track_guid"], "allowed_origins": tuple(settings["allowed_origins"])}

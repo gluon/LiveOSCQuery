@@ -27,6 +27,12 @@ The structure follows Live: a listener on every list and every single child
 that Live can observe marks it, and at the next tick the model compares the
 objects there with what it had, by identity: objects that left are removed
 with what they contain, new ones are added, those that moved are renamed.
+A container's DESCRIPTION is the Live object's name, or its class: a
+listener on the name of every object whose name Live can observe, a device
+parameter's excepted, sends a renamed object's new DESCRIPTION in the next
+batch, under /live and in the schema, without reading the tree again. A
+parameter keeps the name it had when it was published: they are the most
+numerous objects, and Live renames few of them (a rack's macros).
 Each such batch has a generation number. The server stamps what it asks of
 Live with the generation it has applied, and an address from an older
 generation is translated through the batches since.
@@ -57,6 +63,8 @@ from .descriptions import describe, return_only
 from .introspect import class_name, is_lom, load, same
 
 SCALAR_KINDS = {bool: "Toggle", int: "Int", float: "Float", str: "Str"}
+NAME = " name"              # the relation of a name's listener in Model.dirty: no list or child is called so
+NAMES_NOT_FOLLOWED = {"DeviceParameter.DeviceParameter"}
 ARG_KINDS = {"int": ("Int", int), "float": ("Float", float), "str": ("Str", str), "bool": ("Toggle", bool)}
 RANGES = {("Song.Song", "tempo"): (20.0, 999.0),
           # Live takes 20 to 999 and reports -1 when the scene has no tempo of its own
@@ -284,6 +292,7 @@ class Model:
         self.failures = 0           # relations whose update raised
         self._made = []             # (node, the values of its properties, (name, min, max) or None)
                                     # of the nodes made since the last batch
+        self._described = []        # nodes whose name changed since the last batch
         self.props = Views(self, False)
         self.funcs = Views(self, True)
 
@@ -364,6 +373,8 @@ class Model:
         self.nodes[path] = node
         self.ptrs[node.ptr] = path
         added.append(path)
+        if entry["properties"].get("name", {}).get("observe") and cls not in NAMES_NOT_FOLLOWED:
+            self._watch(node, NAME, "name")      # its DESCRIPTION follows the name
         base = node.base
         published, values, ranged, singles, lists = [], [], None, [], []
         for prop, info in entry["properties"].items():
@@ -484,7 +495,9 @@ class Model:
                 continue            # already done, or the node itself is gone
             seen.add((id(node), relation))
             try:
-                if node.lists and relation in node.lists:
+                if relation == NAME:
+                    self._renamed(node)
+                elif node.lists and relation in node.lists:
                     self._update_list(node, relation, removed, renames, added)
                 elif node.children and relation in node.children:
                     self._update_child(node, relation, removed, added)
@@ -492,9 +505,16 @@ class Model:
                 self.failures += 1
                 if self.failures <= 5:
                     self.log(f"structure of {node.path} {relation} not followed\n{traceback.format_exc()}")
-        if not (removed or renames or added):
+        if not (removed or renames or added or self._described):
             return None
         return self._batch(removed, renames, added)
+
+    def _renamed(self, node):
+        name = getattr(node.obj, "name", None)
+        description = name if isinstance(name, str) and name else node.cls.split(".")[-1]
+        if description != node.description:
+            node.description = description
+            self._described.append(node)
 
     def _update_child(self, node, relation, removed, added):
         try:
@@ -640,14 +660,15 @@ class Model:
                              frozenset(replaced)))
         made, self._made = self._made, []
         leaves, descriptions = [], {}
+        described, self._described = self._described, []
+        for node in described:
+            if self.nodes.get(node.path) is node:
+                self._describe(node, descriptions)
         for node, values, ranged in made:
             if self.nodes.get(node.path) is not node:
                 continue            # made in this batch, and dropped by a later relation of it
             base = node.base
-            descriptions[node.path] = node.description
-            in_schema = schema.container_in_schema(node.path)
-            if in_schema is not None and "/params/" not in in_schema and not in_schema.endswith("/enabled"):
-                descriptions[in_schema] = node.description
+            self._describe(node, descriptions)
             for (name, (kind, settable, _)), value in zip(node.props.items(), values):
                 lo, hi = ranged[1:] if ranged is not None and ranged[0] == name else (None, None)
                 # address, kind, read-only, function, size, min, max, description, value, values, unit
@@ -676,6 +697,14 @@ class Model:
                 "renamed": list(renames) + renames_s, "added": roots + roots_s, "leaves": leaves,
                 "descriptions": descriptions,
                 "changed": [_common(c) for c in (changed, changed_s) if c]}
+
+    @staticmethod
+    def _describe(node, descriptions):
+        """The DESCRIPTION of the node's container, and of its container in the schema."""
+        descriptions[node.path] = node.description
+        in_schema = schema.container_in_schema(node.path)
+        if in_schema is not None and "/params/" not in in_schema and not in_schema.endswith("/enabled"):
+            descriptions[in_schema] = node.description
 
     def translate(self, address, generation):
         """`address` as of `generation`, in the current tree; None if it was

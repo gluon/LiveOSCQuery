@@ -42,9 +42,11 @@ class Read(unittest.TestCase):
 
     def test_each_key_is_read(self):
         found, notes = self.given({"name": "Studio A", "http_port": 7220, "osc_port": 7221,
-                                   "network": "this machine", "track_guid": False})
+                                   "network": "this machine", "track_guid": False,
+                                   "allowed_origins": ["https://studio.example"]})
         self.assertEqual(found, {"name": "Studio A", "http_port": 7220, "osc_port": 7221,
-                                 "network": "this machine", "track_guid": False})
+                                 "network": "this machine", "track_guid": False,
+                                 "allowed_origins": ["https://studio.example"]})
         self.assertEqual(len(notes), 1)
         self.assertIn("name 'Studio A'", notes[0])
 
@@ -110,7 +112,7 @@ class Options(unittest.TestCase):
     def test_network_all_listens_everywhere(self):
         self.assertEqual(settings.options(settings.DEFAULTS),
                          {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "listen": "",
-                          "track_guid": True})
+                          "track_guid": True, "allowed_origins": ()})
 
     def test_network_this_machine_listens_on_localhost(self):
         given = dict(settings.DEFAULTS, network="this machine")
