@@ -574,8 +574,8 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.1.1 was released on 2026-12-23, after 0.1.0 on 2026-12-21.
-0.1.2, not released yet, refuses web pages from other origins and has a
+LiveOSCQuery 0.1.2 was released on 2026-12-24, after 0.1.1 on 2026-12-23 and
+0.1.0 on 2026-12-21. It refuses web pages from other origins and has a
 container's `DESCRIPTION` follow the Live object's name.
 
 **What works**, checked by hand in Live (the record:
