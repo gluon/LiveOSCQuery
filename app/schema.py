@@ -3,8 +3,8 @@
 """The common address schema of the DAW servers, beside Live's object model.
 
 The object model is served complete under /live (app/lom.py). Beside it, at
-the root, the schema a family of DAW servers serves (prism-daw-oscquery,
-schema/schema.json, version 1.0.0): /transport, /tracks/<n>, /master, every
+the root, the schema a family of DAW servers serves
+(schema/schema.json, version 1.0.0): /transport, /tracks/<n>, /master, every
 index counted from 1. Each leaf of the schema is an alias of one property of
 the object model, with a conversion where the units differ, and no value of
 its own: a write on either address is a write of that property, and a change

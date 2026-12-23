@@ -121,7 +121,7 @@ not committed, rebuilt from the printed lines).
   default it has not been run again
   ([../release-notes-0.1.0.md](../release-notes-0.1.0.md), Blocking).
 - The clients of prism-oscquery 0.6.2, not yet released then (its branch
-  `prism/0.6.2`, `dfcf12a`, whose `src/` and `tests/` are those of the tag
+  at `dfcf12a`, whose `src/` and `tests/` are those of the tag
   `v0.6.2`, `655d233`, bundled here 2026-12-17), 2026-12-16, 22:11 to 22:17, commit e09bc69, the
   device still on 0.6.1, Live 12.4.16, nobody at the Mac, a copy of the base
   set: past 256 leaves, a client reads what it listens to again in one
@@ -245,7 +245,7 @@ it. If it closes, run the block of step 1 again; `L` is kept in a file.
    ls "$A"
    ```
    Expected: `$L` is the path of your clone of this repository; `rm`
-   removes the link only; `ls` shows `CHANGELOG.md LICENSE README.md
+   removes the link only; `ls` shows `CHANGELOG.md LICENSE.md README.md THIRD-PARTY.md
    __init__.py app docs vendor` and nothing else (`docs` holds only the
    README's images, `docs/img`).
 3. Start Live on a new set. In Preferences, Link / Tempo / MIDI, the

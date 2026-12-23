@@ -141,8 +141,8 @@ not proven yet (below).
 | `<T>/fx/<k>/enabled` | always served | served only when the device's parameter 0 is named "Device On" |
 | A device whose parameter 0 is not "Device On" | | that parameter is not in the schema, only under `/live`: no `enabled`, no `params/0`; `params/<p>` stays Live's index `<p>`, from 1 (Julien Bayle, 2026-12-20). Every device seen so far has "Device On" first; not proven for every device |
 
-Checked against the DAW servers' own checker and schema (prism-daw-oscquery,
-`reaper/v1.2.1`) on 2026-12-20, outside Live: `tools/schema_vs_daw.py`,
+Checked against the DAW servers' own checker and schema (REAPER's
+server, 1.2.1) on 2026-12-20, outside Live: `tools/schema_vs_daw.py`,
 [checks/schema-daw.md](checks/schema-daw.md). It found the rows above that it
 can see, and nothing else, once `/live` is left out.
 

@@ -34,7 +34,8 @@ own Python, and every package the script needs is in its folder.
    ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), A release).
 2. **Unzip it** (double-click it in the Finder). It holds one folder,
    `LiveOSCQuery`, with `__init__.py`, `app`, `vendor`, `docs` (this
-   README's images), `LICENSE`, `README.md` and `CHANGELOG.md` inside. Keep
+   README's images), `LICENSE.md`, `THIRD-PARTY.md`, `README.md` and
+   `CHANGELOG.md` inside. Keep
    the folder whole and keep its name: `vendor` holds the packages the
    script needs, which Live's Python does not ship.
 3. **Quit Live.**
@@ -606,6 +607,14 @@ The core is prism-oscquery 0.6.4 (MIT), bundled under
 The linked install, reload, the tools, the benches and the tests:
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## Contributing
+
+Reports and questions are welcome as
+[issues](https://github.com/gluon/LiveOSCQuery/issues). Before a pull request,
+read [CONTRIBUTING.md](https://github.com/gluon/LiveOSCQuery/blob/main/CONTRIBUTING.md):
+the change is agreed in an issue first. The project has a
+[code of conduct](https://github.com/gluon/LiveOSCQuery/blob/main/CODE_OF_CONDUCT.md).
+
 ## Third-party code
 
 Copied unmodified under `vendor/`, each with its own license:
@@ -620,4 +629,4 @@ The versions satisfy what prism-oscquery 0.6.4 requires, as 0.6.0 to 0.6.3 did: 
 
 ## License
 
-MIT, Copyright (c) 2026 Julien Bayle, see [LICENSE](LICENSE). The vendored packages keep their own licenses (above).
+MIT, Copyright (c) 2026 Julien Bayle, see [LICENSE.md](LICENSE.md). The vendored packages keep their own licenses: [THIRD-PARTY.md](THIRD-PARTY.md).

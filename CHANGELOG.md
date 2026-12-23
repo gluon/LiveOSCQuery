@@ -4,6 +4,21 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `CONTRIBUTING.md`: what a report should hold, and how a change is agreed
+  before a pull request.
+- `CODE_OF_CONDUCT.md`: the Contributor Covenant 2.1.
+- `THIRD-PARTY.md`: the vendored packages, each with its license and its
+  copyright holder. It is in the release archive.
+
+### Changed
+
+- `LICENSE` is `LICENSE.md` and holds the MIT text alone, so that GitHub
+  recognises it. The license itself does not change.
+
 ## [0.1.1] - 2026-12-23
 
 ### Added
@@ -12,7 +27,7 @@ Every notable change of LiveOSCQuery. Format:
   JavaScript of `tools/step4/` begin with an SPDX header:
   `SPDX-FileCopyrightText: 2026 Julien Bayle` and
   `SPDX-License-Identifier: MIT`, after the `#!` line where there is one.
-  `vendor/` and `tests/spec/`, copies of CNRS code, keep their copyright as
+  `vendor/` and `tests/spec/`, copies of other code, keep their copyright as
   it is.
 - `tests/test_udp_buffer.py`: LiveServer's UDP socket has the receive buffer
   the core asks for, read back from the socket.
@@ -85,7 +100,7 @@ Remote Script, discoverable by name, in both directions. macOS, MIT.
   function), 4 not applicable, 4 manual; four faults put in on purpose are
   each caught.
 - The common schema checked against the DAW servers' schema 1.0.0 with
-  their own checker (prism-daw-oscquery `reaper/v1.2.1`,
+  their own checker (`reaper/v1.2.1`,
   `tools/schema_vs_daw.py`, `docs/checks/schema-daw.md`): six differences,
   three of them now added to the list in `docs/schema.md` (the −70 dB
   floor, a guid without a value until it is read, no guid with

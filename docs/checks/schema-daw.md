@@ -7,12 +7,11 @@ checker of the DAW servers' own repository.
 
 ## Method
 
-- The other side: prism-daw-oscquery, tag `reaper/v1.2.1` (commit `07d736e`,
-  REAPER's server 1.2.1), its `schema/schema.json` (version 1.0.0) and
+- The other side: the DAW servers' repository, tag `reaper/v1.2.1` (commit
+  `07d736e`, REAPER's server 1.2.1), its `schema/schema.json` (version 1.0.0) and
   `schema/README.md`, and its checker, `bench/common/schema_check.py`, the
   one its benches run on every tree REAPER's server serves. Run again
-  against its branch `prism/schema-daw-subtree` (commit `f9fec61`, schema
-  1.1.0, not merged), whose checker skips a DAW's own subtree at the root
+  against a later commit of it (`f9fec61`, schema 1.1.0, not merged), whose checker skips a DAW's own subtree at the root
   (`daw_subtrees`: `live`, `reaper`).
 - This side: `tools/schema_vs_daw.py`. It serves the tree from the fake set of
   `tests/test_schema.py` (two tracks, each with a send and an EQ Eight, and a
@@ -31,8 +30,8 @@ checker of the DAW servers' own repository.
   structure changes, `HOST_INFO`.
 
 ```
-.venv/bin/python tools/schema_vs_daw.py ~/path/to/prism-daw-oscquery reaper/v1.2.1
-.venv/bin/python tools/schema_vs_daw.py ~/path/to/prism-daw-oscquery f9fec61
+.venv/bin/python tools/schema_vs_daw.py ~/path/to/daw-servers reaper/v1.2.1
+.venv/bin/python tools/schema_vs_daw.py ~/path/to/daw-servers f9fec61
 ```
 
 ## Result
