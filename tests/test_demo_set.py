@@ -69,6 +69,11 @@ class DemoSet(unittest.TestCase):
         with self.assertRaises(SystemExit):
             demo_set.assign(kinds + ["midi"])
 
+    def test_drums_at_minus_6_db_through_the_schema(self):
+        drums = demo_set.TRACKS[0]
+        self.assertEqual((drums.name, drums.volume_db), ("Drums", -6.0))
+        self.assertIn("track 1 Drums (midi, colour 48, -6 dB)", "\n".join(demo_set.plan()))
+
     def test_the_plan_prints(self):
         lines = demo_set.plan()
         self.assertTrue(lines[0].startswith("tempo"))

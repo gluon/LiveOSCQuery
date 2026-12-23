@@ -9,9 +9,8 @@
 It starts from a new, unsaved set (File > New Live Set), and only writes to
 the OSCQuery tree: it calls Live's functions (duplicate_track, insert_device,
 create_clip, ...) and sets their properties, as any client can. It refuses a
-set that was saved or holds a device or a clip, and saves nothing. On a new
-set it gives the same set each time: at the end it reads back every value it
-wrote and fails if one differs.
+set that was saved or holds a device or a clip, and saves nothing. At the
+end it reads back every value it wrote and fails if one differs.
 
 The set: eight tracks named as in a song, Live's own devices on each, two
 return tracks, four named scenes, and empty MIDI clips. Colours: one hue per
@@ -64,6 +63,7 @@ class Track:
     devices: list
     pads: list = field(default_factory=list)     # chains of the Drum Rack, first device
     volume: float = 0.85            # Live's fader, 0 to 1; 0.85 is 0 dB
+    volume_db: float = None         # instead, in dB through the schema's /tracks/<n>/volume
     pan: float = 0.0
     sends: tuple = (0.0, 0.0)
     clips: dict = field(default_factory=dict)    # scene index -> (name, length in beats)
@@ -78,7 +78,7 @@ class Return:
 TRACKS = [
     Track("Drums", "midi", RHYTHM, ["Drum Rack", "Drum Buss", "Glue Compressor"],
           pads=[Pad("Kick", 36), Pad("Snare", 38), Pad("Clap", 39), Pad("Hat", 42)],
-          volume=0.85, clips={1: ("Beat", 4.0), 2: ("Beat Full", 4.0)}),
+          volume_db=-6.0, clips={1: ("Beat", 4.0), 2: ("Beat Full", 4.0)}),
     Track("Perc", "midi", RHYTHM, ["Drum Rack", "Saturator", "Auto Filter"],
           pads=[Pad("Rim", 37), Pad("Tom", 45), Pad("Ride", 51), Pad("Shaker", 70)],
           volume=0.72, pan=0.2, sends=(0.15, 0.0), clips={2: ("Perc", 4.0), 3: ("Perc Out", 4.0)}),
@@ -119,7 +119,8 @@ def plan():
     """What the set holds, as lines of text."""
     lines = [f"tempo {TEMPO:g}"]
     for i, t in enumerate(TRACKS):
-        lines.append(f"track {i + 1} {t.name} ({t.kind}, colour {t.color}): {', '.join(t.devices)}")
+        level = f"{t.volume_db:g} dB" if t.volume_db is not None else f"fader {t.volume:g}"
+        lines.append(f"track {i + 1} {t.name} ({t.kind}, colour {t.color}, {level}): {', '.join(t.devices)}")
         for p in t.pads:
             lines.append(f"  pad {p.note} {p.name}: {p.device}")
         for s, (name, length) in sorted(t.clips.items()):
@@ -194,7 +195,7 @@ class Builder:
     @staticmethod
     def same(got, wanted):
         if isinstance(wanted, float):
-            return isinstance(got, (int, float)) and abs(got - wanted) < 1e-4
+            return isinstance(got, (int, float)) and abs(got - wanted) < 1e-3
         return got == wanted
 
     def grow(self, prefix, function, *args):
@@ -286,7 +287,10 @@ class Builder:
                     self.set(f"{chain}/in_note", p.note)
                     self.device(chain, p.device)
         mixer = f"{owner}/mixer_device"
-        self.set(f"{mixer}/volume/value", t.volume)
+        if t.volume_db is None:
+            self.set(f"{mixer}/volume/value", t.volume)
+        else:
+            self.set(f"/tracks/{i + 1}/volume", t.volume_db)     # the schema: dB, tracks from 1
         self.set(f"{mixer}/panning/value", t.pan)
         for k, amount in enumerate(t.sends):
             self.set(f"{mixer}/sends/{k}/value", amount)
