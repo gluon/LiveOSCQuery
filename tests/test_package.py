@@ -20,7 +20,7 @@ import package  # noqa: E402
 FOLDER = package.FOLDER + "/"
 
 NEEDED = ["__init__.py", "app/__init__.py", "app/main.py", "app/settings.py", "app/lom_table.json",
-          "LICENSE", "README.md", "CHANGELOG.md",
+          "LICENSE.md", "THIRD-PARTY.md", "README.md", "CHANGELOG.md",
           "vendor/prism-oscquery/LICENSE", "vendor/prism-oscquery/src/prism_oscquery/__init__.py",
           "vendor/websockets/LICENSE", "vendor/zeroconf/COPYING", "vendor/ifaddr/LICENSE.txt",
           "vendor/cpython-ctypes/LICENSE.txt",
@@ -41,7 +41,8 @@ class Selection(unittest.TestCase):
 
     def test_nothing_of_development_is_in(self):
         tops = {p.split("/")[0] for p in self.files}
-        self.assertEqual(tops, {"__init__.py", "app", "vendor", "docs", "LICENSE", "README.md", "CHANGELOG.md"})
+        self.assertEqual(tops, {"__init__.py", "app", "vendor", "docs", "LICENSE.md", "THIRD-PARTY.md",
+                                "README.md", "CHANGELOG.md"})
         docs = [p for p in self.files if p.startswith("docs/")]
         self.assertTrue(docs and all(p.startswith("docs/img/") and p.endswith(".png") for p in docs), docs)
         core = {p.split("/")[2] for p in self.files if p.startswith("vendor/prism-oscquery/")}
@@ -59,7 +60,7 @@ class Selection(unittest.TestCase):
 
     def test_the_rules_refuse_what_is_not_listed(self):
         self.assertEqual(package.selected(["bench/phase1.py", "tools/live.py", "tests/test_model.py",
-                                           "docs/DESIGN.md", "PITFALLS.md", ".step", ".command",
+                                           "docs/DESIGN.md", "PITFALLS.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", ".step", ".command",
                                            "app/__pycache__/main.cpython-311.pyc", "app/sub/x.py",
                                            "vendor/prism-oscquery/tests/test_x.py",
                                            "vendor/prism-oscquery/README.md", "app/main.py",

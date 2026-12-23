@@ -201,7 +201,7 @@ in Live with 64 tracks):
 What the run of 2026-12-19 in Live found, nobody at the Mac, Max open, on
 mains power, under the lock from 10:51 to 11:07. Live 12.4.16 on a copy of
 the base set, first with prism-oscquery 0.6.3 (not released: the local
-branch `prism/0.6.3`, `72e834e`, of its own repository, which has the fix
+branch at `72e834e`, of its own repository, which has the fix
 above; this repository's local branch `void/trial-core-0.6.3`, 185 tests
 passed), then on 0.5.3 (`f4b8483`). Each run: `bench/phase2.py load`, then
 clients by port and by name, then a reload of the script and

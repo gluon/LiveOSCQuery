@@ -19,14 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-The packages under vendor/ are copied unmodified and keep their own licenses,
-each with its own license file in its folder:
-
-- vendor/prism-oscquery: MIT, Copyright (c) 2026 CNRS
-- vendor/websockets: BSD-3-Clause
-- vendor/zeroconf: LGPL-2.1-or-later
-- vendor/ifaddr: MIT
-- vendor/cpython-ctypes: PSF-2.0

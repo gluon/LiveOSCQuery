@@ -10,9 +10,9 @@
 > [decisions.md](decisions.md), which change three of its criteria as they
 > read below: the Live tested is 12.4.16, not 12.4.6; the README names only
 > clients a public reader can get, so no TouchDesigner component is named
-> there; the bundled library is named by name, version and licence only, and
-> the root `LICENSE` lists each vendored package with its copyright holder,
-> without the credit to its author that the `LICENSE` criterion asks for. The
+> there; the bundled library is named by name, version and licence; the root
+> license file is `LICENSE.md`, and `THIRD-PARTY.md` lists each vendored
+> package with its license and its copyright holder. The
 > library itself is 0.6.4, not 0.4.0.
 
 ## Goal
@@ -109,7 +109,7 @@ Starts from `main` at `f989717`. The repository stays private: Julien Bayle swit
 
 - Install from the README alone, for someone who has never seen the project: requirements (macOS; Live 12.4.6 tested, earlier versions of Live 12 not tested; Windows not tested); download; the exact folder, `~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery`; restarting Live; choosing LiveOSCQuery as a control surface, input and output set to None; the macOS firewall prompt; checking that it works (a client that finds `LiveOSCQuery` by name, or `http://localhost:7120/?HOST_INFO` in a browser); updating; uninstalling; troubleshooting (where Log.txt is and which lines to look for, a port in use, the firewall, a network change, two Lives on one network).
 - Settings without editing Python, in one documented file that an update does not overwrite: the device name, the ports, and network access. Network access is open to the network by default; a setting accepts only this machine. Each setting is proven in Live.
-- A README written for users first: what the tool does; install; a quick start with each client actually tested (TouchDesigner with prism-td-components, Max with ossia), no client named as working unless it was tested; how the address space is built (paths by index, Live names in `DESCRIPTION`, properties, functions as triggers or with arguments, what is not published, structure changes, the echo rule); the limits (time to read a large set, polling delay when everything is listened to, Live frozen about 3.7 s when the script reloads on a large set, Live's own memory growth when building and deleting, no authentication: anyone on the network can control Live, clients that do not follow structure changes); the deviations from the proposal.
+- A README written for users first: what the tool does; install; a quick start with each client actually tested (TouchDesigner, Max with ossia), no client named as working unless it was tested; how the address space is built (paths by index, Live names in `DESCRIPTION`, properties, functions as triggers or with arguments, what is not published, structure changes, the echo rule); the limits (time to read a large set, polling delay when everything is listened to, Live frozen about 3.7 s when the script reloads on a large set, Live's own memory growth when building and deleting, no authentication: anyone on the network can control Live, clients that do not follow structure changes); the deviations from the proposal.
 - Development documentation moves to `docs/DEVELOPMENT.md`: the linked install, reload, tools, benches, `python -m unittest discover tests`.
 - `LICENSE`: MIT, Copyright (c) 2026 Julien Bayle. The third-party section credits prism-oscquery (version, author, MIT) and lists each vendored package with its license file.
 - `CHANGELOG.md` with 0.1.0. The version is defined once in the code and written to Log.txt at load.

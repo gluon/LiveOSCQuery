@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Julien Bayle
 # SPDX-License-Identifier: MIT
 """Check the common schema LiveOSCQuery serves against the schema of the DAW
-servers (prism-daw-oscquery, REAPER's server), with that repository's own
+servers (REAPER's server and others), with their repository's own
 checker, bench/common/schema_check.py, at a given tag.
 
 The tree is served by app/server.py's LiveServer from the fake set of
@@ -11,7 +11,7 @@ the schema lists it in `daw_subtrees` (schema 1.1.0 and later), and taken
 out before the check otherwise. The tree is checked three times: every guid stored, no guid stored yet, and the setting
 `track_guid` off. docs/checks/schema-daw.md has the result and reads it.
 
-    .venv/bin/python tools/schema_vs_daw.py ~/path/to/prism-daw-oscquery reaper/v1.2.1
+    .venv/bin/python tools/schema_vs_daw.py ~/path/to/daw-servers reaper/v1.2.1
 """
 
 import asyncio
@@ -30,7 +30,7 @@ CASES = (("every guid stored", {"stored": ("guid-1", "guid-2")}),
 
 
 def checker(repository, ref):
-    """prism-daw-oscquery's checker and schema at `ref`, read from git, not
+    """The DAW servers' checker and schema at `ref`, read from git, not
     from its working tree."""
     data = subprocess.run(["git", "-C", repository, "archive", ref, "schema/schema.json",
                            "bench/common/schema_check.py"], check=True, capture_output=True).stdout
@@ -62,7 +62,7 @@ def main(argv=None):
         print(__doc__.strip().splitlines()[-1].strip())
         return 2
     check, version, commit, keep_live = checker(os.path.expanduser(argv[0]), argv[1])
-    print(f"prism-daw-oscquery {argv[1]} ({commit}), schema {version}, "
+    print(f"DAW servers {argv[1]} ({commit}), schema {version}, "
           + ("/live left to the checker" if keep_live else "/live taken out before the check"))
     found = 0
     for label, kwargs in CASES:
