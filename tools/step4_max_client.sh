@@ -6,12 +6,12 @@
 #   tools/step4_max_client.sh --note "Max 9.0.7, ossia package 2.x"
 #   tools/step4_max_client.sh --dry-run
 #
-# A script cannot drive Max, so this watches the device while JB drives it, and
+# A script cannot drive Max, so this watches the device while someone drives it, and
 # records what the device saw: a client connecting, what it listened to, what it
-# wrote, whether Live applied it, and whether anything failed. JB's part is four
+# wrote, whether Live applied it, and whether anything failed. Their part is four
 # things, printed when it starts.
 #
-# --note is what JB types: which Max and which ossia package. It goes into the
+# --note is what they type: which Max and which ossia package. It goes into the
 # JSON beside the figures, not into the public documentation.
 #
 # It watches for --seconds (default 300) and stops early once it has seen a
@@ -79,7 +79,7 @@ peers_now=$(peers) || die "the device does not answer at http://$HOST:$PORT. Sta
 
 cat <<WHAT
 
-What JB does, while this watches:
+What to do, while this watches:
 
   1. Open Max. Leave this running.
   2. In a new patch, make an ossia.client without argument and send it the

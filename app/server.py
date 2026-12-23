@@ -224,6 +224,9 @@ def value_json(shape, values):
             return ',"VALUE":[' + text + ']'
         if kind == "Int":
             return ',"VALUE":[' + str(int(values[0])) + ']'
+        if kind in ("Str", "Menu"):
+            # as json_value() and json.dumps() write it, without making the core's Leaf for each
+            return ',"VALUE":[' + json.dumps(str(values[0])) + ']'
     return ',"VALUE":' + json.dumps(json_value(shape.leaf("/x"), values), separators=(",", ":"))
 
 
@@ -616,21 +619,32 @@ class LiveServer(OscQueryServer):
         prefix = "/" if path == "/" else path + "/"
         whole = path == "/"
         leaves, shapes, number_of = core.leaves, core.leaves.shapes, dict.get
-        addresses = list(leaves)                # a snapshot: the tree may change between two slices
-        groups = {}                             # container -> the JSON of its leaves, as one string
-        for start in range(0, len(addresses), SLICE):
-            for address in addresses[start:start + SLICE]:
-                number = number_of(leaves, address)
-                if number is None or (not whole and not address.startswith(prefix)):
+        # a snapshot of (address, number): the tree may change between two slices, and once it has,
+        # each address is looked up again, as it was before 0.1.1 for every address
+        items = list(dict.items(leaves))
+        generation = self.generation
+        groups = {}                             # container -> the JSON of each of its leaves
+        for start in range(0, len(items), SLICE):
+            moved = self.generation != generation
+            for address, number in items[start:start + SLICE]:
+                if moved:
+                    number = number_of(leaves, address)
+                    if number is None:
+                        continue
+                if not whole and not address.startswith(prefix):
                     continue
                 shape = shapes[number]
                 cut = address.rfind("/")
-                text = ('"' + address[cut + 1:] + '":{"FULL_PATH":"' + address + '",' + shape.tail
-                        + value_json(shape, values.get(address)) + "}")
+                # one f-string: one new string per leaf, where + made seven
+                value = value_json(shape, values.get(address))
+                text = f'"{address[cut + 1:]}":{{"FULL_PATH":"{address}",{shape.tail}{value}}}'
                 parent = address[:cut] or "/"
                 group = groups.get(parent)
-                # strings, not lists of strings: nothing here for the garbage collector to track
-                groups[parent] = text if group is None else group + "," + text
+                # a list per container, joined once: adding to one string copied it again for each leaf
+                if group is None:
+                    groups[parent] = [text]
+                else:
+                    group.append(text)
             await asyncio.sleep(0)
         if not groups and not whole:
             return None
@@ -652,7 +666,7 @@ class LiveServer(OscQueryServer):
             out.append('"CONTENTS":{')
             group = groups.get(container)
             if group:
-                out.append(group)
+                out.append(",".join(group))
             for i, child in enumerate(below.get(container, ())):
                 if group or i:
                     out.append(",")
@@ -681,16 +695,17 @@ class LiveServer(OscQueryServer):
         path = unquote(uri or "/")
         path = "/" + path.strip("/") if path.strip("/") else "/"
         leaves = self.core.leaves
-        if path in leaves:
-            candidates = [path]
-        else:
-            # a guid is stored in the set when a client asks for it: by its own address, not
-            # by reading a container, so that browsing the tree changes nothing in the set
-            prefix = "/" if path == "/" else path + "/"
-            candidates = [a for a in leaves if a.startswith(prefix) and not GUID.match(a)]
         readable = [not shape.function and shape.kind != "Pulse" for shape in leaves.shapes]
-        fresh, number_of = self._fresh, dict.get
-        return [a for a in candidates if a not in fresh and readable[number_of(leaves, a)]]
+        fresh = self._fresh
+        if path in leaves:
+            return [path] if path not in fresh and readable[dict.get(leaves, path)] else []
+        # a guid is stored in the set when a client asks for it: by its own address, not
+        # by reading a container, so that browsing the tree changes nothing in the set.
+        # One pass over (address, number), the pattern tried only on what ends in /guid
+        prefix = "/" if path == "/" else path + "/"
+        return [a for a, n in dict.items(leaves)
+                if readable[n] and a not in fresh and a.startswith(prefix)
+                and not (a.endswith("/guid") and GUID.match(a))]
 
     async def _read(self, target, addresses):
         """Have Live read `addresses` and take their values. Queries for the

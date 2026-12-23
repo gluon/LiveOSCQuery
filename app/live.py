@@ -106,6 +106,12 @@ class LiveSide:
             address = self.model.translate(raw, generation)
             if address is None:
                 self.counts["stale_addresses"] += 1
+                if kind == "write":
+                    # handed over, never applied: refused with its line, as Live's own refusals
+                    self.counts["writes"] += 1
+                    self.counts["failed"] += 1
+                    self.log(f"write {raw} {_fmt(item[1].values)} failed: the address left Live's tree "
+                             f"before the write was applied")
                 continue
             if kind == "listen":
                 listens.append((address,) + item[2:-1])
@@ -379,6 +385,9 @@ class LiveSide:
         dequeued = time.monotonic()
         found = self.model.resolve(address)
         if found is None:
+            self.counts["writes"] += 1
+            self.counts["failed"] += 1
+            self.log(f"write {address} {_fmt(write.values)} failed: no such property in Live's tree")
             return
         node, name, (kind, _, _), alias = found
         if node.applied is None:
@@ -387,18 +396,23 @@ class LiveSide:
         wanted = write.values[0]
         try:
             if alias is None:
-                setattr(node.obj, name, wanted)
+                target = wanted
             else:
                 target = alias.conv.write(node, wanted)
                 if node.written is None:
                     node.written = {}
                 node.written.setdefault(name, {})[alias.key] = wanted   # before the setter too
-                if target is schema.NOTHING:
-                    pass
-                elif alias.conv is schema.DB and schema.DB.silence(wanted):
-                    node.obj.value = node.obj.min       # silence: the parameter at its minimum
-                else:
-                    setattr(node.obj, name, target)
+            if target is schema.NOTHING:
+                pass
+            elif name == "name" and getattr(node.obj, name, None) == target:
+                # the name Live reads, at Live's address or the schema's: an automatic name holds
+                # the track's number or letter (1-707 Core Kit, A-Reverb), and set back it would
+                # become the track's own
+                pass
+            elif alias is not None and alias.conv is schema.DB and schema.DB.silence(wanted):
+                node.obj.value = node.obj.min           # silence: the parameter at its minimum
+            else:
+                setattr(node.obj, name, target)
         except Exception as e:
             self.counts["failed"] += 1
             self.log(f"write {address} {_fmt(write.values)} failed: {e!r}")

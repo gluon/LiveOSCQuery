@@ -20,8 +20,8 @@ turns them off with every other extension of the package (see
 
 Made at [PRISM](https://www.prism.cnrs.fr/) (CNRS). MIT licence.
 
-Version 0.6.3, 2026-12-19:
-[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.6.3).
+Version 0.6.4, 2026-12-23:
+[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.6.4).
 The same code is the core of the TouchDesigner component
 `oscquery` of [prism-td-components](https://gitlab.prism.cnrs.fr/labo/outils/prism-td-components),
 which embeds a frozen copy of a version of this package and is not where it is
@@ -49,12 +49,12 @@ token, as in the lab's GitLab onboarding guide). `pip` also needs PyPI, for
 `websockets`, `zeroconf` and the build backend `hatchling`. The package is not
 on PyPI.
 
-In a venv, at a version tag, here `v0.6.3` (the tags are listed on the
+In a venv, at a version tag, here `v0.6.4` (the tags are listed on the
 repository's GitLab page; `@main` takes the latest work, untagged):
 
 ```
 python3 -m venv .venv
-.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.6.3"
+.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.6.4"
 ```
 
 or from a clone:
@@ -261,6 +261,7 @@ which makes it a package, came with 0.4.0.
 | Server and client: an address or a network gone is one line in the log of zeroconf, not a traceback | | 0.5.1 | [API](docs/api.md#logging) | `test_a_send_refused_because_the_address_went_away_is_one_line_without_traceback`, `test_every_error_of_a_gone_address_or_network_is_one_line`, `test_any_other_error_keeps_its_traceback`, `test_discovery_quiets_the_same_errors` |
 | Server: what clients write | `on_change` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_write_over_the_websocket_is_applied_relayed_and_not_echoed` |
 | Server: ports, 0 for a free one, a port taken raises | `http_port`, `osc_port`, `start` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_a_taken_port_raises_from_start`, `test_close_frees_the_ports_and_leaves_no_thread` |
+| Server: a burst of values over UDP kept while its thread is busy | `udp_receive_buffer` | 0.6.4 | [API](docs/api.md#oscqueryserver) | `tests/test_udp_burst.py` |
 | Server: listen everywhere, on this machine or one interface; the announcement follows | `listen`, `interface` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_the_device_is_announced_where_it_listens_and_withdrawn_at_close` |
 | Server: announce over mDNS, withdraw at close; a name that cannot be announced refused | `announce` | 0.4.0 | [API](docs/api.md#oscqueryserver) | `test_the_device_is_announced_where_it_listens_and_withdrawn_at_close`, `test_a_name_that_cannot_be_announced_is_refused` |
 | Server: tree, sub-tree and one attribute over HTTP | `/`, `/<address>?<ATTRIBUTE>` | 0.2.0 | [Conformance](#conformance-to-the-oscquery-proposal) | `test_tree_subtree_attribute_and_errors`, `test_host_info_lists_only_what_is_served` |
@@ -445,6 +446,7 @@ which makes it a package, came with 0.4.0.
 | `RuntimeError: ... prism-oscquery[mdns]` when following by name | `zeroconf` is not installed | `pip install "prism-oscquery[mdns] @ git+..."`, or follow by host and port |
 | `not announced: zeroconf is not installed` in the log of a server | same | install the `mdns` extra; the server serves anyway |
 | `OSError` from `start()` | a port is taken | another port, or 0 for a free one (`http_port`, `osc_port` tell it once started) |
+| Values written over UDP in a burst do not all arrive | the system's receive buffer is full (`netstat -s -p udp`, "dropped due to full socket buffers") | a larger `udp_receive_buffer`, within what the system gives (`kern.ipc.maxsockbuf` on macOS, `net.core.rmem_max` on Linux), or write on the WebSocket |
 | A client stays `waiting` | the device is not there, or not at that address | check `curl 'http://<host>:<port>/?HOST_INFO'`; by name, check that the device announces on a network this machine shares |
 | A parameter of the device is missing from `parameters` | its type has no equivalent (see Limits) | the log says `skipped <address>: <reason>` at level WARNING |
 | `peers.py` says `does not declare PEERS` | the device is not a PRISM one, or older | nothing to read: it does not say who follows it |

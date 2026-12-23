@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Julien Bayle
 # SPDX-License-Identifier: MIT
-"""The common schema beside the object model (docs/decisions.md, D-0101):
+"""The common schema beside the object model (docs/schema.md, docs/decisions.md):
 each address of the schema is an alias of a property of the object model, a
 write on one reads back on the other with no echo to the writer, and a client
 that listens to both receives every change on each.

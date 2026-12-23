@@ -36,7 +36,7 @@ def drained(s):
 
 
 class Closing(unittest.TestCase):
-    """0.6.0 (D-0113): a WebSocket this package closes carries a code and a
+    """0.6.0: a WebSocket this package closes carries a code and a
     reason of its own instead of 1000. A client silent 15 s is closed with 1011."""
 
     def test_a_silent_client_is_closed_with_1011_and_why(self):

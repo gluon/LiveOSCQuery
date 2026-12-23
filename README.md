@@ -29,10 +29,9 @@ own Python, and every package the script needs is in its folder.
 
 1. **Download** `LiveOSCQuery-<version>.zip` from the
    [Releases](https://github.com/gluon/LiveOSCQuery/releases) page.
-   No release is published yet. Until 0.1.0 is, build the same archive from
-   a clone of this repository with `python3 tools/package.py`, which writes
-   `dist/LiveOSCQuery-<version>.zip` ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md),
-   A release).
+   The same archive can be built from a clone of this repository with
+   `python3 tools/package.py`, which writes `dist/LiveOSCQuery-<version>.zip`
+   ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), A release).
 2. **Unzip it** (double-click it in the Finder). It holds one folder,
    `LiveOSCQuery`, with `__init__.py`, `app`, `vendor`, `docs` (this
    README's images), `LICENSE`, `README.md` and `CHANGELOG.md` inside. Keep
@@ -342,7 +341,7 @@ the device works.
 
 ### Python
 
-With prism-oscquery 0.6.3 (MIT), the OSCQuery library bundled under
+With prism-oscquery 0.6.4 (MIT), the OSCQuery library bundled under
 `vendor/prism-oscquery`:
 
 ```python
@@ -492,17 +491,27 @@ round of polling 139,758 properties of that set took 9.1 s.
   again; Live gives nothing to watch for it.
 - **The names of an enumerated property** (`scale_name`) are published only
   when `app/lom_table.json` was built in the Live that is running.
-- **Thousands of writes at once over UDP can be lost.** A preset recall of
-  4,835 values sent in about 5 s to port 7121 lost about 600 on the way,
-  dropped by the system when the device's receive buffer was full. For a
-  recall of thousands of values, send the OSC messages over the WebSocket
-  (binary frames, on port 7120), where the system does not drop them, or pace
-  them over UDP. A recall over the WebSocket was not measured.
-- **The whole tree of a very large set takes more than 10 s to read.** On a
-  set of 26 tracks and 127 Max for Live devices (1,353,546 leaves), `GET /` is
-  268.8 MB and took 12.5 to 13.1 s. A client that gives up after 10 s, such as
-  the OSCQuery Inspector, shows no tree; Max's ossia client refuses a tree over
-  256 MiB.
+- **Thousands of writes at once over UDP were lost on 0.1.0.** A preset
+  recall of 4,835 values sent in about 5 s to port 7121 lost about 600 on the
+  way, dropped by the system when the device's receive buffer was full (core
+  0.6.3, 786,896 bytes on macOS). Since the core 0.6.4 the device's UDP socket
+  asks for 8 MiB, the most macOS gives without a setting, about 43,000 values
+  of one float waiting; the same 4,835 values then arrive whole, in the
+  core's own test, outside Live, and in Live a recall of 4,814 values from
+  the OSCQuery Inspector arrived whole, twice (0.1.1, 2026-12-23). A recall
+  much larger than that can still fill the buffer: send it over the WebSocket
+  (binary frames, on port 7120), where the system does not drop it, or pace
+  it over UDP. A recall over the WebSocket was not measured.
+- **The whole tree of a very large set takes about 10 s to read.** On a set
+  of 26 tracks and 127 Max for Live devices (1,353,546 leaves), `GET /` is
+  268.8 MB and took 12.5 to 13.1 s on 0.1.0, 9.8 to 10.3 s since 0.1.1
+  (2026-12-22, three reads, no client): about 3 s for Live to read again the
+  1.05 million values it does not keep up to date, about 4 s to write the
+  JSON, the rest to send it. Those values are read again on purpose: a `GET`
+  serves fresh values, never stale ones to save time. The OSCQuery Inspector
+  and libossia's client now count the server's silence, not the whole read,
+  so 10 s no longer cuts them (not measured here); Max's ossia client refuses
+  a tree over 256 MiB.
 
 ## Tested versions
 
@@ -548,58 +557,50 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-- Core: prism-oscquery 0.6.3 (MIT), bundled under `vendor/prism-oscquery`
-  since 2026-12-19. Its server is that of 0.6.1 and 0.6.2, run in Live as
-  the device on 0.6.2 (session 2, 2026-12-18) and on 0.6.3 (the 64-track
-  set, 2026-12-19, and every bench, 2026-12-20); 0.6.2 and 0.6.3 change the
-  client. 0.6.3's client connects to the 64-track set at its first attempt,
-  where 0.6.2's timed out and connected late ([docs/checks/before-0.1.0.md](docs/checks/before-0.1.0.md),
-  sections 2 and 2b). On 0.6.1, for
-  about 53 s after two clients listening to every leaf connect, changes
-  arrived late (about 0.7 s) and some were replaced on the way by later ones;
-  the clients of 0.6.2, against the device on 0.6.1 in Live on 2026-12-16,
-  read every leaf in 1.6 to 2.7 s and the late changes were gone, none lost
-  ([docs/checks/offline.md](docs/checks/offline.md), Run so far). A client
-  listening to every leaf no longer holds the device's HTTP replies, as it
-  did on 0.6.0. On 0.6.0 the phase 1 bench against
-  `tools/fake_live.py` proved the same 4 of its 8 criteria as on 0.5.3
-  (the other 4 are not proven against the fake on either core). The server takes the
-  listeners, the writes and the echo rule from its extension points; the tree
-  goes through the core's own tables, not `change()`, which would need an
-  object per leaf. Since 0.6.0 the core offers what [docs/core-requests.md](docs/core-requests.md)
-  asked for; this project does not use it yet.
-- Phase 1, feasibility (tempo only): proven in Live 12.4.6 from the core's
-  Python client, 2026-11-12, with the server inside Live, and again in Live
-  12.4.16 on 0.5.3, 2026-11-21: [docs/phase1.md](docs/phase1.md).
-- Phase 2, full object model: the six steps tested; the load set of 64 tracks
-  of 8 devices built, read and listened to; structure, properties and load
-  again in Live 12.4.16 on 0.5.3, 2026-11-21: [docs/phase2.md](docs/phase2.md).
-- Phase 3, hardening: proven in Live 12.4.6, 2026-11-13, but for what
-  [docs/phase3.md](docs/phase3.md) lists as not proven. Run again in Live
-  12.4.16 on 0.5.3, 2026-11-21: the echo to a second client and the client
-  that reads `/tracks` again are not proven there, and four checks of the
-  64-track set ran on the base set; its last section says which.
-- Cold start, 2026-11-17: an incomplete tree until the control surface was
-  reselected **did not reproduce** with 0.5.0, 6 runs of 6 and a check by hand
-  in the Inspector. Nothing was changed to correct it; the build-before-load
-  race is still there. Again with 0.5.3 in Live 12.4.16, 2026-11-21: not
-  reproduced, 6 runs of 6: [docs/cold-start.md](docs/cold-start.md).
-- Properties Live refuses, 2026-11-17: measured, decided and tested:
-  [docs/properties-refused.md](docs/properties-refused.md).
-- Phase 4, publication of 0.1.0 (macOS, MIT): in progress; criteria in
-  [docs/DESIGN.md](docs/DESIGN.md), the checks by hand before a release in
-  [docs/acceptance.md](docs/acceptance.md). What is left before it is
-  published, checks by hand and work not done, one list:
-  [docs/release-notes-0.1.0.md](docs/release-notes-0.1.0.md), Not ready yet.
-  In short (2026-12-15): the archive, the settings and the schema passed in
-  Live on 0.6.1. Left: the phase 1 to 3 benches on 0.6.2, which also say
-  whether the late changes above are gone with the device on 0.6.2, Max on a large set, the Inspector checks and a real
-  network change. TouchDesigner is not tested yet and blocks nothing. The checks
-  in order: [docs/checks/before-0.1.0.md](docs/checks/before-0.1.0.md).
-  Done: the phase 1, 2 and 3 benches on 0.5.3 in Live 12.4.16, 2026-11-21,
-  their figures above; `app/lom_table.json` rebuilt in 12.4.16, 2026-11-19;
-  a Max client on 0.5.3 and the base set, found by name, 2026-11-22
-  ([docs/checks/max.md](docs/checks/max.md)).
+LiveOSCQuery 0.1.1 was released on 2026-12-23, after 0.1.0 on 2026-12-21.
+
+**What works**, checked by hand in Live (the record:
+[docs/acceptance.md](docs/acceptance.md)):
+
+- Live's whole object model published under `/live`, and the common DAW
+  schema beside it at the root, both read and written by HTTP, the
+  WebSocket and OSC over UDP.
+- Found by name over mDNS by the OSCQuery Inspector and by Max's `ossia`
+  objects; a client that listens follows changes made in Live, with no echo
+  to the client that wrote them.
+- Tracks added or deleted in Live appear and go without a
+  reconnection; the device follows Live off and on, a restart of Live and a
+  network change.
+- The release archive installs and loads; each setting of `settings.json` is
+  read.
+- A preset recall from the OSCQuery Inspector over UDP: 4,814 values
+  captured, then written back twice, each write applied or refused by Live
+  with its line in the log, none lost (0.1.1,
+  [docs/checks/recall-0.1.1.md](docs/checks/recall-0.1.1.md)).
+
+**What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
+Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
+the `ossia` package. About 200 unit tests run outside Live, against a
+stand-in for it. The figures of [Performance](#performance) were measured
+in Live.
+
+**What is not tested, or does not pass yet**:
+
+- Windows: the script has not run in Live on Windows. Outside Live, the app
+  starts, serves and announces itself on Windows 11 with Python 3.11
+  ([docs/checks/windows.md](docs/checks/windows.md)). Linux has no Live.
+- TouchDesigner and a client on another machine: not checked by hand.
+- A large set: the whole tree of a set of 1.35 million leaves is read in
+  about 10 s, and Max's client refuses a tree over 256 MiB
+  ([Limits](#limits)).
+- A recall keeping the tracks' automatic names: fixed in 0.1.1 for a write
+  at the schema's `/tracks/N/name` too, tested outside Live and not yet seen
+  in Live (it was seen for the return tracks).
+
+The core is prism-oscquery 0.6.4 (MIT), bundled under
+`vendor/prism-oscquery` from its tag `v0.6.4`. The history of each phase, with its figures, is in
+[docs/phase1.md](docs/phase1.md), [docs/phase2.md](docs/phase2.md),
+[docs/phase3.md](docs/phase3.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 
@@ -610,13 +611,13 @@ The linked install, reload, the tools, the benches and the tests:
 
 Copied unmodified under `vendor/`, each with its own license:
 
-- `vendor/prism-oscquery`: prism-oscquery 0.6.3 (MIT), the tree of its tag `v0.6.3`.
+- `vendor/prism-oscquery`: prism-oscquery 0.6.4 (MIT), the tree of its tag `v0.6.4` (`d74f40f`).
 - `vendor/websockets`: websockets 17.4 (BSD-3-Clause), pure Python, built with `BUILD_EXTENSION=no`.
 - `vendor/zeroconf`: zeroconf 0.154.0 (LGPL-2.1-or-later), pure Python, built with `SKIP_CYTHON=1`.
 - `vendor/ifaddr`: ifaddr 0.2.0 (MIT).
 - `vendor/cpython-ctypes`: the `ctypes` package of CPython 3.11.14 (PSF-2.0), used only by a Python that lacks it, as Live's does.
 
-The versions satisfy what prism-oscquery 0.6.3 requires, as 0.6.0 to 0.6.2 did: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
+The versions satisfy what prism-oscquery 0.6.4 requires, as 0.6.0 to 0.6.3 did: websockets 17 or later, zeroconf 0.151.5 or later, ifaddr 0.2 or later. The sdists' SHA-256: websockets-17.4.tar.gz `09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb`, zeroconf-0.154.0.tar.gz `830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43`, ifaddr-0.2.0-py3-none-any.whl `085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748`.
 
 ## License
 

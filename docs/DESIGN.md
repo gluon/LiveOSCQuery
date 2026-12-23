@@ -1,8 +1,8 @@
 # LiveOSCQuery design
 
-> **Note, 2026-11-17, updated 2026-11-21, 2026-12-03, 2026-12-17 and 2026-12-19.** The text below is the design as it
+> **Note, 2026-11-17, updated 2026-11-21, 2026-12-03, 2026-12-17, 2026-12-19 and 2026-12-22.** The text below is the design as it
 > was written, and is kept as it was. One thing it states has since changed: the
-> bundled OSCQuery library is prism-oscquery 0.6.3, not 0.4.0, and since 0.5.0
+> bundled OSCQuery library is prism-oscquery 0.6.4, not 0.4.0, and since 0.5.0
 > the server takes the listeners, the writes and the echo rule from its
 > extension points. What changed with it is in [../CHANGELOG.md](../CHANGELOG.md).
 >
@@ -13,7 +13,7 @@
 > there; the bundled library is named by name, version and licence only, and
 > the root `LICENSE` lists each vendored package with its copyright holder,
 > without the credit to its author that the `LICENSE` criterion asks for. The
-> library itself is 0.6.3, not 0.4.0.
+> library itself is 0.6.4, not 0.4.0.
 
 ## Goal
 
@@ -89,7 +89,7 @@ Done when, from the core's Python client: a track created through the address sp
 
 ### Phase 3, hardening
 
-Starts from `main` at `b408769`. Done when, in Live 12.4.6, from the core's Python client, or from a raw WebSocket client where the core's client cannot follow the set:
+Starts from `main` at `6bd1c6b`. Done when, in Live 12.4.6, from the core's Python client, or from a raw WebSocket client where the core's client cannot follow the set:
 
 - Echo: a client that drags `/tempo` at 60 Hz while listening to it receives no value older than its last write; a second listening client receives every change, in order; a write of 1200 brings 999 back to the writer.
 - Functions: the functions that only return a value answer 404; every published function with required arguments has a `DESCRIPTION` written in this project, and a test fails if one is missing; no method carries a Live docstring.
@@ -105,13 +105,13 @@ A threshold that cannot be met is reported with its measurement and a proposal, 
 
 ### Phase 4, publication of 0.1.0
 
-Starts from `main` at `920fdd7`. The repository stays private: Julien Bayle switches it to public and publishes the release himself, after his checks by hand. Done when:
+Starts from `main` at `f989717`. The repository stays private: Julien Bayle switches it to public and publishes the release himself, after his checks by hand. Done when:
 
 - Install from the README alone, for someone who has never seen the project: requirements (macOS; Live 12.4.6 tested, earlier versions of Live 12 not tested; Windows not tested); download; the exact folder, `~/Music/Ableton/User Library/Remote Scripts/LiveOSCQuery`; restarting Live; choosing LiveOSCQuery as a control surface, input and output set to None; the macOS firewall prompt; checking that it works (a client that finds `LiveOSCQuery` by name, or `http://localhost:7120/?HOST_INFO` in a browser); updating; uninstalling; troubleshooting (where Log.txt is and which lines to look for, a port in use, the firewall, a network change, two Lives on one network).
 - Settings without editing Python, in one documented file that an update does not overwrite: the device name, the ports, and network access. Network access is open to the network by default; a setting accepts only this machine. Each setting is proven in Live.
 - A README written for users first: what the tool does; install; a quick start with each client actually tested (TouchDesigner with prism-td-components, Max with ossia), no client named as working unless it was tested; how the address space is built (paths by index, Live names in `DESCRIPTION`, properties, functions as triggers or with arguments, what is not published, structure changes, the echo rule); the limits (time to read a large set, polling delay when everything is listened to, Live frozen about 3.7 s when the script reloads on a large set, Live's own memory growth when building and deleting, no authentication: anyone on the network can control Live, clients that do not follow structure changes); the deviations from the proposal.
 - Development documentation moves to `docs/DEVELOPMENT.md`: the linked install, reload, tools, benches, `python -m unittest discover tests`.
-- `LICENSE`: MIT, Copyright (c) 2026 Julien Bayle. The third-party section credits "prism-oscquery 0.4.0, by Julien Bayle at PRISM (CNRS), MIT" and lists each vendored package with its license file.
+- `LICENSE`: MIT, Copyright (c) 2026 Julien Bayle. The third-party section credits prism-oscquery (version, author, MIT) and lists each vendored package with its license file.
 - `CHANGELOG.md` with 0.1.0. The version is defined once in the code and written to Log.txt at load.
 - A packaging command builds `LiveOSCQuery-0.1.0.zip`, which unpacks to a `LiveOSCQuery/` folder holding only what Live needs at run time, plus `LICENSE`, `README.md`, `CHANGELOG.md` and the vendored licenses: no `bench/`, `tools/`, `tests/`, development documents or development command files. A test lists the archive and fails on anything else.
 - `docs/checks/install.md`, a check by hand: quit Live, replace the development link with the unpacked archive, restart Live, select LiveOSCQuery, run the phase 1 bench against the installed copy, then restore the link.

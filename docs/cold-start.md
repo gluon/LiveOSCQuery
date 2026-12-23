@@ -47,7 +47,7 @@ nothing was changed to correct it.
 ## Point 4, step 3, 2026-11-21: Live 12.4.16, prism-oscquery 0.5.3
 
 `DISCOVERY=1 tools/check_cold_start.sh` in Live 12.4.16 (its Python 3.11.6),
-macOS 15.7.7, Apple M1 Max, on `14ea88c` then `6d712bb` (documents only
+macOS 15.7.7, Apple M1 Max, on `9e1afb0` then `94cb259` (documents only
 between the two), in two parts:
 
 - from 15:24, the whole check: the new case 3 of 3, the saved case 1 run,

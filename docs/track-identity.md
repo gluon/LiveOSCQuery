@@ -16,7 +16,7 @@ not loading a set, not reading the tree, not a `LISTEN`.
 ## What Live did
 
 Live 12.4.16, macOS 15.7.7, 2026-11-25. The run is `tools/offline_auto.py`
-at commit 168b0ee, with copies of the phase 3 base set. Its file is
+at commit 463c3dc, with copies of the phase 3 base set. Its file is
 `bench/out/offline-auto-20261125-164715/result.json`. That file was rebuilt
 from the run's printed lines, as its `written_by` field says.
 

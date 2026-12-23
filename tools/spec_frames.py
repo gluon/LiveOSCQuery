@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Julien Bayle
 # SPDX-License-Identifier: MIT
-"""Replay the server frames of the PRISM OSCQuery specification against LiveServer.
+"""Replay the server frames of the OSCQuery specification against LiveServer.
 
     .venv/bin/python tools/spec_frames.py                 # every server frame, one line each
     .venv/bin/python tools/spec_frames.py r06 r11         # the frames whose id starts so
@@ -14,8 +14,8 @@ Client frames are not replayed: this project is a server.
 
 Exit code: 0 if every result is the one tests/spec/known_gaps.json expects
 (a frame not listed there must pass or be not applicable or manual), 1 if not.
-It opens sockets on the loopback and runs for about two minutes: on the Mac,
-under the bench lock (verrou.sh).
+It opens sockets on the loopback and runs for about two minutes: on a Mac
+shared with other measurements, under its bench lock.
 """
 
 from __future__ import annotations

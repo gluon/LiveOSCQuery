@@ -29,6 +29,7 @@ class Reading(unittest.TestCase):
         self.assertEqual(auto.bound("Live 501 j 40u IPv4 0x1 0t0 TCP *:7120 (LISTEN)\n", 7120), ["*"])
         self.assertEqual(auto.bound("", 7120), [])
 
+    @unittest.skipUnless(sys.platform == "darwin", "tools/offline_auto.py drives Live on macOS only")
     def test_only_live_12_is_ours_but_any_live_stops_the_run(self):
         ps = ("  501 /Applications/Ableton Live 12 Suite.app/Contents/MacOS/Live\n"
               "  502 /Applications/Ableton Live 13 Beta.app/Contents/MacOS/Live\n"
@@ -236,7 +237,7 @@ class Restore(unittest.TestCase):
         self.saved = (auto.TARGET, auto.SETTINGS, auto.LOCK, auto.STATE)
         auto.TARGET = os.path.join(t, "Remote Scripts", "LiveOSCQuery")
         auto.SETTINGS = os.path.join(t, "Application Support", "settings.json")
-        auto.LOCK = os.path.join(t, "machine.lock.d")
+        auto.LOCK = os.path.join(t, "bench.lock.d")
         auto.STATE = os.path.join(t, "state.json")
         os.makedirs(os.path.dirname(auto.TARGET))
         os.makedirs(os.path.dirname(auto.SETTINGS))
@@ -248,6 +249,7 @@ class Restore(unittest.TestCase):
         auto.TARGET, auto.SETTINGS, auto.LOCK, auto.STATE = self.saved
         self.tmp.cleanup()
 
+    @unittest.skipUnless(sys.platform == "darwin", "tools/offline_auto.py drives Live on macOS only")
     def test_the_link_the_settings_and_the_lock_come_back(self):
         t = self.tmp.name
         backup_link = os.path.join(t, "run", "backup", "LiveOSCQuery")
@@ -282,12 +284,12 @@ class Restore(unittest.TestCase):
 
 
 class Lock(unittest.TestCase):
-    """The bench lock is verrou.sh's: the run goes on only when the verrou.sh above it holds it."""
+    """An optional bench lock: when one is asked, the run goes on only when a process above it holds it."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = auto.LOCK
-        auto.LOCK = os.path.join(self.tmp.name, "machine.lock.d")
+        auto.LOCK = os.path.join(self.tmp.name, "bench.lock.d")
         self.host = auto.subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip()
 
     def tearDown(self):
@@ -297,9 +299,10 @@ class Lock(unittest.TestCase):
     def owner(self, pid, host=None):
         os.mkdir(auto.LOCK)
         with open(os.path.join(auto.LOCK, "owner"), "w") as f:
-            f.write(f"session=JB\nmotif=LiveOSCQuery 0.1.0: offline_auto\npid={pid}\n"
-                    f"hote={self.host if host is None else host}\ndebut=1\nfin=2\n")
+            f.write(f"session=bench\nmotif=LiveOSCQuery 0.1.0: offline_auto\npid={pid}\n"
+                    f"host={self.host if host is None else host}\n")
 
+    @unittest.skipUnless(sys.platform == "darwin", "tools/offline_auto.py drives Live on macOS only")
     def test_held_by_a_process_above_this_one(self):
         self.owner(os.getppid())
         self.assertTrue(auto.held_for_us())
@@ -310,6 +313,7 @@ class Lock(unittest.TestCase):
         self.owner(os.getppid(), host="another-machine")
         self.assertFalse(auto.held_for_us())                    # another machine's
 
+    @unittest.skipUnless(sys.platform == "darwin", "tools/offline_auto.py drives Live on macOS only")
     def test_held_by_a_process_not_above_this_one(self):
         import subprocess
         other = subprocess.Popen(["sleep", "30"])
@@ -323,17 +327,25 @@ class Lock(unittest.TestCase):
     def test_a_lock_written_by_hand_is_not_ours(self):
         os.mkdir(auto.LOCK)
         with open(os.path.join(auto.LOCK, "owner"), "w") as f:
-            f.write("LiveOSCQuery tools/offline_auto.py, JB at the Mac, until 23:00\n")
+            f.write("LiveOSCQuery tools/offline_auto.py, someone at the Mac, until 23:00\n")
         self.assertFalse(auto.held_for_us())
 
+    @unittest.skipUnless(sys.platform == "darwin", "tools/offline_auto.py drives Live on macOS only")
     def test_pid_1_is_never_an_ancestor(self):
         self.assertNotIn(1, auto.ancestors())
         self.assertIn(os.getppid(), auto.ancestors())
 
-    def test_the_command_goes_through_verrou_sh(self):
-        command = auto.verrou_command()
-        self.assertIn("verrou.sh executer", command)
-        self.assertTrue(command.endswith("-- .venv/bin/python tools/offline_auto.py --yes"))
+    def test_no_lock_asked_is_held(self):
+        auto.LOCK = ""
+        self.assertTrue(auto.held_for_us())
+
+    def test_the_command_goes_through_the_lock_s_command_when_one_is_set(self):
+        saved = auto.LOCK_RUN
+        self.addCleanup(setattr, auto, "LOCK_RUN", saved)
+        auto.LOCK_RUN = ""
+        self.assertEqual(auto.run_command(), ".venv/bin/python tools/offline_auto.py --yes")
+        auto.LOCK_RUN = "bench-lock run 50 --"
+        self.assertEqual(auto.run_command(), "bench-lock run 50 -- .venv/bin/python tools/offline_auto.py --yes")
 
 
 if __name__ == "__main__":

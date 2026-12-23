@@ -1,12 +1,12 @@
 # The frames of the specification, replayed against LiveServer
 
-Gap 22 of the PRISM audit of 2026-12-11: no frame of the PRISM
-OSCQuery specification had been replayed against this project's device, only
-against the core it bundles. Asked by Julien Bayle in D-0170, 2026-12-19.
+Until 2026-12-19, no frame of the OSCQuery specification that the core
+follows had been replayed against this project's device, only against the
+core it bundles. Asked by Julien Bayle on 2026-12-19.
 
 ## What is replayed, and against what
 
-- **The frames**: `spec/frames` of libossia PRISM at `196795ef486`, tag
+- **The frames**: `spec/frames` of a libossia fork at `196795ef486`, tag
   `spec/v1.3.0`, pinned in `tests/spec/` (`SPEC`, `SHA256SUMS`), taken from a
   local clone with the core's `update_frames.py`. 49 server frames, 30 client
   frames.
@@ -40,15 +40,15 @@ against the core it bundles. Asked by Julien Bayle in D-0170, 2026-12-19.
 .venv/bin/python -m unittest tests.test_live_frames    # the same, in the suite
 ```
 
-On the Mac, under the bench lock (`verrou.sh`), like the other tests: they
-open sockets. A frame LiveServer is known to fail is in
+On a Mac shared with other measurements, under its bench lock, like the
+other tests: they open sockets. A frame LiveServer is known to fail is in
 `tests/spec/known_gaps.json` with the reason; the tool and the test fail if
 any other frame fails, or if a listed one passes.
 
 ## Results
 
-On the Mac, 2026-12-20 at 19:18, commit `b87998e`, under the bench lock
-(`verrou.sh`, class mesure, held 19:18 to 19:20): the whole unit suite, 197
+On the Mac, 2026-12-20 at 19:18, commit `0eaee63`, under the bench lock
+(held 19:18 to 19:20): the whole unit suite, 197
 tests OK in 29.8 s; then `tools/spec_frames.py` on the 49 server frames, then
 once per mutant. The same figures on a development machine (Linux) before.
 

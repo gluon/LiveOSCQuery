@@ -4,7 +4,7 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.1] - 2026-12-23
 
 ### Added
 
@@ -14,6 +14,62 @@ Every notable change of LiveOSCQuery. Format:
   `SPDX-License-Identifier: MIT`, after the `#!` line where there is one.
   `vendor/` and `tests/spec/`, copies of CNRS code, keep their copyright as
   it is.
+- `tests/test_udp_buffer.py`: LiveServer's UDP socket has the receive buffer
+  the core asks for, read back from the socket.
+- Windows, outside Live: the unit suite and `app/` against
+  `tools/fake_live.py` run on Windows 11 with Python 3.11
+  (`docs/checks/windows.md`). Not yet run in Live on Windows.
+
+### Changed
+
+- The core is prism-oscquery 0.6.4, the tree of its tag `v0.6.4`
+  (`d74f40f`), byte for byte. It changes the server alone. The checks in
+  Live of 0.1.1 ran on the tree of its branch before the tag (`01984e2`,
+  version `0.6.4.dev0`), which differs from the tag by the version alone.
+- `GET` of a container writes its JSON with less work per leaf: one string
+  per leaf, a list per container joined once, a string value written without
+  making the core's leaf, and one pass over the leaves to find the values to
+  read again. The whole tree of a set of 1,353,546 leaves: 12.2 to 12.7 s
+  before, 9.8 to 10.3 s after, in Live on 2026-12-22; still about 10 s.
+- `tools/offline_auto.py` needs a bench lock only when one is asked:
+  `LIVEOSCQUERY_LOCK`, the lock's directory, and `LIVEOSCQUERY_LOCK_RUN`,
+  the command that takes it. Unset, the run needs no lock.
+- The documentation, the tests and the tools are written for a public
+  reader: no private paths, machine names or internal references. The
+  README's Status says what works, what it is tested on and what is not.
+
+### Fixed
+
+- A preset recall of thousands of values over UDP lost some of them: the
+  device's UDP socket had the system's receive buffer (786,896 bytes on
+  macOS), and the system dropped what did not fit while Live's thread was
+  busy (4,835 values sent, about 600 lost, 2026-12-21). Core 0.6.4 asks for
+  8 MiB, the most macOS gives without a setting. Proven outside Live by the
+  core's test (4,835 of 4,835), then in Live on 2026-12-23: 4,814 of 4,814
+  values on each of two recalls.
+- A preset recall renamed the tracks: Live reads a track's automatic name
+  with its number or letter (`1-707 Core Kit`, `A-Reverb`), and the recall
+  wrote it back, which made it the track's own name (a return track then
+  showed `A A-Reverb`). A write of `name` that would give Live the name it
+  holds is no longer passed to Live, at Live's address and at the schema's
+  `/tracks/N/name` (2026-12-23, `tests/test_recall_writes.py`). The first fix
+  checked Live's address only: in a second recall in Live the return tracks
+  kept their automatic names, the tracks did not, renamed through the
+  schema's address. Not yet seen in Live with both.
+- Writes handed to Live's side and neither applied nor refused (36, then 51
+  in a recall in Live, 2026-12-23), through two exits that said nothing. A
+  write queued for an object Live replaced in place, as a Simpler's sample,
+  was dropped as if its address had gone: it now reaches the new object. A
+  write whose address left the tree, or no longer names a property, is
+  refused with its line in Live's log, as Live's own refusals are, and
+  counted in `refused`. In a second recall in Live (2026-12-23, `df184ae`),
+  every one of the 4,814 writes was applied or refused with its line, at each
+  of two recalls, and neither of the two new refusals appeared: the writes the
+  first exit dropped now reach the objects Live replaced.
+- The tests that ran only on macOS: the log filter's test uses the
+  platform's errno, the settings path is checked as Windows has it, and the
+  checks of `tools/offline_auto.py`, which drives Live on macOS, are skipped
+  elsewhere.
 
 ## [0.1.0] - 2026-12-21
 
@@ -22,7 +78,7 @@ Remote Script, discoverable by name, in both directions. macOS, MIT.
 
 ### Added
 
-- The server frames of the PRISM OSCQuery specification `spec/v1.3.0`
+- The server frames of the OSCQuery specification `spec/v1.3.0`
   replayed against `LiveServer` with a stand-in for Live
   (`tests/test_live_frames.py`, `tools/spec_frames.py`,
   `docs/checks/spec-frames.md`): 39 pass, 2 fail (an impulse is a Live

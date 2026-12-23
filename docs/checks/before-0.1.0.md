@@ -11,25 +11,25 @@ since a later one counts on the earlier ones passing. Note each result in
 [../acceptance.md](../acceptance.md), Record, with the commit.
 
 Every session: Live 12.4.16, on mains power, Max and TouchDesigner quit unless
-the session uses them. The bench lock is taken only through its script,
-`verrou.sh executer`, as a measurement (its default class): it waits for the
-queue, for any load (a build, unit tests) and for 5 minutes of calm, then
-runs the command and gives the lock back when it ends, Ctrl-C included.
-Never `mkdir` the lock by hand: such a lock does not see the loads of
-`verrou.sh` version 2. Live's dialogs are yours to answer.
+the session uses them. On a Mac shared with other measurements, each run
+below goes through its bench lock: `$LOCK <minutes> -- <command>` stands for
+the command that takes the lock for that long, waits for the machine to be
+calm, runs the command and gives the lock back when it ends, Ctrl-C
+included. With no such lock, leave `LOCK` empty and drop `<minutes> --`.
+Live's dialogs are yours to answer.
 
 ## 0. Once, before the first session
 
 1. Variables, in every terminal used below:
    ```
-   W=~/DATA/WORK/_REPOS/_WORKTREE/LiveOSCQuery-core-0.6
-   PY=~/DATA/WORK/_REPOS/LiveOSCQuery/.venv/bin/python
+   W=<a clone of the release branch>
+   PY=<your clone>/.venv/bin/python
    R=~/Music/Ableton/User\ Library/Remote\ Scripts
-   V=~/DATA/WORK/_REPOS/prism-ir/scripts/verrou.sh
-   cd "$W" && git branch --show-current && git status --short && bash "$V" etat
+   LOCK=<your bench lock's command, or nothing>
+   cd "$W" && git branch --show-current && git status --short
    ```
-   Expected: on `void/release-0.1.0`, nothing changed; "Verrou libre.",
-   "Aucune charge en cours.", "File vide." (or the queue you will wait for).
+   Expected: on `void/release-0.1.0`, nothing changed; the bench lock free
+   (or the queue you will wait for).
 2. Quit Live. Point Live at the release branch (the link points at your clone,
    on `void/oscquery-050`, core 0.5.3):
    ```
@@ -43,16 +43,16 @@ Never `mkdir` the lock by hand: such a lock does not see the loads of
 
 Install from the archive, the settings, the guid and `guid_from_file`, the
 schema, the phase 1 bench on the installed copy
-([offline.md](offline.md), Automated). It runs under the lock that
-`verrou.sh` holds for it, and refuses to start otherwise; it puts Remote
+([offline.md](offline.md), Automated). With a bench lock asked
+(`LIVEOSCQUERY_LOCK`), it refuses to start unless the lock is held for it; it puts Remote
 Scripts and the settings back.
 
 1. `$PY tools/offline_auto.py --dry-run`. Expected: `dry run: READY`.
 2. In `$W`:
    ```
-   bash "$V" executer "JB" 50 "LiveOSCQuery 0.1.0: offline_auto" -- $PY tools/offline_auto.py --yes
+   $LOCK 50 -- $PY tools/offline_auto.py --yes
    ```
-   `verrou.sh` says when it waits and when the run starts. It asks its questions
+   The lock's command says when it waits and when the run starts. The run asks its questions
    through files: when `bench/out/offline-auto-question.json` asks, write
    `y`, `n` or `done` into `bench/out/offline-auto-answer-<n>.txt`.
 3. Answer Live's dialogs: Don't Save when Live quits (the set is a copy);
@@ -80,9 +80,9 @@ Mac once the set is open.
 2. `PY=$PY tools/step2_benches.sh --dry-run` (no lock: it runs nothing).
 3. The run, under the lock for 3 hours:
    ```
-   bash "$V" executer "JB" 180 "LiveOSCQuery 0.1.0: step2 benches on 0.6.3" -- env PY=$PY tools/step2_benches.sh
+   $LOCK 180 -- env PY=$PY tools/step2_benches.sh
    ```
-   Run by anyone other than you, their name replaces "JB". Expected:
+   Expected:
    each run timed, the JSON of each in `bench/out/`, no `STOPPED`; the lock
    given back when it ends.
 4. Note for the phase 1 bench: since 0.6.0, Log.txt writes a `WARNING`
@@ -95,12 +95,12 @@ Mac once the set is open.
 5. Expected for 0.1.0: the README's Performance figures replaced by these,
    and in the properties bench, the writer's late own values counted.
 
-Two more runs of the phase 1 bench alone, 2026-12-21, commit `39b7ed5`,
+Two more runs of the phase 1 bench alone, 2026-12-21, commit `fa2101e`,
 on a copy of the base set, nobody else connected, under the lock: 8 of 8
 criteria each, the second client 25 changes of 25, A to B 71.8 and 60.3 ms at
 the median (111.2 and 80.9 at the 95th percentile), no 1006 left out.
 
-What the run of 2026-12-20 found: `2e910ce`, prism-oscquery 0.6.3, Live
+What the run of 2026-12-20 found: `edd99fd`, prism-oscquery 0.6.3, Live
 12.4.16 opened by the run on a copy of the base set (31,487 leaves), nobody
 at the Mac, on mains power, under the lock from 09:51 to 10:43. The JSON of
 each run is in `bench/out/`, stamped `20261220`.
@@ -164,7 +164,7 @@ of session 2 was still open and is never quit by a bench; nothing was rerun
 in Live with 64 tracks):
 
 - Found, in both cores, outside Live. On a synthetic device of 368,962
-  leaves (the core's `benches/large_tree.py`, 86.6 MB, clevo-linux), the
+  leaves (the core's `benches/large_tree.py`, 86.6 MB, on a Linux PC), the
   client's step `fetching` gets 5 s in all: the wait for `GET /`, its reading,
   its decoding in a worker thread and its application. `Session.progress()`
   was not called during the first reading, and the decoding alone took about
@@ -203,7 +203,7 @@ mains power, under the lock from 10:51 to 11:07. Live 12.4.16 on a copy of
 the base set, first with prism-oscquery 0.6.3 (not released: the local
 branch `prism/0.6.3`, `72e834e`, of its own repository, which has the fix
 above; this repository's local branch `void/trial-core-0.6.3`, 185 tests
-passed), then on 0.5.3 (`3471336`). Each run: `bench/phase2.py load`, then
+passed), then on 0.5.3 (`f4b8483`). Each run: `bench/phase2.py load`, then
 clients by port and by name, then a reload of the script and
 `phase3-network --simulate`, each followed by a client by name.
 
@@ -242,11 +242,11 @@ of the lock, 90 minutes. Live 12.4.16 on mains power, the link on this
 branch (section 0), TouchDesigner quit. Hold the lock in a terminal of its
 own, which does nothing else:
 ```
-bash "$V" executer "JB" 90 "LiveOSCQuery 0.1.0: JB's pass, sections 3, 4, 6.1" -- sleep 7200
+$LOCK 90 -- sleep 7200
 ```
 Start when it says the lock is taken (after the queue and 5 minutes of
 calm). At the end, Ctrl-C in that terminal gives it back. Past 90 minutes
-plus its margin of 30, `verrou.sh` stops the `sleep` and gives it back by
+plus its margin, the lock's command stops the `sleep` and gives it back by
 itself. Within the pass, sections 3 and 4 do not take it again.
 
 | Step | What | Minutes |
@@ -263,7 +263,7 @@ needs nobody and goes before or after, never during.
 ## 3. Max, about 20 minutes
 
 1. Alone (not in the pass above), hold the lock as the pass does, 60
-   minutes: `bash "$V" executer "JB" 60 "LiveOSCQuery 0.1.0: Max" -- sleep 5400`,
+   minutes: `$LOCK 60 -- sleep 5400`,
    in a terminal of its own.
 2. On a new, small set: `$PY tools/step4_max_auto.py --dry-run`, then
    `$PY tools/step4_max_auto.py`. Expected: exit 0, the four steps passed
@@ -313,9 +313,9 @@ mention goes.
 
 1. Quit Live. Point the link back at your clone:
    ```
-   ln -sfn ~/DATA/WORK/_REPOS/LiveOSCQuery "$R/LiveOSCQuery"
+   ln -sfn <your clone> "$R/LiveOSCQuery"
    ```
-2. `bash "$V" etat`: no lock or queue entry of yours left.
+2. No bench lock or queue entry of yours left.
 3. Write down what passed and what did not; the
    results go into [../release-notes-0.1.0.md](../release-notes-0.1.0.md),
    Not ready yet.
