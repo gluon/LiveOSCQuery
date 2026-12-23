@@ -13,20 +13,27 @@ This run proves it in Live, or not. Record the result in
 
 ## What passes
 
-All four, on each of two recalls:
+All three, on each of two recalls:
 
-1. The system's count of UDP datagrams "dropped due to full socket buffers"
-   does not change.
-2. The device receives as many writes on the first recall as on the second
-   (`received` below), and as many as the preset holds, less those the core
-   refuses before Live (a read-only leaf, counted by neither).
-3. The tempo, track 1's mute and track 1's volume come back.
-4. No function is called (`calls` unchanged) and the number of tracks does
+1. The device loses nothing. `received`, the writes the device handed to
+   Live, grows by N, the number of values the Inspector captured, and
+   `coalesced` does not grow. Every write received is applied or refused
+   with its line in Live's log: `tried` grows as `received`, and `refused`
+   as the lines `LiveOSCQuery: write ... failed: ...` written meanwhile.
+2. The tempo, track 1's mute and track 1's volume come back.
+3. No function is called (`calls` unchanged) and the number of tracks does
    not change.
 
-Writes Live refuses (a disabled parameter, a routing it does not offer) are
-counted in `refused`, with the functions that fail, and logged one by one; they do not fail the run, as on
-0.1.0 (166 to 200 per recall).
+Writes Live refuses (a disabled parameter, a routing it does not offer, an
+address that left the tree during the recall) are counted in `refused` and
+logged one by one; they do not fail the run (166 to 200 per recall on 0.1.0,
+181 and 193 on 2026-12-23).
+
+Observed, not a criterion: the Mac's count of UDP datagrams "dropped due to
+full socket buffers". It counts every socket of the system: on 2026-12-23 it
+rose by 261 during the first recall while the device received every value.
+During each recall, record the receive queue of every UDP socket (`netstat
+-anv -p udp`, a few times a second) to say at which socket a drop happens.
 
 ## Before Julien Bayle comes
 
@@ -75,7 +82,8 @@ One action at a time; the operator answers each with the counts.
 2. Capture preset 01. Note the number of values it shows (4,835 on
    2026-12-21, on this set).
 3. Operator: the counts (A).
-4. In Live: change the tempo, mute track 1, move track 1's volume fader.
+4. In Live: change the tempo; on this set track 1 starts muted with its
+   fader at +6 dB (volume 1.0): turn it on and pull its fader down.
 5. Operator: the counts (B). `calls` and `tracks` are the reference.
 6. Recall preset 01. Wait 15 s.
 7. Operator: the counts (C). Look: tempo, track 1's mute and volume.
@@ -85,9 +93,10 @@ One action at a time; the operator answers each with the counts.
 
 The run passes if, from B to C and from C to D (each pair around one
 recall; the changes made by hand in Live do not go through the device):
-`udp_drops` unchanged; `received` grows by the same number both
-times, the number of values the preset holds less the core's refusals;
-`calls` and `tracks` unchanged; the three values back.
+`received` grows by N and `coalesced` by 0; `tried` grows as `received`,
+`refused` as the `failed:` lines of Live's log; `calls` and `tracks`
+unchanged; the three values back. `udp_drops` and the record per socket are
+written down beside.
 
 ## After
 
