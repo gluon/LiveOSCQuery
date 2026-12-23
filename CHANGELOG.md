@@ -49,11 +49,12 @@ Every notable change of LiveOSCQuery. Format:
 - A preset recall renamed the tracks: Live reads a track's automatic name
   with its number or letter (`1-707 Core Kit`, `A-Reverb`), and the recall
   wrote it back, which made it the track's own name (a return track then
-  showed `A A-Reverb`). A write of `name` equal to the name Live holds is no
-  longer passed to Live at Live's address (2026-12-23,
-  `tests/test_recall_writes.py`): proven in Live for the return tracks. Not
-  yet for the tracks: the capture also holds their name at the schema's
-  `/tracks/N/name`, and that write still renamed them in a second recall.
+  showed `A A-Reverb`). A write of `name` that would give Live the name it
+  holds is no longer passed to Live, at Live's address and at the schema's
+  `/tracks/N/name` (2026-12-23, `tests/test_recall_writes.py`). The first fix
+  checked Live's address only: in a second recall in Live the return tracks
+  kept their automatic names, the tracks did not, renamed through the
+  schema's address. Not yet seen in Live with both.
 - Writes handed to Live's side and neither applied nor refused (36, then 51
   in a recall in Live, 2026-12-23), through two exits that said nothing. A
   write queued for an object Live replaced in place, as a Simpler's sample,

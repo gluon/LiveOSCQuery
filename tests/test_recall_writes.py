@@ -11,6 +11,8 @@ Two findings of that run, against fake Live objects:
   address had left the tree.
 - Live reads a track's automatic name with its number (`1-707 Core Kit`,
   `A-Reverb`); writing that same name back made it the track's own name.
+  A second recall the same day showed it again for the tracks, through the
+  schema's `/tracks/N/name`, a second address of the same name.
 
     .venv/bin/python -m unittest discover tests
 """
@@ -76,6 +78,10 @@ class Track(Obj):
 
 class Sample(Obj):
     pass
+
+
+for cls in (Song, Track, Sample):
+    cls.__module__ = cls.__qualname__ = cls.__name__      # Live's class names: Track.Track has the schema's aliases
 
 
 def prop(settable=True, observe=True):
@@ -174,6 +180,20 @@ class RecallWrites(unittest.TestCase):
         self.assertEqual(self.a.sets, [])
         self.assertEqual((self.live.counts["writes"], self.live.counts["failed"]), (1, 0))
         self.assertEqual(self.server.applied[-1], ("/live/tracks/0/name", ("1-707 Core Kit",), 1))
+
+    def test_writing_back_the_name_at_the_schema_s_address_changes_nothing_in_live(self):
+        self.a.sets.clear()
+        self.write("/tracks/1/name", "1-707 Core Kit")
+        self.live.tick()
+        self.assertEqual(self.a.sets, [])
+        self.assertEqual((self.live.counts["writes"], self.live.counts["failed"]), (1, 0))
+        self.assertEqual(self.server.applied[-1], ("/tracks/1/name", ("1-707 Core Kit",), 1))
+
+    def test_a_new_name_at_the_schema_s_address_is_still_written(self):
+        self.a.sets.clear()
+        self.write("/tracks/1/name", "Kick")
+        self.live.tick()
+        self.assertEqual(self.a.sets, [("name", "Kick")])
 
     def test_a_new_name_is_still_written(self):
         self.a.sets.clear()
