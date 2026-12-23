@@ -1,6 +1,6 @@
 /* Shared by every diagram of docs/diagrams/. tools/diagrams.sh renders each
    page twice, light then dark (prefers-color-scheme), at deviceScaleFactor 2,
-   and keeps only #diagram. The visual language: rounded groups with a
+   and keeps only #diagram. The visual language: square groups with a
    coloured border on a pale fill, white boxes, monospace names, grey
    descriptions. */
 
@@ -24,7 +24,7 @@ body { margin: 0; background: var(--page); color: var(--ink);
 code, .n, .r, .m { font-family: Menlo, Consolas, monospace; }
 
 /* a group: Ableton Live, the clients, one side of the tree */
-.c { border-radius: 10px; padding: 9px 10px 10px; border: 1.4px solid var(--line); background: var(--group); }
+.c { padding: 9px 10px 10px; border: 1.4px solid var(--line); background: var(--group); }
 .c.accent { border-color: var(--accent); background: var(--accent-bg); }
 .c > .t { font-weight: 500; margin-bottom: 7px; }
 .c.accent > .t { color: var(--accent-ink); }
@@ -34,7 +34,7 @@ code, .n, .r, .m { font-family: Menlo, Consolas, monospace; }
 .c.inner { background: var(--box); border-color: var(--accent); border-style: dashed; }
 
 /* a box: a name, and what it is */
-.b { background: var(--box); border: 0.8px solid var(--line); border-radius: 6px; padding: 6px 9px; }
+.b { background: var(--box); border: 0.8px solid var(--line); padding: 6px 9px; }
 .b + .b { margin-top: 6px; }
 .b .n { font-size: 12px; font-weight: 500; }
 .b .p { font-weight: 500; }
@@ -75,6 +75,6 @@ code, .n, .r, .m { font-family: Menlo, Consolas, monospace; }
 
 .note { color: var(--muted); font-size: 11.5px; }
 .legend { margin-top: 14px; color: var(--muted); font-size: 11.5px; display: flex; gap: 18px; align-items: center; }
-.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 5px;
+.sw { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; margin-right: 5px;
       border: 1px solid var(--soft); background: var(--box); }
-.sw.line { width: 22px; height: 0; border: 0; border-top: 2px solid var(--accent); border-radius: 0; vertical-align: 3px; }
+.sw.line { width: 22px; height: 0; border: 0; border-top: 2px solid var(--accent); vertical-align: 3px; }
