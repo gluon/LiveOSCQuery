@@ -44,7 +44,22 @@ Every notable change of LiveOSCQuery. Format:
   macOS), and the system dropped what did not fit while Live's thread was
   busy (4,835 values sent, about 600 lost, 2026-12-21). Core 0.6.4 asks for
   8 MiB, the most macOS gives without a setting. Proven outside Live by the
-  core's test (4,835 of 4,835); not yet replayed in Live.
+  core's test (4,835 of 4,835), then in Live on 2026-12-23: 4,814 of 4,814
+  values on each of two recalls.
+- A preset recall renamed the tracks: Live reads a track's automatic name
+  with its number or letter (`1-707 Core Kit`, `A-Reverb`), and the recall
+  wrote it back, which made it the track's own name (a return track then
+  showed `A A-Reverb`). A write of `name` equal to the name Live holds is no
+  longer passed to Live (2026-12-23, `tests/test_recall_writes.py`).
+- Writes handed to Live's side and neither applied nor refused (36, then 51
+  in a recall in Live, 2026-12-23), through two exits that said nothing. A
+  write queued for an object Live replaced in place, as a Simpler's sample,
+  was dropped as if its address had gone: it now reaches the new object. A
+  write whose address left the tree, or no longer names a property, is
+  refused with its line in Live's log, as Live's own refusals are, and
+  counted in `refused`. Which exit took the 36 and the 51 was not recorded
+  in that run; the refusals it logged on Simplers' samples point to the
+  first. The next recall in Live says it.
 - The tests that ran only on macOS: the log filter's test uses the
   platform's errno, the settings path is checked as Windows has it, and the
   checks of `tools/offline_auto.py`, which drives Live on macOS, are skipped

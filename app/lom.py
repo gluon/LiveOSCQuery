@@ -275,7 +275,8 @@ class Model:
         self.property_count = self.function_count = 0
         self.dirty = []             # (Node, relation) whose objects Live says changed
         self.generation = 0
-        self.history = collections.deque(maxlen=HISTORY)    # (generation, removed, renames)
+        self.history = collections.deque(maxlen=HISTORY)    # (generation, removed, renames, replaced)
+        self._replaced = []         # children Live replaced in place since the last batch
         self.on_remove = None       # callback(Node) for a node that leaves the model
         self.build_seconds = 0.0
         self.unpublished = collections.Counter()   # why properties and functions were left out
@@ -511,6 +512,10 @@ class Model:
         node.children[relation] = None
         if value is not None:
             node.children[relation] = self._node(f"{node.base}/{relation}", value, added)
+            if old is not None:
+                # the same relation holds a new object (a Simpler's sample after some of its
+                # settings): a write sent to the old one is meant for this one
+                self._replaced.append(old.path)
 
     def _update_list(self, node, relation, removed, renames, added):
         try:
@@ -629,7 +634,10 @@ class Model:
         removed_s = _roots([p for p in map(schema.container_in_schema, removed) if p])
         renames_s = [(a, b) for a, b in ((schema.container_in_schema(o), schema.container_in_schema(n))
                                          for o, n in renames) if a and b]
-        self.history.append((self.generation, tuple(removed) + tuple(removed_s), tuple(renames) + tuple(renames_s)))
+        replaced, self._replaced = self._replaced, []
+        replaced = set(replaced) | {p for p in map(schema.container_in_schema, replaced) if p}
+        self.history.append((self.generation, tuple(removed) + tuple(removed_s), tuple(renames) + tuple(renames_s),
+                             frozenset(replaced)))
         made, self._made = self._made, []
         leaves, descriptions = [], {}
         for node, values, ranged in made:
@@ -670,13 +678,17 @@ class Model:
                 "changed": [_common(c) for c in (changed, changed_s) if c]}
 
     def translate(self, address, generation):
-        """`address` as of `generation`, in the current tree; None if it was removed."""
+        """`address` as of `generation`, in the current tree; None if it was
+        removed. A child Live replaced in place (the same relation, a new
+        object) keeps its addresses."""
         if generation >= self.generation:
             return address
-        for gen, removed, renames in self.history:
+        for gen, removed, renames, replaced in self.history:
             if gen <= generation:
                 continue
             for r in removed:
+                if r in replaced:
+                    continue
                 if address == r or address.startswith(r.rstrip("/") + "/"):
                     return None
             for old, new in renames:
