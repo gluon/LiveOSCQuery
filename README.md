@@ -15,6 +15,15 @@ the addresses, a track you delete disappears.
 By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.1,
 macOS, MIT. Tested in Ableton Live 12.4.16.
 
+**Known issue in 0.1.1: LiveOSCQuery accepts any web page.** While Live runs
+with LiveOSCQuery selected, a page open in a web browser on this computer, or
+on a computer of the network that reaches it, can read the set's addresses
+over HTTP and, over the WebSocket, change values and call Live's functions
+(delete a track, for example). How far a page gets depends on the browser.
+LiveOSCQuery 0.1.2 will refuse web pages from other origins. Until then, set
+the LiveOSCQuery row to None in Live's Settings, Link, Tempo & MIDI, while
+you browse the web and do not use it.
+
 ## How to install
 
 You need macOS and Ableton Live 12. It is tested in Live 12.4.16 on macOS
