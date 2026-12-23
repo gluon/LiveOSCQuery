@@ -7,6 +7,7 @@
 
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -24,6 +25,11 @@ with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
 
 
 class Readme(unittest.TestCase):
+    def test_the_version_shown_is_the_version_of_the_script(self):
+        from app import settings
+        self.assertEqual(re.findall(r"\bVersion (\d+\.\d+\.\d+)", README), [settings.VERSION])
+        self.assertEqual(re.findall(r"^LiveOSCQuery: LiveOSCQuery (\S+)$", README, re.M), [settings.VERSION])
+
     def test_every_setting_is_documented_with_its_default_and_the_file(self):
         from app import settings
         if os.name == "nt":
