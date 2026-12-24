@@ -29,6 +29,15 @@ Every notable change of LiveOSCQuery. Format:
   `tests/test_notes.py`; on a fake set of 64 tracks (`tools/measure_tree.py`),
   the tree grows by 1.05 % (512 clips).
 
+- References to objects, the selection first: a property that holds another
+  object of the tree is a string leaf holding that object's address,
+  `/live/tracks/3`, empty when it holds nothing (`/live/view/selected_track`,
+  `selected_scene`, `detail_clip`, `highlighted_clip_slot`, `selected_chain`,
+  `selected_parameter`, a track's `view/selected_device`, a clip's `groove`).
+  Followed with Live's listener, written with an address where Live lets it
+  be set; read again after each change of the tree, so that an object that
+  moved is sent at its new address. `tests/test_selection.py`.
+
 ### Changed
 
 - A message to a Live function is a call, taken before the core keeps the

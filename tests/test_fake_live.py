@@ -7,6 +7,8 @@ WebSocket: what a plain OSC client and an HTTP reader do.
   receives the value held, then each change Live makes, over UDP.
 - A client reads the notes of a clip over HTTP, writes them back over UDP,
   and reads them again: the same notes, but for their note_id.
+- Another track selected changes the address published at
+  /live/view/selected_track, sent to a client subscribed over UDP.
 
 tools/fake_live.py runs in a process of its own, on free ports, listening on
 this machine only; a change "in Live" is made on its thread with
@@ -183,6 +185,21 @@ class Notes(Base):
         self.assertNotEqual([n["note_id"] for n in after], [n["note_id"] for n in before],
                             "rewritten: Live gave the notes new ids")
         self.assertEqual(self.device.exec("result = song.undo_steps"), 1, "one undo step for the write")
+
+
+class Selection(Base):
+    def test_another_track_selected_changes_the_address_published(self):
+        c = self.client()
+        c.send("/oscquery/listen", "/live/view/selected_track", c.port)
+        self.assertEqual(c.receive("/live/view/selected_track")[0], ("/live/tracks/0",))
+        self.device.exec("song.view.selected_track = song.tracks[2]")
+        self.assertIn(("/live/tracks/2",), c.receive("/live/view/selected_track",
+                                                    until=lambda v: v == ("/live/tracks/2",)))
+        self.device.put("/live/view/selected_track", ["/live/tracks/1"])
+        self.assertIn(("/live/tracks/1",), c.receive("/live/view/selected_track",
+                                                    until=lambda v: v == ("/live/tracks/1",)))
+        self.assertEqual(self.device.exec("result = song.tracks.index(song.view.selected_track)"), 1)
+        self.assertEqual(self.device.get("/live/view/selected_track?VALUE"), {"VALUE": ["/live/tracks/1"]})
 
 
 if __name__ == "__main__":

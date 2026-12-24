@@ -181,3 +181,4 @@ give objects. They are read, written and followed through Live's own API.
 | :- | :- |
 | `<clip>/notes` | a MIDI clip's notes, a JSON string `{"notes": [...]}` with the fields of Max's `get_notes_extended`; read only by a `GET` of this address, never with the tree; written whole, in one undo step. From `Clip.get_all_notes_extended()`, `remove_notes_by_id()` and `add_new_notes()` |
 | `<clip>/add_note` | a function: pitch, start time, duration, velocity, mute; one note added. From `Clip.add_new_notes()` |
+| `/live/view/selected_track`, `selected_scene`, `detail_clip`, `highlighted_clip_slot`, `selected_chain`, `selected_parameter`, `mod_mapping_device`, `mod_mapping_parameter`; `<T>/view/selected_device`, `<T>/group_track`; `<clip>/groove`; `/live/appointed_device` | a reference: the address of the object Live holds there, `""` for none; written with an address where Live sets it. The property itself, which Live gives as an object |

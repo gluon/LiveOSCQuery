@@ -143,12 +143,22 @@ class LiveSide:
         if batch is not None:
             self.tree_times.append((len(batch["descriptions"]), 0.0))
             self.server.apply_tree(batch)
+            self._references()
         if self._logged > LOG_LINES and not self._burst_quiet:
             self._quiet += self._logged - LOG_LINES
         if self._quiet and not self._listens:
             self.log(f"{self._quiet} listener changes (listeners added or removed, polling started or "
                      f"stopped) not listed one by one, done in {time.perf_counter() - self._listens_started:.2f} s")
             self._quiet = 0
+
+    def _references(self):
+        """Every reference read again after a batch: an object that moved or
+        left changes the address it holds, and Live tells no listener of it."""
+        for node, name, kind in self.model.references():
+            try:
+                self._send(node, name, read(node, name, kind))
+            except Exception:
+                continue
 
     def _listen_some(self):
         deadline = time.perf_counter() + LISTEN_BUDGET

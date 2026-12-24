@@ -20,8 +20,13 @@ leaves are:
 Its children are the Live objects its properties hold, single (child:) or in
 lists (list:), when the object's canonical_parent is the owner. An object
 is published once: a list that repeats objects already published
-(visible_tracks) is not followed. References to objects published elsewhere
-(the selected track, a parameter's canonical_parent) are not published.
+(visible_tracks) is not followed. A reference to an object published
+elsewhere (the selected track, the detail clip, a track's selected device)
+is a string leaf holding that object's address, "/live/tracks/3", empty when
+it holds nothing or an object the tree does not publish; written with an
+address where Live lets it be set, and read again after every change of the
+tree, so that an object that moved is told at its new address. A
+parameter's canonical_parent is not published.
 
 The structure follows Live: a listener on every list and every single child
 that Live can observe marks it, and at the next tick the model compares the
@@ -77,6 +82,11 @@ RANGES = {("Song.Song", "tempo"): (20.0, 999.0),
           # (tempo_enabled says which); a value it reports outside the range is published as it is
           ("Scene.Scene", "tempo"): (20.0, 999.0)}
 NOT_PROPERTIES = {"canonical_parent"}
+# References app/lom_table.json saw only empty when it was built, as Live had nothing selected
+# there: the others are the properties it read as "ref:<class>"
+REFERENCES = {("Song.Song.View", "selected_chain"), ("Song.Song.View", "selected_parameter"),
+              ("Song.Song.View", "mod_mapping_device"), ("Song.Song.View", "mod_mapping_parameter"),
+              ("Track.Track", "group_track")}
 
 # A property Live publishes as settable and refuses to set unless something else holds. The
 # guard is read when the property is published: a write a client could not make must not be
@@ -345,6 +355,58 @@ class Model:
         self.props = Views(self, False)
         self.funcs = Views(self, True)
         self.extras = self._extras()  # class -> [Extra]
+        self.refs = {(cls, prop) for cls, entry in self.table.items() for prop, types in entry.get("read", {}).items()
+                     if prop not in NOT_PROPERTIES and any(t.startswith("ref:") for t in types)} | REFERENCES
+        self.ref_extras = {}        # (class, property) -> its Extra, shared by the layouts
+        self.ref_nodes = set()      # the nodes that publish a reference: read again after each batch
+
+    def address_of(self, obj):
+        """The address of a Live object in the tree; "" for None or an object
+        the tree does not publish."""
+        if obj is None:
+            return ""
+        try:
+            return self.ptrs.get(obj._live_ptr, "")
+        except AttributeError:
+            return ""
+
+    def object_at(self, address):
+        """The Live object at `address`, for a write of a reference; None for
+        ""; ValueError for an address that names no object of the tree."""
+        if address == "":
+            return None
+        path = "/" + str(address).strip("/")
+        node = self.nodes.get(path)
+        if node is None:
+            raise ValueError(f"{address!r} is no object of the tree")
+        return node.obj
+
+    def _reference(self, cls, prop, info):
+        """The Extra of a reference."""
+        key = (cls, prop)
+        extra = self.ref_extras.get(key)
+        if extra is None:
+            def reader(node):
+                return self.address_of(getattr(node.obj, prop))
+
+            def writer(node, value):
+                setattr(node.obj, prop, self.object_at(value))
+            extra = self.ref_extras[key] = Extra(
+                prop, "Str", bool(info.get("set")), prop if info.get("observe") else None, False,
+                lambda obj: True, reader, writer,
+                "the address of the object it holds, empty if none" + ("; written with an address"
+                                                                       if info.get("set") else ""))
+        return extra
+
+    def references(self):
+        """(node, name, Extra) of every reference published."""
+        for node in list(self.ref_nodes):
+            if self.nodes.get(node.path) is not node:
+                self.ref_nodes.discard(node)
+                continue
+            for name, (kind, _, _) in node.props.items():
+                if kind.__class__ is Extra and (node.cls, name) in self.refs:
+                    yield node, name, kind
 
     def _extras(self):
         """The leaves of this project, per class of Live's."""
@@ -451,6 +513,12 @@ class Model:
                 self.unpublished["property raises when read"] += 1
                 continue
             kind = SCALAR_KINDS.get(type(value))
+            if kind is None and (cls, prop) in self.refs and (value is None or is_lom(value)):
+                extra = self._reference(cls, prop, info)
+                published.append((prop, extra))
+                values.append(self.address_of(value))
+                self.ref_nodes.add(node)
+                continue
             if kind is not None:
                 if (cls, prop) in RANGES:
                     ranged = (prop,) + RANGES[(cls, prop)]

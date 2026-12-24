@@ -367,6 +367,23 @@ curl -s "http://127.0.0.1:7120/live/tracks/0/clip_slots/0/clip/notes?VALUE"
 oscsend 127.0.0.1 7121 /live/tracks/0/clip_slots/0/clip/add_note fffff 60 0 1 100 0
 ```
 
+**The selection, and every reference to another object**, is the address
+of that object: `/live/view/selected_track` reads `/live/tracks/3`, an empty
+string when nothing is selected. `selected_scene`, `detail_clip`,
+`highlighted_clip_slot`, `selected_chain`, `selected_parameter` under
+`/live/view`, and `/live/tracks/0/view/selected_device`, likewise. A client
+that listens receives the new address when the selection changes in Live,
+and also when the selected object moves (a track inserted before it); write
+an address to select its object, where Live lets it be set
+(`selected_parameter` and a track's `selected_device` are read only: select a
+device with `select_device`). An address that names no object of the tree
+changes nothing and is said in Live's log; so is an object of the tree that
+Live does not publish here, which reads as an empty string.
+
+```bash
+oscsend 127.0.0.1 7121 /live/view/selected_track s /live/tracks/2
+```
+
 Below a track of `/live`: its properties (`arm`, `mute`, `solo`, `color`,
 `name`, the routings), its functions, and `/live/tracks/0/clip_slots/0/…`,
 `/live/tracks/0/devices/0/…`, `/live/tracks/0/mixer_device/…`. A device's
@@ -677,7 +694,7 @@ Not published:
   | Scene `fire` | no forced legato; the scene may be selected on launch |
   | Scene `fire_as_selected` | no forced legato |
 
-- Properties whose values have no OSC type here (references to other objects, vectors of strings, routing objects), and functions with object arguments or arguments of several types (counted in `tools/live.py stats`, `tree.unpublished`).
+- Properties whose values have no OSC type here (vectors of strings, routing objects), and functions with object arguments or arguments of several types (counted in `tools/live.py stats`, `tree.unpublished`). A reference to another object is published as that object's address (What is exposed).
 
 Extensions of this project, declared in `HOST_INFO`: `UDP_LISTEN`, a
 subscription over UDP with `/oscquery/listen` and `/oscquery/ignore` on the
@@ -688,7 +705,7 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 ## Status
 
 LiveOSCQuery 0.2.0 is not released yet: it adds LISTEN over UDP for clients
-with no WebSocket, a MIDI clip's notes ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
+with no WebSocket, a MIDI clip's notes, the selection as addresses ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
 try each change in Live). 0.1.4 was released on 2026-12-24, the same day as
 0.1.3 and 0.1.2, after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
 version that runs in Live on Windows. 0.1.4 checks the `Host` header, so that
