@@ -1,0 +1,141 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
+"""The programs of examples/ against the whole app, on the fake set of
+tests/test_schema.py: what they read and write is what Live's side holds.
+
+The web page needs a browser: here only its addresses are checked, against
+the tree served.
+
+    .venv/bin/python -m unittest tests.test_examples
+"""
+
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_schema import ROOT, Set  # noqa: E402
+
+from app.main import App  # noqa: E402
+
+EXAMPLES = os.path.join(ROOT, "examples")
+
+
+def taken():
+    """Whether a program answers on port 7120, or holds port 7121."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(2)
+        if s.connect_ex(("127.0.0.1", 7120)) == 0:
+            return True
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.bind(("0.0.0.0", 7121))
+        except OSError:
+            return True
+    return False
+
+
+class Host:
+    """What the app uses of the control surface."""
+
+    def __init__(self, song):
+        self.song, self.lines = song, []
+
+    def log(self, message):
+        self.lines.append(message)
+
+    def show(self, message):
+        pass
+
+
+class Served:
+    """The app on the fake set, ticked every 10 ms by a thread, as Live does."""
+
+    def __init__(self, http_port=7120, osc_port=7121):
+        self.song = Set().song
+        for i, track in enumerate(self.song.tracks):
+            track.__dict__.update(color=0x5B7F8C + i * 0x180000, output_meter_level=0.25)
+        self.folder = tempfile.TemporaryDirectory()
+        self.app = App(Host(self.song), name=f"examples-{os.getpid()}", http_port=http_port, osc_port=osc_port,
+                       folder=self.folder.name)
+        self.lock, self.stop = threading.Lock(), threading.Event()
+        self.thread = threading.Thread(target=self._tick, daemon=True)
+        self.thread.start()
+
+    def _tick(self):
+        while not self.stop.wait(0.01):
+            with self.lock:
+                self.app.tick()
+
+    def close(self):
+        self.stop.set()
+        self.thread.join()
+        self.app.disconnect()
+        self.folder.cleanup()
+
+
+@unittest.skipIf(taken(), "port 7120 or 7121 is taken: Live runs with LiveOSCQuery")
+class Examples(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.served = Served()
+        cls.addClassCleanup(cls.served.close)
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            try:
+                urllib.request.urlopen("http://127.0.0.1:7120/tracks/1/name?VALUE", timeout=2).close()
+                return
+            except OSError:
+                time.sleep(0.05)
+        raise AssertionError("the app does not answer")
+
+    def run_fade(self, *arguments):
+        return subprocess.run([sys.executable, os.path.join(EXAMPLES, "python", "fade_out.py"), *arguments],
+                              capture_output=True, text=True, timeout=30)
+
+    def test_the_tracks_are_listed(self):
+        done = self.run_fade()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout, "  1     0.0 dB  Bass\n  2     0.0 dB  Drums\n")
+
+    def test_the_fader_goes_to_its_minimum_and_back(self):
+        fader = self.served.song.tracks[1].mixer_device.volume
+        seen, start = [], fader.value
+        fader.heard.setdefault("value", []).append(lambda: seen.append(fader.value))
+        done = self.run_fade("2", "--seconds", "0.5")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        end = time.monotonic() + 5
+        while fader.value != start and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(min(seen), 0.0)
+        self.assertEqual(fader.value, start)
+
+    def test_a_track_that_is_not_there(self):
+        done = self.run_fade("9")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("there is no track 9", done.stderr)
+
+    def test_the_addresses_of_the_page_are_served(self):
+        with open(os.path.join(EXAMPLES, "web", "mixer.html"), encoding="utf-8") as f:
+            page = f.read()
+        places = {"track": "/tracks/1", "live": "/live/tracks/0"}
+        found = set(re.findall(r'"(/transport/\w+)"', page))
+        found |= {places[where] + rest for where, rest in re.findall(r"`\$\{(track|live)\}(/[\w/]+)`", page)}
+        self.assertGreaterEqual(len(found), 10)
+        for address in sorted(found):
+            with self.subTest(address):
+                with urllib.request.urlopen(f"http://127.0.0.1:7120{address}?VALUE", timeout=5) as answer:
+                    self.assertIn("VALUE", json.load(answer))
+
+
+if __name__ == "__main__":
+    unittest.main()
