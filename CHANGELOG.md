@@ -9,8 +9,9 @@ Every notable change of LiveOSCQuery. Format:
 ### Added
 
 - `examples/`, in the repository: `web/mixer.html`, a mixer in one web page
-  (faders, meters, mute, solo, transport, tempo), and `python/fade_out.py`, a
-  fade with Python alone. `tests/test_examples.py`. The release zip does not
+  (faders, meters, mute, solo, transport, tempo), `max/live_control.maxpat`, a
+  patch for the `ossia` package (tempo, volume, mute, transport, scenes), and
+  `python/fade_out.py`, a fade with Python alone. `tests/test_examples.py`. The release zip does not
   hold them.
 
 ### Security

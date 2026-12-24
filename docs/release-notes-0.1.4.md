@@ -26,6 +26,8 @@ In the repository, under
 
 - a mixer in one web page: faders, meters, mute, solo, transport and tempo,
   following what you do in Live;
+- a patch for Max, with the `ossia` package: tempo, volume, mute, transport, and
+  scenes to launch;
 - a fade in Python, with nothing to install.
 
 ## Fixed

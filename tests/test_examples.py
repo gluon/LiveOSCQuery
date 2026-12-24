@@ -3,8 +3,8 @@
 """The programs of examples/ against the whole app, on the fake set of
 tests/test_schema.py: what they read and write is what Live's side holds.
 
-The web page needs a browser: here only its addresses are checked, against
-the tree served.
+The web page needs a browser and the patch needs Max: here only their
+addresses are checked, against the tree served.
 
     .venv/bin/python -m unittest tests.test_examples
 """
@@ -133,6 +133,25 @@ class Examples(unittest.TestCase):
         self.assertGreaterEqual(len(found), 10)
         for address in sorted(found):
             with self.subTest(address):
+                with urllib.request.urlopen(f"http://127.0.0.1:7120{address}?VALUE", timeout=5) as answer:
+                    self.assertIn("VALUE", json.load(answer))
+
+    def test_the_addresses_of_the_patch_are_served(self):
+        with open(os.path.join(EXAMPLES, "max", "live_control.maxpat"), encoding="utf-8") as f:
+            patcher = json.load(f)["patcher"]
+        boxes = [b["box"] for b in patcher["boxes"]]
+        self.assertIn("connect LiveOSCQuery", [b.get("text") for b in boxes])
+        found = [b["text"].split()[1] for b in boxes if b.get("text", "").startswith("ossia.remote ")]
+        self.assertEqual(len(found), 9)
+        with open(os.path.join(ROOT, "app", "lom_table.json"), encoding="utf-8") as f:
+            classes = json.load(f)["classes"]
+        for address in found:
+            with self.subTest(address):
+                if address.startswith("/live/"):            # a function of Live: the fake set has none
+                    owner = classes["Scene.Scene" if "/scenes/" in address else "Song.Song"]
+                    function = owner["functions"][address.rsplit("/", 1)[1]]
+                    self.assertEqual(function["parameters"]["required"], [])        # so a bang calls it
+                    continue
                 with urllib.request.urlopen(f"http://127.0.0.1:7120{address}?VALUE", timeout=5) as answer:
                     self.assertIn("VALUE", json.load(answer))
 

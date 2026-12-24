@@ -1,7 +1,7 @@
 # Examples
 
 Small programs that read and control an Ableton Live set through LiveOSCQuery.
-Each is one file to open, run and change. They need Live open with LiveOSCQuery
+Each is one file to open and change. They need Live open with LiveOSCQuery
 chosen as a control surface: see [How to install](../README.md#how-to-install).
 
 They work on any set. To see them on one with names, colours and devices,
@@ -33,6 +33,21 @@ python3 -m http.server 8000 --directory examples/web
 
 While it runs, that command serves the folder to your whole network. Stop it
 with ctrl-C.
+
+## A patch for Max
+
+[`max/live_control.maxpat`](max/live_control.maxpat): the tempo, the volume and
+mute of track 1, play, stop, and four scenes to launch. The numbers follow
+what you do in Live.
+
+It needs the `ossia` package, from Max's Package Manager. Open the patch with
+Live already running: `ossia.client` finds `LiveOSCQuery` by its name, with no
+address to type. To control something else, change the address in an
+`ossia.remote`; the [OSCQuery Inspector](https://github.com/gluon/oscq-inspector)
+shows every address of your set.
+
+`ossia.client` reads the whole tree when it connects: a very large set takes
+time, and a tree over 256 MiB is refused.
 
 ## A fade in Python
 

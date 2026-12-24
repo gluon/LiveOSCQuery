@@ -12,6 +12,9 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
+Start from an [example](examples/README.md): a mixer in one web page, a patch
+for Max, a fade in Python.
+
 By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.4,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
@@ -376,8 +379,8 @@ curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
 ## Connecting to it
 
 [`examples/`](examples/README.md), in the repository, holds small programs to
-open, run and change: a mixer in one web page, and a fade in Python with
-nothing to install.
+open and change: a mixer in one web page, a patch for Max, and a fade in
+Python with nothing to install.
 
 ### The OSCQuery Inspector
 
