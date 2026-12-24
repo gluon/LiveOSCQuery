@@ -29,7 +29,7 @@ import threading
 import time
 import traceback
 
-from . import logs, schema
+from . import logs, paths, schema
 from .commands import Commands
 from .introspect import live_version
 from .live import LiveSide
@@ -68,6 +68,7 @@ class App:
         self.host = host
         self.log = host.log
         self.log(f"LiveOSCQuery {VERSION}")
+        self._log_ifaddr(http_port)
         self.song = song_of(host)
         self.logs = logs.Bridge(host.log).install()
         self.inbox = queue.SimpleQueue()
@@ -99,6 +100,16 @@ class App:
         self._start()
         self.server.apply_tree(batch)       # after start(): on the server's thread, Live's not waiting
         self._timer = self._start_pump()
+
+    def _log_ifaddr(self, port):
+        """How the addresses to announce on are read, when it is not as usual."""
+        if paths.IFADDR_ERROR:
+            self.log(f"announcement missing: ifaddr could not be imported ({paths.IFADDR_ERROR}); "
+                     f"the device is not found by its name, and HTTP, WebSocket and OSC still "
+                     f"answer at this machine's address, port {port}")
+        elif paths.without_ctypes():
+            self.log("ifaddr: this Python has no ctypes; the addresses to announce on are read "
+                     "through socket, one per address, without the interface's name")
 
     # -- the host's calls ------------------------------------------------------
 
@@ -193,8 +204,11 @@ class App:
         if name in ("ifaddr", "zeroconf"):
             # imported by the server's announcer thread, as the core does: only located here
             import importlib.util
-            spec = importlib.util.find_spec(name)
-            return "not found" if spec is None else os.path.dirname(spec.origin)
+            try:
+                spec = importlib.util.find_spec(name)
+            except Exception as e:          # a module in sys.modules without __spec__: ValueError
+                return f"not located ({e!r})"
+            return "not found" if spec is None or not spec.origin else os.path.dirname(spec.origin)
         try:
             module = __import__(name)
         except Exception as e:

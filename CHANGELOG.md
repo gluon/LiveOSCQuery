@@ -4,6 +4,29 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - Unreleased
+
+### Fixed
+
+- The script did not start in Live on Windows: Live's Python there has
+  neither `ctypes` nor `_ctypes` (Live 12.4.17), and `app/paths.py` failed on
+  `import ctypes`, so nothing was served. When `ctypes` cannot be imported,
+  `ifaddr` is now a small package of this project, `app/without_ctypes/ifaddr`,
+  which reads the machine's addresses through
+  `socket.gethostbyname_ex(socket.gethostname())` at each call, one interface
+  per address, named after it; the interface's own name and the network
+  prefix are not known this way. macOS keeps the path through the vendored
+  `ctypes`, unchanged, and `vendor/` is not modified. Tested outside Live with
+  `ctypes` and `_ctypes` refused: the app starts, answers over HTTP, the
+  WebSocket and OSC, and is announced (`tests/test_without_ctypes.py`,
+  failing on 0.1.2). Not yet run in Live on Windows.
+- A failure of `ifaddr` or of the mDNS announcement no longer stops the
+  server. An `ifaddr` that cannot be imported is logged at start, and the
+  announcer's failures are logged as `announcement missing: <why>; ... HTTP,
+  WebSocket and OSC still answer at this machine's address, port 7120`, in
+  place of the core's text written for TouchDesigner. The diagnosis line no
+  longer fails on an `ifaddr` module without `__spec__`.
+
 ## [0.1.2] - 2026-12-24
 
 ### Security

@@ -12,8 +12,8 @@ and Live, in [../acceptance.md](../acceptance.md), Record.
 | Install folder | `~/Music/Ableton/User Library/Remote Scripts` | `%USERPROFILE%\Documents\Ableton\User Library\Remote Scripts` |
 | Live's log | `~/Library/Preferences/Ableton/Live <version>/Log.txt` | `%APPDATA%\Ableton\Live <version>\Preferences\Log.txt` |
 | Settings file | `~/Library/Application Support/LiveOSCQuery/settings.json` | `%APPDATA%\LiveOSCQuery\settings.json` (`app/settings.py`, `settings_path`) |
-| `ctypes` | Live's Python registers `_ctypes` as `ctypes`; the vendored CPython package is put over it (`app/paths.py`) | whether Live's Python on Windows ships the `ctypes` package, and if not, whether the same fallback works |
-| `ifaddr` | `_posix.py` | `_win32.py`, through `ctypes.windll` and `ctypes.wintypes` (vendored) |
+| `ctypes` | Live's Python registers `_ctypes` as `ctypes`; the vendored CPython package is put over it (`app/paths.py`) | absent, with `_ctypes`, in Live 12.4.17 (seen in Live, see below): the vendored package cannot serve |
+| `ifaddr` | the vendored `ifaddr`, `_posix.py` | since 0.1.3, `app/without_ctypes/ifaddr`, through `socket`: one interface per address, named after it |
 | mDNS | announced and found by name (`dns-sd -B`) | announced and found by name from another machine; Windows has no `dns-sd` by default |
 | Firewall | asked once, kept in System Settings | asked once per network type |
 
@@ -38,6 +38,48 @@ checkout of `void/0.1.1` at `cc7f037`:
 
 Not covered: Live itself, its own Python on Windows, the install folder, the
 firewall prompt and a client on another machine. The checks below remain.
+
+## In Live, 2026-12-24: no ctypes
+
+Seen by Julien Bayle in Live 12.4.17 on Windows, Python 3.11.6, with 0.1.2:
+
+- `import ctypes as present` in `app/paths.py` raised `ModuleNotFoundError`:
+  the load failed and nothing started.
+- `ctypes` and `_ctypes` are both absent, and `vendor/cpython-ctypes` needs
+  `_ctypes`: it cannot serve on Windows.
+- With an `ifaddr` that read the addresses through
+  `socket.gethostbyname_ex(socket.gethostname())`, websockets, zeroconf and
+  the core's `prism_oscquery.net` imported, and an `OscQueryServer` answered
+  over HTTP in Live. `gethostbyname_ex` gave the machine's three IPv4
+  addresses.
+- Also absent: `_hashlib`, `_bz2`, `_lzma`, `_asyncio`, `_uuid`, `_bisect`,
+  `_heapq`, `_datetime`, `_opcode`. None stopped those imports.
+
+What 0.1.3 does with it, tested outside Live only:
+
+- When `import ctypes` fails, `app/paths.py` puts `app/without_ctypes` first
+  on `sys.path` and imports `ifaddr` from it: a real package, so that
+  `importlib.util.find_spec("ifaddr")` in the diagnosis line finds it.
+  Its `get_adapters()` reads the addresses again at each call, as the core
+  compares them every 2 s to announce the device again, and gives one
+  adapter per address, named after it: the interface's name and the network
+  prefix are not known this way. 127.0.0.1 is always one of them.
+- No setting of LiveOSCQuery takes an interface's name: `network` is `"all"`
+  or `"this machine"`. On Windows the interfaces in the log lines
+  `announcement: interfaces ...` are addresses, not names.
+- A failure to import `ifaddr`, or of the announcement, is a line
+  `announcement missing: ...` in the log, and the server answers all the
+  same, by address and port.
+- `tests/test_without_ctypes.py` runs the app in a process of its own, on
+  macOS, with `ctypes` and `_ctypes` refused before any import: it starts,
+  answers over HTTP, the WebSocket and OSC, and is announced; with an
+  `ifaddr` that raises, or none at all, it starts and logs the line. Those
+  tests fail on 0.1.2.
+
+Not proven: the script in Live on Windows with 0.1.3. In the checks below,
+step 3 now expects the line `ifaddr: this Python has no ctypes`, and the
+diagnosis line `ctypes: not importable (ModuleNotFoundError(...))`,
+`ifaddr: ...\app\without_ctypes\ifaddr`.
 
 ## The checks
 

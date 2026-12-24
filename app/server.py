@@ -417,6 +417,15 @@ class CountingServer(Server):
         return actions
 
 
+def missing(detail, port):
+    """The line saying why the device is not announced, and that it still
+    answers. The core's text for an ImportError is written for TouchDesigner."""
+    if str(detail).startswith("zeroconf is not installed"):
+        detail = "zeroconf or ifaddr could not be imported"
+    return (f"{detail}; the device is not found by its name, and HTTP, WebSocket and OSC "
+            f"still answer at this machine's address, port {port}")
+
+
 def _served(connection):
     """The IP address a request reached on this computer."""
     address = getattr(connection, "local_address", None)
@@ -554,6 +563,9 @@ class LiveServer(OscQueryServer):
                 self.announced = detail
             elif kind == "interfaces":
                 self.stats["announced_again"] += 1
+            if kind == "error":
+                log.warning("announcement missing: %s", missing(detail, self.http_port))
+                continue
             log.info("announcement: %s %s", kind, detail)
 
     def _do(self, actions):

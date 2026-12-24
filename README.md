@@ -12,7 +12,7 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.2,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.3,
 macOS, MIT. Tested in Ableton Live 12.4.16.
 
 **Update from 0.1.1:** 0.1.1 accepted any web page, so that a page open in
@@ -101,7 +101,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.1.2
+LiveOSCQuery: LiveOSCQuery 0.1.3
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
@@ -122,6 +122,13 @@ see [Settings](#settings).
 **Not tested yet.** The script has run only in Live on macOS. The steps below
 are what Windows should need; [docs/checks/windows.md](docs/checks/windows.md)
 lists the checks that will prove them. Until they pass, report what you see.
+
+Live's Python on Windows has no `ctypes`, which the bundled `ifaddr` needs
+to list the network interfaces, and up to 0.1.2 the script did not start
+there. Since 0.1.3 it reads the machine's addresses through `socket`
+instead, and Live's log says so with the line `ifaddr: this Python has no
+ctypes`. The interfaces are then named after their address. This is tested
+outside Live, with `ctypes` refused, not yet in Live on Windows.
 
 1. **Download and unzip** `LiveOSCQuery-<version>.zip` as in steps 1 and 2:
    right-click it, **Extract All**. Keep the one folder `LiveOSCQuery` whole.
@@ -202,6 +209,7 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 | Found once, lost after a change of network (Wi-Fi, cable, address) | the device is announced again on the new address, `announcement: announced LiveOSCQuery` in the log (in under 5 s in a simulation inside Live; a real change is not checked yet). A client that follows the name finds it again; one that typed the old address does not |
 | `WebSocket <address> lost without a closing frame (1006)`, a `WARNING` | a client went without closing its connection: it quit, crashed, lost the network, or moved to another address of this Mac. Nothing to do on Live's side; a client that closes properly gives `closed by the client: 1000`, an `INFO` |
 | `client <address> answered nothing for N s: dropped` | the device closed a client silent for 15 s (code 1011): a client that is frozen, or behind a network that went away. It may connect again |
+| `announcement missing: ...` | the device is not announced over mDNS, for the reason the line gives, and is not found by its name. It still answers over HTTP, the WebSocket and OSC: connect a client to this computer's address and port 7120 |
 | Two Lives on one network | each needs its own `name` in its [settings](#settings), or a client cannot tell which one it follows |
 
 ## How it works
@@ -479,9 +487,11 @@ round of polling 139,758 properties of that set took 9.1 s.
 ## Limits
 
 - **Tested on macOS only.** Windows is written for (the settings file, the
-  install above) but not tested: the path through `ctypes` and `ifaddr`,
-  which the mDNS announcement needs, is proven only inside Live on macOS
-  ([docs/checks/windows.md](docs/checks/windows.md)).
+  install above) but not tested in Live. Live's Python on Windows has no
+  `ctypes`: since 0.1.3 the addresses to announce on are read through
+  `socket` there, which is tested outside Live only
+  ([docs/checks/windows.md](docs/checks/windows.md)). An announcement that
+  fails no longer stops the server: it answers by address and port.
 - **One Live set at a time**, the one open in the Live that runs the script.
 - **Reading the whole tree of a large set is expensive.** On the 64-track set
   above, `GET /` is 54 MB and takes about 3.5 s. Read the subtree you need
@@ -576,7 +586,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 LiveOSCQuery 0.1.2 was released on 2026-12-24, after 0.1.1 on 2026-12-23 and
 0.1.0 on 2026-12-21. It refuses web pages from other origins and has a
-container's `DESCRIPTION` follow the Live object's name.
+container's `DESCRIPTION` follow the Live object's name. 0.1.3, not released
+yet, starts on a Python without `ctypes`, as Live's on Windows, and serves
+even when the mDNS announcement fails.
 
 **What works**, checked by hand in Live (the record:
 [docs/acceptance.md](docs/acceptance.md)):
@@ -606,8 +618,9 @@ in Live.
 **What is not tested, or does not pass yet**:
 
 - Windows: the script has not run in Live on Windows. Outside Live, the app
-  starts, serves and announces itself on Windows 11 with Python 3.11
-  ([docs/checks/windows.md](docs/checks/windows.md)). Linux has no Live.
+  starts, serves and announces itself on Windows 11 with Python 3.11, and on
+  macOS with `ctypes` and `_ctypes` refused, as Live's Python on Windows
+  lacks them ([docs/checks/windows.md](docs/checks/windows.md)). Linux has no Live.
 - TouchDesigner and a client on another machine: not checked by hand.
 - A large set: the whole tree of a set of 1.35 million leaves is read in
   about 10 s, and Max's client refuses a tree over 256 MiB
