@@ -347,6 +347,26 @@ table, and where Live differs from the schema, is in
 | `/live/scenes/0`, … | the scenes |
 | `/live/view`, `/live/groove_pool` | the song's view and its groove pool |
 
+**A MIDI clip's notes**, at `/live/tracks/0/clip_slots/0/clip/notes`: one
+JSON string, `{"notes": [...]}`, each note with the fields of Max's
+`get_notes_extended` (`note_id`, `pitch`, `start_time`, `duration`,
+`velocity`, `mute`, `probability`, `velocity_deviation`,
+`release_velocity`). It is read only by a `GET` of that address, never with
+the tree: the tree shows the leaf without its value. Writing it replaces
+every note of the clip, all or nothing, in one undo step in Live; `note_id`
+is ignored, Live gives the notes new ones, and only `pitch`, `start_time`
+and `duration` are required. A document that is not JSON, or a note out of
+its range, changes nothing and is said in Live's log. For tools without
+JSON, `/live/tracks/0/clip_slots/0/clip/add_note` takes `pitch start_time
+duration velocity mute` and adds one note. A large clip is read over HTTP
+and written over the WebSocket: over UDP, a datagram holds 9,216 bytes at
+most from a Mac, about 58 notes (measured: 60 notes make 9,352 bytes).
+
+```bash
+curl -s "http://127.0.0.1:7120/live/tracks/0/clip_slots/0/clip/notes?VALUE"
+oscsend 127.0.0.1 7121 /live/tracks/0/clip_slots/0/clip/add_note fffff 60 0 1 100 0
+```
+
 Below a track of `/live`: its properties (`arm`, `mute`, `solo`, `color`,
 `name`, the routings), its functions, and `/live/tracks/0/clip_slots/0/…`,
 `/live/tracks/0/devices/0/…`, `/live/tracks/0/mixer_device/…`. A device's
@@ -668,7 +688,7 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 ## Status
 
 LiveOSCQuery 0.2.0 is not released yet: it adds LISTEN over UDP for clients
-with no WebSocket ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
+with no WebSocket, a MIDI clip's notes ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
 try each change in Live). 0.1.4 was released on 2026-12-24, the same day as
 0.1.3 and 0.1.2, after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
 version that runs in Live on Windows. 0.1.4 checks the `Host` header, so that

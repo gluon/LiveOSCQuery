@@ -66,6 +66,8 @@ SIGNATURES = {
         "etag": "(self) -> 'str'",
         "node": "(self, path: 'str') -> 'dict | None'",
         "extensions": "(self) -> 'tuple'",
+        # a message to a function is taken as a call before the core's frame (docs/core-requests.md, 5)
+        "_receive": "(self, data: 'bytes', origin, udp: 'bool', now: 'float | None' = None) -> 'list'",
         # a destination subscribed over UDP is a client of the core: opened, listening, heard, closed
         "ws_open": "(self, client, now: 'float | None' = None, host: 'str | None' = None, "
                    "port: 'int | None' = None) -> 'list'",

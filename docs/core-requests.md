@@ -85,3 +85,40 @@ has already coerced.
 0.6.0: both take a leaf the host put in the core itself.
 `tests/test_core_060.py` checks the public `set()` on this server; the test
 of `tests/test_core_050.py` that pinned the `KeyError` is gone. Not used yet.
+
+## 4. Subscribe over UDP, and send to a client with no WebSocket
+
+Added in 0.2.0, against prism-oscquery 0.6.4. A client with no WebSocket
+subscribes with `/oscquery/listen` (address, port) on the OSC port, and the
+values go to it over UDP. The core has no command on the OSC port, and no
+client that is not a WebSocket: it reads UDP and never sends any.
+
+Today `LiveServer` overrides `OscQueryServer._datagram()` to take
+`/oscquery/listen` and `/oscquery/ignore` before the core sees them, opens
+each destination as a client of the core with the public `ws_open()`,
+`ws_text()` (`LISTEN`, `IGNORE`), `ws_pong()` and `ws_close()`, so that the
+core counts its listeners, follows renames and decides what to send, and
+sends the core's `SendBinary` actions for those clients through
+`OscQueryServer._udp`, the transport the core opens on the OSC port.
+
+What would remove the detour: a client kind of the core whose frames leave
+over UDP to a host and port (`udp_open(client, host, port)`), with the
+commands on the OSC port and an expiry the host chooses.
+
+## 5. Take a message to a function as a call, every one of them
+
+Added in 0.2.0, against prism-oscquery 0.6.4. The core keeps the last value
+of an address in a frame (`_in`, then `flush_in()`): right for a parameter,
+wrong for a function, where two messages are two calls. Four `add_note`
+sent in one bundle added one note. The core also checks a message against
+the leaf's `TYPE` before handing it over, which a function with optional
+arguments or arguments of several types does not fit.
+
+Today `CountingServer` overrides `Server._receive(data, origin, udp, now)`:
+the messages to a function leaf are taken out first, decoded with the public
+`decode_packet()`, and kept in `calls` with their arguments as sent; the
+rest of the packet goes to the core's `_receive()` as it came.
+
+What would remove the detour: a leaf flag, or a kind, "call", whose every
+message the core hands to the host as it arrives, with its arguments
+undecoded against the `TYPE` (`on_call(callback)`).

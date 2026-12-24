@@ -46,6 +46,12 @@ This subclass adds what the core does not do, without changing it:
   client of the core, as a WebSocket client is: Live's listener is the same
   one, and a renamed address carries the subscription. This project's
   extension, declared as UDP_LISTEN.
+- A leaf read on demand (lazy: a clip's notes) is in the tree without its
+  VALUE, never read with a container, and read in Live when its own address
+  is asked for.
+- A message to a function is a call, taken before the core's frame: two
+  calls of one function in a frame are two calls, where the core keeps the
+  last value of an address.
 - Only the values that changed are compared at each tick, not all of them.
 - A container's JSON is written from each leaf's ready members, a slice of
   leaves at a time, never as one json.dumps of the whole tree: one long call
@@ -82,7 +88,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 from prism_oscquery.net import OscQueryServer
 from prism_oscquery.net.host import flat, log
-from prism_oscquery.osc import OscError, decode_packet, encode_bundle, encode_message, split_bundles
+from prism_oscquery.osc import IMPULSE, OscError, decode_packet, encode_bundle, encode_message, split_bundles
 from prism_oscquery.params import ParSpec
 from prism_oscquery.publish import Leaf, json_value
 from prism_oscquery.server import ATTRIBUTES, Listening, Pulse, Reply, SendBinary, Server, SetValues, _command
@@ -232,11 +238,12 @@ class Shape:
     function, without its address and value. One object for all of them; a
     leaf is the number of its shape."""
 
-    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "values", "unit", "tail")
+    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "values", "unit", "lazy", "tail")
 
-    def __init__(self, kind, readonly, function, size, lo, hi, description, values=None, unit=""):
+    def __init__(self, kind, readonly, function, size, lo, hi, description, values=None, unit="", lazy=False):
         self.kind, self.readonly, self.function, self.size = kind, readonly, function, size
         self.lo, self.hi, self.description, self.values, self.unit = lo, hi, description, values, unit
+        self.lazy = lazy            # read on demand: never with the tree, never with its VALUE in it
         members = self.leaf("/x").attributes(None)
         del members["FULL_PATH"]
         if kind == "Toggle":
@@ -298,11 +305,11 @@ class Leaves(dict):
     def __init__(self):
         super().__init__()
         self.shapes = []            # number -> Shape
-        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description, values, unit) -> number
+        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description, values, unit, lazy) -> number
         self.made = {}              # address -> Leaf, for the addresses looked up lately
 
-    def number(self, kind, readonly, function, size, lo, hi, description, values=None, unit=""):
-        key = (kind, readonly, function, size, lo, hi, description, values, unit)
+    def number(self, kind, readonly, function, size, lo, hi, description, values=None, unit="", lazy=False):
+        key = (kind, readonly, function, size, lo, hi, description, values, unit, lazy)
         number = self.numbers.get(key)
         if number is None:
             number = self.numbers[key] = len(self.shapes)
@@ -420,6 +427,41 @@ class CountingServer(Server):
 
     leaves: dict = field(default_factory=Leaves)    # address -> number of its shape; see Leaves
     bounded: set = field(default_factory=set)       # addresses whose incoming value this tick was clamped
+    calls: list = field(default_factory=list)       # (address, args, origin, arrived) of the functions called
+
+    def _receive(self, data, origin, udp, now=None):
+        """The core's, with the messages to a function taken first as calls,
+        each one kept: the core keeps the last value of an address in a
+        frame, which would make two calls in a frame one. The other messages
+        go to the core as they came, in a bundle of their own."""
+        leaves = self.leaves
+        elements = bundle_elements(data)
+        if len(elements) == 1 and not elements[0].startswith(b"/"):
+            return super()._receive(data, origin, udp, now)
+        kept, taken = [], False
+        for element in elements:
+            nul = element.find(b"\0")
+            try:
+                address = element[:nul].decode("utf-8") if nul > 0 else ""
+            except UnicodeDecodeError:
+                address = ""
+            if address and leaves.is_function(address):
+                try:
+                    message = decode_packet(element)[0]
+                except (OscError, IndexError):
+                    kept.append(element)            # the core says why it cannot read it
+                    continue
+                self.calls.append((address, tuple(a for a in message.args if a is not IMPULSE), origin, now))
+                self.stats["received"] += 1
+                self.stats["received_udp" if udp else "received_ws"] += 1
+                taken = True
+            else:
+                kept.append(element)
+        if not taken:
+            return super()._receive(data, origin, udp, now)
+        if not kept:
+            return []
+        return super()._receive(kept[0] if len(kept) == 1 else encode_bundle(kept), origin, udp, now)
 
     def extensions(self):
         """The core's, and UDP_LISTEN: this project's, as the core's own are its own."""
@@ -638,10 +680,13 @@ class LiveServer(OscQueryServer):
         # time.monotonic(), the clock the core stamps Write.arrived with
         self.to_live.put(("write", write, time.monotonic(), self.generation))
 
-    def _called(self, address):
-        """A pulse on a Live function: the call goes to Live, nothing comes back."""
+    def _called(self, address, args=(), arrived=None):
+        """A call of a Live function, with the arguments sent: it goes to Live,
+        nothing comes back."""
+        if address not in self.core.leaves:
+            return
         self.stats["calls"] += 1
-        self.to_live.put(("call", address, (), None, time.monotonic(), self.generation))
+        self.to_live.put(("call", address, tuple(args), arrived, time.monotonic(), self.generation))
 
     def _step(self, now):
         """The core's tick, as OscQueryServer._step, with only the values set
@@ -657,6 +702,10 @@ class LiveServer(OscQueryServer):
                 self.core.ws_pong(client, now)      # a destination answers no ping: its renewals count
         self._do(self.core.tick(now))
         self._do(self.core.flush_in(now))
+        if self.core.calls:
+            calls, self.core.calls = self.core.calls, []
+            for address, args, origin, arrived in calls:
+                self._called(address, args, arrived)
         self._drain()
         if self._set_since:
             since, self._set_since = self._set_since, {}
@@ -735,9 +784,9 @@ class LiveServer(OscQueryServer):
         start = time.perf_counter()
         table = self.core.leaves
         leaves, values = {}, {}
-        for address, kind, readonly, function, size, lo, hi, description, value, allowed, *unit in batch["leaves"]:
+        for address, kind, readonly, function, size, lo, hi, description, value, allowed, *rest in batch["leaves"]:
             number = leaves[address] = table.number(kind, readonly, function, size, lo, hi, description, allowed,
-                                                    unit[0] if unit else "")
+                                                    rest[0] if rest else "", len(rest) > 1 and rest[1])
             if value is not None and not function:
                 try:
                     values[address] = table.shapes[number].coerce(value)
@@ -1025,7 +1074,7 @@ class LiveServer(OscQueryServer):
                 shape = shapes[number]
                 cut = address.rfind("/")
                 # one f-string: one new string per leaf, where + made seven
-                value = value_json(shape, values.get(address))
+                value = value_json(shape, None if shape.lazy else values.get(address))
                 text = f'"{address[cut + 1:]}":{{"FULL_PATH":"{address}",{shape.tail}{value}}}'
                 parent = address[:cut] or "/"
                 group = groups.get(parent)
@@ -1088,6 +1137,8 @@ class LiveServer(OscQueryServer):
         fresh = self._fresh
         if path in leaves:
             return [path] if path not in fresh and readable[dict.get(leaves, path)] else []
+        # a leaf read on demand is read by its own address only, never with a container
+        readable = [r and not shape.lazy for r, shape in zip(readable, leaves.shapes)]
         # a guid is stored in the set when a client asks for it: by its own address, not
         # by reading a container, so that browsing the tree changes nothing in the set.
         # One pass over (address, number), the pattern tried only on what ends in /guid

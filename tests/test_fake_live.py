@@ -5,6 +5,8 @@ WebSocket: what a plain OSC client and an HTTP reader do.
 
 - An OSC client subscribes to a track's volume with /oscquery/listen and
   receives the value held, then each change Live makes, over UDP.
+- A client reads the notes of a clip over HTTP, writes them back over UDP,
+  and reads them again: the same notes, but for their note_id.
 
 tools/fake_live.py runs in a process of its own, on free ports, listening on
 this machine only; a change "in Live" is made on its thread with
@@ -33,6 +35,7 @@ live.vendor_paths()
 from prism_oscquery.osc import decode_packet, encode_message  # noqa: E402
 
 VOLUME = "/live/tracks/0/mixer_device/volume/value"
+NOTES = "/live/tracks/0/clip_slots/0/clip/notes"
 
 
 def free_port(kind):
@@ -78,7 +81,7 @@ class FakeLive:
                               "--log", self.log, "exec", code], capture_output=True, text=True, timeout=30)
         if out.returncode:
             raise RuntimeError(out.stdout + out.stderr)
-        return out.stdout
+        return json.loads(out.stdout)["result"]
 
     def lines(self):
         with open(self.log, encoding="utf-8") as f:
@@ -154,6 +157,32 @@ class ListenOverUdp(Base):
         self.device.exec("song.tracks[0].mixer_device.volume.value = 0.75")
         self.assertEqual(c.receive(VOLUME, seconds=1.0), [], "ignored: nothing more")
         self.assertIn("listener removed /live/tracks/0/mixer_device/volume/value", self.device.lines())
+
+
+class Notes(Base):
+    def notes(self):
+        return json.loads(self.device.get(NOTES)["VALUE"][0])["notes"]
+
+    def test_notes_read_written_back_over_udp_and_read_again(self):
+        before = self.notes()
+        self.assertEqual(len(before), 3)
+        self.assertEqual(list(before[0]), ["note_id", "pitch", "start_time", "duration", "velocity", "mute",
+                                           "probability", "velocity_deviation", "release_velocity"])
+        tree = self.device.get("/live/tracks/0/clip_slots/0/clip")
+        self.assertNotIn("VALUE", tree["CONTENTS"]["notes"], "never read with the tree")
+        c = self.client()
+        c.send(NOTES, json.dumps({"notes": before}))
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            after = self.notes()
+            if {n["note_id"] for n in after} != {n["note_id"] for n in before}:
+                break
+            time.sleep(0.1)
+        strip = lambda notes: [{k: v for k, v in n.items() if k != "note_id"} for n in notes]  # noqa: E731
+        self.assertEqual(strip(after), strip(before))
+        self.assertNotEqual([n["note_id"] for n in after], [n["note_id"] for n in before],
+                            "rewritten: Live gave the notes new ids")
+        self.assertEqual(self.device.exec("result = song.undo_steps"), 1, "one undo step for the write")
 
 
 if __name__ == "__main__":

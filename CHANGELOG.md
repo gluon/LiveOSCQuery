@@ -20,6 +20,21 @@ Every notable change of LiveOSCQuery. Format:
   `UDP_LISTEN`. `tests/test_udp_listen.py`, and `tests/test_fake_live.py`
   over real sockets against `tools/fake_live.py`, whose set is now
   `tools/fake_set.py`: tracks, clips with notes, the views.
+- A MIDI clip's notes: `<clip>/notes`, a JSON string `{"notes": [...]}` with
+  the fields of Max's `get_notes_extended`, read only by a `GET` of that
+  address, never with the tree (published without its value); written
+  whole, all or nothing, in one undo step of Live, `note_id` ignored; a
+  document refused changes nothing and is logged. `<clip>/add_note` (pitch,
+  start time, duration, velocity, mute) adds one note. MIDI clips only.
+  `tests/test_notes.py`; on a fake set of 64 tracks (`tools/measure_tree.py`),
+  the tree grows by 1.05 % (512 clips).
+
+### Changed
+
+- A message to a Live function is a call, taken before the core keeps the
+  last value of each address in a frame: two calls of one function in a
+  frame are two calls (four `add_note` in one bundle add four notes). A
+  call Live refuses is said in the log by Live's side, as before.
 
 ## [0.1.4] - 2026-12-24
 

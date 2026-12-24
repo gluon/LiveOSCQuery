@@ -44,6 +44,12 @@ hundreds of thousands of leaves then gives Python's garbage collector tens
 of thousands of objects to walk, not a million: a full collection, which
 holds the GIL and Live with it, stays short.
 
+Beside Live's properties and functions, a class may have leaves of this
+project (EXTRAS, OWN_FUNCTIONS): a MIDI clip's notes as one JSON string, and
+add_note. An extra is read, written and followed through Live's own API by
+functions of its own; one read only on demand (lazy) is published without
+its value, never read with the tree, and read when its own address is.
+
 Beside it, at the root, the common schema of the DAW servers (app/schema.py):
 each batch carries the schema's leaves, containers and renames of the objects
 it has, derived from the object model's.
@@ -58,7 +64,7 @@ import re
 import time
 import traceback
 
-from . import schema
+from . import notes, schema
 from .descriptions import describe, return_only
 from .introspect import class_name, is_lom, load, same
 
@@ -188,10 +194,53 @@ class Func:
 
     def call(self, values):
         args = [self.cast(v) for v in values] if self.kind != "Pulse" else []
+        own = OWN_FUNCTIONS.get((self.node.cls, self.name))
+        if own is not None:
+            return own[5](self.node, args)
         return getattr(self.node.obj, self.name)(*args)
 
 
+class Extra:
+    """A leaf of this project beside a Live object's properties. It stands
+    where a property's kind stands in a node's layout, so that read(), the
+    listeners and the writes of Live's side find it. `follows`: the Live
+    property whose listener tells it changed, None to poll it; `lazy`: read
+    on demand only, never with the tree; `applies(obj)`: whether the object
+    has it, read when the object is published."""
+
+    __slots__ = ("name", "kind", "settable", "follows", "lazy", "applies", "reader", "writer", "description")
+
+    def __init__(self, name, kind, settable, follows, lazy, applies, reader, writer=None, description=""):
+        self.name, self.kind, self.settable, self.follows, self.lazy = name, kind, settable, follows, lazy
+        self.applies, self.reader, self.writer, self.description = applies, reader, writer, description
+
+    def read(self, node):
+        return self.reader(node)
+
+    def write(self, node, value):
+        self.writer(node, value)
+
+
+def observed(node, name):
+    """The Live property whose listener follows `name` on the node."""
+    kind = node.props[name][0]
+    return kind.follows if kind.__class__ is Extra else name
+
+
+# A function of this project on a class of Live's: (class, name) -> (kind, number of arguments,
+# cast, description, applies(obj), call(node, values))
+OWN_FUNCTIONS = {
+    ("Clip.Clip", "add_note"): (
+        "Float", 5, float, "pitch (0 to 127), start time in beats, duration in beats, velocity (0 to 127), "
+        "mute (0 or 1): one note added to the clip, the others kept",
+        lambda obj: bool(getattr(obj, "is_midi_clip", False)),
+        lambda node, values: notes.add_note(node.obj, values)),
+}
+
+
 def read(node, name, kind):
+    if kind.__class__ is Extra:
+        return kind.read(node)
     value = getattr(node.obj, name)
     if kind in ("Toggle", "Str", "Menu"):       # a Menu reads as the name Live reports
         return value
@@ -295,6 +344,19 @@ class Model:
         self._described = []        # nodes whose name changed since the last batch
         self.props = Views(self, False)
         self.funcs = Views(self, True)
+        self.extras = self._extras()  # class -> [Extra]
+
+    def _extras(self):
+        """The leaves of this project, per class of Live's."""
+        def notes_write(node, value):
+            notes.write(self.song(), node.obj, value)
+        return {
+            "Clip.Clip": [Extra(
+                "notes", "Str", True, "notes", True, lambda obj: bool(getattr(obj, "is_midi_clip", False)),
+                lambda node: notes.read(node.obj), notes_write,
+                'the notes of the clip, JSON {"notes": [...]}: read by a GET of this address only, '
+                'written whole, in one undo step')],
+        }
 
     # -- finding -----------------------------------------------------------------
 
@@ -350,6 +412,9 @@ class Model:
                         left_out["function with arguments and no description written here"] += 1
                         continue
                 specs[func] = (kind, size, cast, description)
+            for (owner, func), (kind, size, cast, description, _, _) in OWN_FUNCTIONS.items():
+                if owner == cls:
+                    specs[func] = (kind, size, cast, description)
             found = self.class_functions[cls] = (specs, left_out)
         return found
 
@@ -403,6 +468,16 @@ class Model:
                     singles.append((prop, value, info))
                 elif hasattr(value, "__len__") and hasattr(value, "__getitem__") and not isinstance(value, str):
                     lists.append((prop, value, info))
+        for extra in self.extras.get(cls, ()):
+            try:
+                if not extra.applies(obj):
+                    continue
+                value = None if extra.lazy else extra.read(node)
+            except Exception:
+                self.unpublished["property raises when read"] += 1
+                continue
+            published.append((extra.name, extra))
+            values.append(value)
         # what Live refuses to set on this object, in the key: two tracks of the same class
         # differ when one holds a rack and the other does not, so they cannot share a layout
         refused = tuple(sorted((prop, bool(_takes_a_write(cls, prop, path, obj)))
@@ -412,7 +487,8 @@ class Model:
         if layout is None:
             properties, takes = entry["properties"], dict(refused)
             layout = self.layouts[key] = {
-                prop: (kind, properties[prop]["set"] and takes.get(prop, True), properties[prop]["observe"])
+                prop: (kind, kind.settable, kind.follows is not None) if kind.__class__ is Extra else
+                (kind, properties[prop]["set"] and takes.get(prop, True), properties[prop]["observe"])
                 for prop, kind in published}
         node.props = layout
         self.property_count += len(layout)
@@ -670,8 +746,12 @@ class Model:
             base = node.base
             self._describe(node, descriptions)
             for (name, (kind, settable, _)), value in zip(node.props.items(), values):
+                if kind.__class__ is Extra:
+                    leaves.append((f"{base}/{name}", kind.kind, not settable, False, 1, None, None,
+                                   kind.description, value, None, "", kind.lazy))
+                    continue
                 lo, hi = ranged[1:] if ranged is not None and ranged[0] == name else (None, None)
-                # address, kind, read-only, function, size, min, max, description, value, values, unit
+                # address, kind, read-only, function, size, min, max, description, value, values, unit[, lazy]
                 leaves.append((f"{base}/{name}", kind, not settable, False, 1, lo, hi, "", value,
                                self.enums.get((node.cls, name)), ""))
                 for alias in schema.aliases(node, name):
@@ -682,6 +762,9 @@ class Model:
                     leaves.append((alias.address, alias.kind, alias.readonly or not settable, False, 1,
                                    alias.lo, alias.hi, alias.description, shown, None, alias.unit))
             for name, (kind, size, _, description) in self.functions_of(node.cls).items():
+                own = OWN_FUNCTIONS.get((node.cls, name))
+                if own is not None and not own[4](node.obj):
+                    continue
                 leaves.append((f"{base}/{name}", kind, False, True, size or 1, None, None, description, None, None, ""))
             if node.cls == "Track.Track":
                 leaves.extend(schema.guid_leaves(node, self.guids))

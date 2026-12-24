@@ -34,7 +34,7 @@ import queue
 import time
 
 from . import schema
-from .lom import Func, read
+from .lom import Extra, Func, observed, read
 
 SAMPLES = 4096
 READ_BUDGET = 0.004         # seconds of reading per tick
@@ -44,7 +44,8 @@ LOG_LINES = 64              # listener lines logged one by one per tick; the res
 
 
 def _fmt(values):
-    return " ".join(f"{v:g}" if isinstance(v, float) else str(v) for v in values)
+    text = " ".join(f"{v:g}" if isinstance(v, float) else str(v) for v in values)
+    return text if len(text) <= 120 else f"{text[:100]}... ({len(text)} characters)"
 
 
 _UNREAD = object()
@@ -214,7 +215,7 @@ class LiveSide:
             start = time.perf_counter()
             callback = functools.partial(self._report, node, name, kind)
             try:
-                getattr(node.obj, f"add_{name}_listener")(callback)
+                getattr(node.obj, f"add_{observed(node, name)}_listener")(callback)
             except Exception as e:
                 self._say(f"listener on {address} not added: {e!r}")
                 return
@@ -263,7 +264,7 @@ class LiveSide:
             if not node.listening:
                 node.listening = None
             try:
-                getattr(node.obj, f"remove_{name}_listener")(callback)
+                getattr(node.obj, f"remove_{observed(node, name)}_listener")(callback)
             except Exception:
                 pass                # the object is gone, with its listeners
             self.listening -= 1
@@ -411,6 +412,8 @@ class LiveSide:
                 pass
             elif alias is not None and alias.conv is schema.DB and schema.DB.silence(wanted):
                 node.obj.value = node.obj.min           # silence: the parameter at its minimum
+            elif kind.__class__ is Extra:
+                kind.write(node, target)
             else:
                 setattr(node.obj, name, target)
         except Exception as e:

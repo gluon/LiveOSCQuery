@@ -238,6 +238,11 @@ class Clip(Obj):
         object.__setattr__(self, "_notes", kept)
         self.fire("notes")
 
+    def remove_notes_by_id(self, ids):
+        ids = set(int(i) for i in ids)
+        object.__setattr__(self, "_notes", [n for n in self._notes if n.note_id not in ids])
+        self.fire("notes")
+
     def add_new_notes(self, specs):
         specs = list(specs)
         for s in specs:
@@ -273,4 +278,78 @@ def song():
     object.__setattr__(s.view, "detail_clip", clip)
     object.__setattr__(s.view, "highlighted_clip_slot", tracks[0].clip_slots[0])
     object.__setattr__(tracks[0].view, "selected_device", tracks[0].devices[0])
+    return s
+
+
+class Scene(Obj):
+    pass
+
+
+Scene.__module__, Scene.__qualname__ = "Scene", "Scene"
+
+
+def _fill(obj, table):
+    """Every property of the object's class that Live reads as a bool, an
+    int, a float or a string, given a value: a fake object then has as many
+    leaves as Live's."""
+    entry = table.get(f"{type(obj).__module__}.{type(obj).__qualname__}", {})
+    for prop, types in entry.get("read", {}).items():
+        try:
+            getattr(obj, prop)
+            continue                # the fake has it, or refuses it as Live does
+        except RuntimeError:
+            continue
+        except AttributeError:
+            pass
+        for t in types:
+            if t in ("bool", "int", "float", "str"):
+                object.__setattr__(obj, prop, {"bool": False, "int": 0, "float": 0.0, "str": ""}[t])
+                break
+
+
+def large(tracks=64, devices=4, parameters=32, slots=16, clips=8, scenes=16, quantized=0.4):
+    """A large set, for the measures of tools/measure_tree.py: `tracks` MIDI
+    tracks, each with `devices` devices of `parameters` parameters (a share
+    `quantized` of them quantized), `slots` clip slots of which the first
+    `clips` hold a MIDI clip of 16 notes, and `scenes` scenes. Every object
+    carries all the scalar properties its class has in app/lom_table.json."""
+    import json
+    import os
+    table = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app",
+                                        "lom_table.json"), encoding="utf-8"))["classes"]
+    s = Song()
+    every = [s, s.view]
+    track_list = []
+    for t in range(tracks):
+        track = Track(s, f"Track {t + 1}")
+        params = []
+        for d in range(devices):
+            device = Device(track, f"Device {d + 1}")
+            plist = []
+            for p in range(parameters):
+                if p < parameters * quantized:
+                    plist.append(DeviceParameter(device, f"Switch {p}", 0.0, 3.0, 1.0,
+                                                 items=("Low", "High", "Band", "Notch")))
+                else:
+                    plist.append(DeviceParameter(device, f"Knob {p}", 0.0, 1.0, 0.5))
+            object.__setattr__(device, "parameters", plist)
+            params.append(device)
+        object.__setattr__(track, "devices", params)
+        object.__setattr__(track, "clip_slots", [ClipSlot(track) for _ in range(slots)])
+        for slot in track.clip_slots[:clips]:
+            clip = slot.create_clip(16.0)
+            clip.add_new_notes([spec(36 + n % 24, n * 1.0, 0.5, 100.0) for n in range(16)])
+        track_list.append(track)
+        every += [track, track.view, track.mixer_device, track.mixer_device.volume, track.mixer_device.panning]
+        for device in track.devices:
+            every += [device] + device.parameters
+        for slot in track.clip_slots:
+            every.append(slot)
+            if slot.clip is not None:
+                every.append(slot.clip)
+    object.__setattr__(s, "tracks", track_list)
+    object.__setattr__(s, "scenes", [Scene(s, name=f"Scene {i + 1}") for i in range(scenes)])
+    every += s.scenes
+    for obj in every:
+        _fill(obj, table)
     return s
