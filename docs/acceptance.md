@@ -188,6 +188,12 @@ Build the archive with `python3 tools/package.py`, then follow [checks/install.m
 
 Follow [checks/windows.md](checks/windows.md), in Live on Windows, with a client on another machine of the same network.
 
+## 13. The examples
+
+Follow [examples/README.md](../examples/README.md): run
+`examples/python/fade_out.py` against the device, and open
+`examples/max/live_control.maxpat` in Max with the ossia package.
+
 ## Known limits
 
 - Reading the full tree of a very large set takes seconds. A reply is cut only after seconds in which its reader took nothing, not after 10 s whatever it reads (since 0.5.0).
@@ -216,3 +222,4 @@ Follow [checks/windows.md](checks/windows.md), in Live on Windows, with a client
 | 10. Network change | 2026-12-21, 0.6.3, `d1849a4`, Wi-Fi off 20 s and on, by script, nobody at the Mac: passed ([phase3.md](phase3.md), Network change) | |
 | 11. Release archive | 2026-12-15, 0.6.1, `9b7c82d`, by `tools/offline_auto.py`: archive installed and loaded, each setting read; the phase 1 bench against it ran to its summary, 4 of 8 criteria proven | F: changes late and lost for about 53 s after two clients that listen to everything connect ([checks/offline.md](checks/offline.md), Run so far). On 0.6.0, 2026-12-11, `cdbd682`: the same but for F, not finished |
 | 12. Windows | 2026-12-24, 0.1.3, the archive of `d61e17b`, Julien Bayle at the PC, Live 12.4.17 on Windows, Python 3.11.6: passed in part. Loaded in 402 ms, no traceback, 179 containers, 1831 properties, 611 functions; `ifaddr: this Python has no ctypes` and `app\without_ctypes\ifaddr` in the diagnosis; `/live/tempo` read over HTTP on the PC; from a Mac of the same network, found by name (`dns-sd -L`), `/live/tempo` read over HTTP and written over OSC on UDP (120, 128, 120), seen in Live and read back ([checks/windows.md](checks/windows.md)) | Not checked: a value changed in Live received over the WebSocket, `settings.json`, the OSCQuery Inspector |
+| 13. The examples | 2026-12-24, 0.1.4, Julien Bayle at the Mac, in Live on macOS: passed. `fade_out.py` and `live_control.maxpat` work | |
