@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from device import Device  # noqa: E402
@@ -156,6 +157,30 @@ class Write(unittest.TestCase):
         self.assertEqual(strip(self.d.value(NOTES)), strip(self.before))
         self.assertEqual(self.d.song.undo_steps, 1, "one undo step, which undoes nothing")
         self.assertIn("Live refuses", self.d.said(f"write {NOTES}")[-1])
+
+    def test_live_refusing_every_note_leaves_the_clip_as_it_was(self):
+        """Neither the new notes nor the old ones can be added: the step is undone."""
+        clip, song = self.clip, self.d.song
+        kept = list(clip._notes)
+
+        def failing(specs):
+            raise RuntimeError("Live refuses")
+
+        def undo():
+            self.assertEqual(song._undo_open, 0, "the step is closed before it is undone")
+            object.__setattr__(clip, "_notes", list(kept))
+        object.__setattr__(clip, "add_new_notes", failing)
+        object.__setattr__(song, "undo", undo)
+        self.d.send("w", NOTES, json.dumps({"notes": [{"pitch": 1, "start_time": 0, "duration": 1}]}))
+        self.assertEqual(strip(self.d.value(NOTES)), strip(self.before))
+
+    def test_a_note_that_cannot_be_built_leaves_live_untouched(self):
+        def failing(fields):
+            raise TypeError("no such class")
+        with unittest.mock.patch.object(notes, "spec", failing):
+            self.d.send("w", NOTES, json.dumps({"notes": [{"pitch": 1, "start_time": 0, "duration": 1}]}))
+        self.assertEqual(strip(self.d.value(NOTES)), strip(self.before))
+        self.assertEqual(self.d.song.undo_steps, 0, "Live was not touched")
 
 
 class AddNote(unittest.TestCase):

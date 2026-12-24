@@ -88,7 +88,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 from prism_oscquery.net import OscQueryServer
 from prism_oscquery.net.host import flat, log
-from prism_oscquery.osc import IMPULSE, OscError, decode_packet, encode_bundle, encode_message, split_bundles
+from prism_oscquery.osc import IMPULSE, OscError, decode_packet, encode_bundle, encode_message
 from prism_oscquery.params import ParSpec
 from prism_oscquery.publish import Leaf, json_value
 from prism_oscquery.server import ATTRIBUTES, Listening, Pulse, Reply, SendBinary, Server, SetValues, _command
@@ -108,7 +108,6 @@ UDP_LISTEN, UDP_IGNORE = "/oscquery/listen", "/oscquery/ignore"
 UDP_EXPIRY = 60.0           # seconds a subscription over UDP lasts unless the same message renews it
 UDP_DESTINATIONS = 64       # destinations (IP address and port) subscribed over UDP at once
 UDP_SUBSCRIPTIONS = 4096    # addresses subscribed over UDP at once, every destination together
-UDP_BUNDLE = 1400           # bytes of a bundle of several values sent over UDP: one Ethernet frame
 UDP_MAX = 9216              # bytes of the largest datagram sent: macOS's default net.inet.udp.maxdgram
 
 
@@ -951,11 +950,11 @@ class LiveServer(OscQueryServer):
                 self._udp_drop(key)
 
     def _send_udp(self, client, data):
-        """What the core sends a destination subscribed over UDP: bundles cut
-        to UDP_BUNDLE bytes, a value longer than UDP_MAX left out and said."""
+        """What the core sends a destination subscribed over UDP: one message a
+        datagram, never a bundle, which many simple OSC receivers do not read;
+        a value longer than UDP_MAX left out and said."""
         host, port = self._udp_clients[client]
-        packets = [data] if len(data) <= UDP_BUNDLE else split_bundles(bundle_elements(data), UDP_BUNDLE)
-        for packet in packets:
+        for packet in bundle_elements(data):
             if len(packet) > UDP_MAX:
                 self.stats["udp_too_large"] += 1
                 address = packet[:packet.find(b"\0")].decode("utf-8", "replace")

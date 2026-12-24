@@ -118,37 +118,46 @@ def spec(fields):
     """Live.Clip.MidiNoteSpecification of a note's fields; outside Live, an
     object with the same attributes (tools/fake_set.py takes it)."""
     try:
-        from Live.Clip import MidiNoteSpecification
+        import Live
     except ImportError:
         return types.SimpleNamespace(**fields)
-    return MidiNoteSpecification(**fields)
+    return Live.Clip.MidiNoteSpecification(**fields)
 
 
 def write(song, clip, text):
     """Replace every note of `clip` with the document `text`, in one undo
     step of `song`. NotesError, and nothing changed, if the document is
-    refused; if Live refuses the new notes, the old ones are put back."""
-    fields = parse(text)
+    refused; if Live refuses the new notes, the old ones are put back, and if
+    it refuses those too, the step is undone: a clip is never left empty by a
+    write that failed."""
+    new = tuple(spec(f) for f in parse(text))
     old = list(clip.get_all_notes_extended())
     old_ids = [int(n.note_id) for n in old]
+    # what could fail in building the notes fails here, before Live is touched
+    back = tuple(spec({k: v for k, v in as_dict(n).items() if k != "note_id"}) for n in old)
+    whole = True                    # the clip holds the old notes, or the new ones
     song.begin_undo_step()
     try:
         if old_ids:
+            whole = False
             clip.remove_notes_by_id(old_ids)
         try:
-            if fields:
-                clip.add_new_notes(tuple(spec(f) for f in fields))
+            if new:
+                clip.add_new_notes(new)
         except Exception:
             # all or nothing: what was added goes, what was there comes back
             now = [int(n.note_id) for n in clip.get_all_notes_extended()]
             if now:
                 clip.remove_notes_by_id(now)
-            if old:
-                clip.add_new_notes(tuple(spec({k: v for k, v in as_dict(n).items() if k != "note_id"})
-                                         for n in old))
+            if back:
+                clip.add_new_notes(back)
+            whole = True
             raise
+        whole = True
     finally:
         song.end_undo_step()
+        if not whole:
+            song.undo()
 
 
 def add_note(clip, values):

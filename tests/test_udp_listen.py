@@ -297,23 +297,20 @@ class Datagrams(unittest.TestCase):
         self.s = Udp()
         self.addCleanup(self.s.stop)
 
-    def test_values_of_one_tick_are_cut_into_bundles_of_one_frame(self):
+    def test_values_of_one_tick_are_one_plain_message_each(self):
         track = self.s.song.tracks[0]
-        names = [p for p in ("name", "mute", "solo", "arm")]
+        names = ("name", "mute", "solo", "arm")
         for name in names:
             self.s.subscribe(f"/live/tracks/0/{name}")
-        for i, t in enumerate(self.s.song.tracks):
-            for j in range(40):
-                self.s.subscribe(f"/live/tracks/{i}/devices/0/parameters/{j % 2}/value", port=9000)
         self.s.udp.sent = []
         track.name = "x" * 300
         track.mute = True
         track.solo = True
         track.arm = True
         self.s.settle()
-        sizes = [len(d) for d, w in self.s.udp.sent if w == THERE]
-        self.assertTrue(sizes)
-        self.assertTrue(all(size <= server_module.UDP_BUNDLE for size in sizes), sizes)
+        sent = [bytes(d) for d, where in self.s.udp.sent if where == THERE]
+        self.assertEqual(len(sent), 4)
+        self.assertTrue(all(d.startswith(b"/live/tracks/0/") for d in sent), "no bundle")
         self.assertEqual({a for a, _ in self.s.got()}, {f"/live/tracks/0/{n}" for n in names})
 
     def test_a_value_larger_than_a_datagram_is_not_sent_and_said(self):
