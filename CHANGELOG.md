@@ -43,12 +43,29 @@ Every notable change of LiveOSCQuery. Format:
   a JSON array. Both read by a `GET` of their address only, never with the
   tree. `tests/test_value_text.py`.
 
+- A function that takes a Live object takes its address, `TYPE` `s`:
+  `/live/view/select_device`, a clip slot's `duplicate_clip_to`, a track's
+  `delete_clip`, a clip's `clear_envelope` and `create_automation_envelope`,
+  a clip view's `select_envelope_parameter`, a Looper's
+  `export_to_clip_slot`, a Wavetable's `add_parameter_to_modulation_matrix`.
+  `tests/test_object_arguments.py`.
+- A function takes its optional arguments if they are sent, in Live's order
+  (ClipSlot `fire` record length, launch quantization, force legato,
+  from the overload Live documents); not sent, Live's defaults apply as
+  before.
+
 ### Changed
 
 - A message to a Live function is a call, taken before the core keeps the
   last value of each address in a frame: two calls of one function in a
   frame are two calls (four `add_note` in one bundle add four notes). A
   call Live refuses is said in the log by Live's side, as before.
+- On a fake set of 64 tracks, 16 slots and 8 clips a track
+  (`tools/measure_tree.py`, outside Live), the tree of `GET /` goes from
+  24,304,797 to 26,301,225 bytes (+8.2 %) and from 171,220 to 186,075
+  leaves, of which 12,672 are read on demand only; its read time stays
+  within the noise of the measure (median 1.08 s before, 0.83 to 1.07 s
+  after).
 
 ## [0.1.4] - 2026-12-24
 

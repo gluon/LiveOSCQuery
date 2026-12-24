@@ -637,8 +637,9 @@ round of polling 139,758 properties of that set took 9.1 s.
   the proposal, below.
 - **Functions that only return a value are not published**, since OSCQuery has
   no return value: their addresses answer 404. The list is below.
-- **Optional arguments are not published**: a function is called with Live's
-  defaults, listed below.
+- **Optional arguments are not in the tree**: `TYPE` names the required ones.
+  A function takes its optional arguments if they are sent, in Live's order,
+  else Live's defaults apply, listed below.
 - **Writability is decided when an address is published.** A track that gains
   a rack keeps a read-only `is_showing_chains` until its subtree is published
   again; Live gives nothing to watch for it.
@@ -689,8 +690,13 @@ Against the OSCQuery proposal at `e3d8e3b` (line numbers of its `README.md`):
 
 Not published:
 
-- Functions that only return a value, since OSCQuery has no return value; their addresses answer 404. Clip: `get_all_notes_extended`, `get_selected_notes`, `get_selected_notes_extended`, `beat_to_sample_time`, `sample_to_beat_time`, `seconds_to_sample_time`, `note_number_to_name`. Sample: `beat_to_sample_time`, `sample_to_beat_time`, `gain_display_string`. DeviceParameter: `str_for_value`. SimplerDevice: `guess_playback_length`. Song: `get_beats_loop_length`, `get_beats_loop_start`, `get_current_beats_song_time`, `get_current_smpte_song_time`, `is_cue_point_selected`. WavetableDevice: `get_modulation_target_parameter_name`, `get_modulation_value`. MaxDevice: `get_bank_count`, `get_bank_name`, `get_bank_parameters`. PluginDevice: `get_parameter_names`.
-- Optional arguments: a function is called with Live's defaults for them.
+- Functions that only return a value, since OSCQuery has no return value; their addresses answer 404. Clip: `automation_envelope`, `get_all_notes_extended`, `get_selected_notes`, `get_selected_notes_extended`, `beat_to_sample_time`, `sample_to_beat_time`, `seconds_to_sample_time`, `note_number_to_name`. Sample: `beat_to_sample_time`, `sample_to_beat_time`, `gain_display_string`. DeviceParameter: `str_for_value`. SimplerDevice: `guess_playback_length`. Song: `get_beats_loop_length`, `get_beats_loop_start`, `get_current_beats_song_time`, `get_current_smpte_song_time`, `is_cue_point_selected`. WavetableDevice: `get_modulation_target_parameter_name`, `get_modulation_value`, `is_parameter_modulatable`. MaxDevice: `get_bank_count`, `get_bank_name`, `get_bank_parameters`, `get_value_item_icons`. PluginDevice: `get_parameter_names`.
+- Optional arguments are not in `TYPE`: a function takes them if they are
+  sent after the required ones, in Live's order, of the types Live's
+  signature gives (ClipSlot `fire`: record length in beats, launch
+  quantization, force legato; Song.View `select_device`: whether to appoint
+  the device). A call with more arguments than the function takes, or fewer
+  than it requires, is said in Live's log. Not sent, Live's defaults apply:
 
   | Function | With Live's default |
   | :- | :- |
@@ -704,8 +710,22 @@ Not published:
   | Clip `duplicate_region` | notes of every pitch, not transposed |
   | Scene `fire` | no forced legato; the scene may be selected on launch |
   | Scene `fire_as_selected` | no forced legato |
+  | Song.View `select_device` | the device is appointed to the control surface |
 
-- Properties whose values have no OSC type here (vectors of strings, routing objects), and functions with object arguments or arguments of several types (counted in `tools/live.py stats`, `tree.unpublished`). A reference to another object is published as that object's address (What is exposed).
+- Properties whose values have no OSC type here (vectors of strings, routing objects), and functions with arguments of several types, such as Song `move_device` (a device, a target, an index) and Track `duplicate_clip_to_arrangement` (a clip, a time) (counted in `tools/live.py stats`, `tree.unpublished`). A reference to another object is published as that object's address (What is exposed).
+
+A function that takes a Live object takes its address, a string: `select_device`
+under `/live/view`, `duplicate_clip_to` on a clip slot, `delete_clip` on a
+track, `clear_envelope` and `create_automation_envelope` on a clip,
+`select_envelope_parameter` on a clip's view, `export_to_clip_slot` on a
+Looper, `add_parameter_to_modulation_matrix` on a Wavetable. Its `TYPE` is
+`s`. An address that names no object of the tree, or an object of a kind
+Live refuses there, is said in Live's log.
+
+```bash
+oscsend 127.0.0.1 7121 /live/view/select_device s /live/tracks/1/devices/0
+oscsend 127.0.0.1 7121 /live/tracks/0/clip_slots/0/duplicate_clip_to s /live/tracks/0/clip_slots/1
+```
 
 Extensions of this project, declared in `HOST_INFO`: `UDP_LISTEN`, a
 subscription over UDP with `/oscquery/listen` and `/oscquery/ignore` on the
@@ -716,7 +736,8 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 ## Status
 
 LiveOSCQuery 0.2.0 is not released yet: it adds LISTEN over UDP for clients
-with no WebSocket, a MIDI clip's notes, the selection as addresses, a parameter's text ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
+with no WebSocket, a MIDI clip's notes, the selection as addresses, a parameter's text, Live objects given as
+arguments by their address ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
 try each change in Live). 0.1.4 was released on 2026-12-24, the same day as
 0.1.3 and 0.1.2, after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
 version that runs in Live on Windows. 0.1.4 checks the `Host` header, so that

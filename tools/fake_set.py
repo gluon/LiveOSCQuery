@@ -95,11 +95,14 @@ class SongView(Obj):
     def __init__(self, song):
         super().__init__(song, selected_track=None, selected_scene=None, detail_clip=None,
                          highlighted_clip_slot=None, selected_chain=None, selected_parameter=None)
+        object.__setattr__(self, "selected", [])       # (device, should_appoint_device) of each select_device
 
     def select_device(self, device, should_appoint_device=True):
+        if not isinstance(device, Device):
+            raise TypeError("Python argument types in View.select_device(View, ...) did not match C++ signature")
         track = device.canonical_parent
         track.view.selected_device = device
-        object.__setattr__(self, "appointed", bool(should_appoint_device))
+        self.selected.append((device, bool(should_appoint_device)))
 
 
 class Track(Obj):
@@ -187,6 +190,9 @@ class ClipSlot(Obj):
         self.fire("has_clip")
 
     def duplicate_clip_to(self, target):
+        if not isinstance(target, ClipSlot):
+            raise TypeError("Python argument types in ClipSlot.duplicate_clip_to(ClipSlot, ...) did not match "
+                            "C++ signature")
         if self.clip is None:
             raise RuntimeError("No clip in the source slot")
         if self.canonical_parent.has_midi_input != target.canonical_parent.has_midi_input:
@@ -199,7 +205,7 @@ class ClipSlot(Obj):
     def fire(self, *args):
         if args and isinstance(args[0], str):
             return Obj.fire(self, args[0])
-        object.__setattr__(self, "fired", args)
+        self.__dict__.setdefault("fired", []).append(args)     # the arguments of each call of fire()
 
 
 class MidiNote:

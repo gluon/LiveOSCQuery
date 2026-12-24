@@ -12,10 +12,12 @@ leaves are:
   except a device parameter's value (its min and max) and the song's tempo
   (20 to 999, as Live refuses the rest);
 - its functions whose required arguments are none, or up to four of one type
-  among int, float, str and bool: ACCESS 2, called when written, with Live's
-  defaults for their optional arguments. Those that only return a value are
-  not published, and those with required arguments carry the DESCRIPTION of
-  app/descriptions.py. Live's docstrings are not published.
+  among int, float, str and bool, or one Live object: ACCESS 2, called when
+  written. A Live object is given by its address in the tree, a string
+  ("/live/tracks/0/devices/1"). Optional arguments are taken if sent, of the
+  same types, else Live's defaults apply. Those that only return a value
+  are not published, and those with required arguments carry the
+  DESCRIPTION of app/descriptions.py. Live's docstrings are not published.
 
 Its children are the Live objects its properties hold, single (child:) or in
 lists (list:), when the object's canonical_parent is the owner. An object
@@ -73,7 +75,7 @@ import traceback
 
 from . import notes, schema
 from .descriptions import describe, return_only
-from .introspect import class_name, is_lom, load, same
+from .introspect import class_name, is_lom, load, parse_signature, same
 
 SCALAR_KINDS = {bool: "Toggle", int: "Int", float: "Float", str: "Str"}
 NAME = " name"              # the relation of a name's listener in Model.dirty: no list or child is called so
@@ -138,22 +140,54 @@ STEPS[5] = STEPS[4] | {"scenes"}
 STEPS[6] = None
 
 
+# Argument types of the table that are Live objects of the tree, given by their address. A
+# LomObject is any of them (Song.move_device's target).
+OBJECT_TYPES = {"Device.Device", "DeviceParameter.DeviceParameter", "Clip.Clip", "ClipSlot", "ClipSlot.ClipSlot",
+                "LomObject.LomObject"}
+OBJECT = "object"           # the cast of an argument given as an address
+
+
+def _cast(type_name):
+    if type_name in OBJECT_TYPES:
+        return "Str", OBJECT
+    return ARG_KINDS.get(type_name)
+
+
+def _optional(info, required):
+    """The optional arguments of a function: those of its signature, or of
+    the overload Live documents with the same required arguments and the
+    most optional ones (ClipSlot.fire)."""
+    best = info["parameters"]["optional"]
+    for line in (info.get("doc") or "").splitlines():
+        other = parse_signature(line)
+        if other and [t for t, _, _ in other["required"]] == required and len(other["optional"]) > len(best):
+            best = other["optional"]
+    return best
+
+
 def function_shape(info):
-    """(kind, number of required arguments, cast) of a function of the table
-    that can be published, or why it cannot."""
+    """(kind, number of required arguments, casts) of a function of the table
+    that can be published, or why it cannot. `casts`, one per argument it
+    takes, required then optional: int, float, str, bool, or OBJECT."""
     params = info.get("parameters")
     if params is None:
         return "function without a signature"
-    required = params["required"]
+    required = [t for t, _, _ in params["required"]]
+    casts = []
+    for t, _, _ in _optional(info, required):
+        found = _cast(t)
+        if found is None:
+            break                   # the optional arguments it can take stop at the first it cannot
+        casts.append(found[1])
     if not required:
-        return "Pulse", 0, None
-    types = {t for t, _, _ in required}
-    if len(types) != 1 or len(required) > 4 or next(iter(types)) not in ARG_KINDS:
+        return "Pulse", 0, tuple(casts)
+    found = [_cast(t) for t in required]
+    if None in found or len({k for k, _ in found}) != 1 or len(required) > 4:
         return "function with arguments of several or unsupported types"
-    kind, cast = ARG_KINDS[next(iter(types))]
+    kind = found[0][0]
     if kind in ("Str", "Toggle") and len(required) > 1:
         return "function with several string or bool arguments"
-    return kind, len(required), cast
+    return kind, len(required), tuple(c for _, c in found) + tuple(casts)
 
 
 class Prop:
@@ -204,8 +238,26 @@ class Func:
     def where(self):
         return f"{self.node.cls.split('.')[-1]}.{self.name}()"
 
-    def call(self, values):
-        args = [self.cast(v) for v in values] if self.kind != "Pulse" else []
+    def call(self, values, model=None):
+        """Call it with the arguments sent: the required ones, then as many of
+        the optional ones as were sent. A Live object is given by its address."""
+        casts = self.cast
+        if not self.size <= len(values) <= len(casts):
+            raise TypeError(f"takes {self.size}" + (f" to {len(casts)}" if len(casts) > self.size else "")
+                            + f" argument(s), {len(values)} sent")
+        args = []
+        for cast, value in zip(casts, values):
+            if cast is OBJECT:
+                if not isinstance(value, str) or model is None:
+                    raise TypeError(f"{value!r}: a Live object is given by its address, a string")
+                found = model.object_at(value)
+                if found is None:
+                    raise ValueError("an empty address names no object")
+                args.append(found)
+            elif cast is bool and isinstance(value, str):
+                raise TypeError(f"{value!r} is no bool")
+            else:
+                args.append(cast(value))
         own = OWN_FUNCTIONS.get((self.node.cls, self.name))
         if own is not None:
             return own[5](self.node, args)
@@ -486,7 +538,7 @@ class Model:
                 specs[func] = (kind, size, cast, description)
             for (owner, func), (kind, size, cast, description, _, _) in OWN_FUNCTIONS.items():
                 if owner == cls:
-                    specs[func] = (kind, size, cast, description)
+                    specs[func] = (kind, size, (cast,) * size, description)
             found = self.class_functions[cls] = (specs, left_out)
         return found
 

@@ -52,7 +52,7 @@ Fallback, only if phase 1 proves (freeze, crash or measurement) that the server 
 
 - Live objects are containers (l. 22, l. 80). Their properties are methods with `TYPE`, and `ACCESS` from the object model's get and set flags (l. 96).
 - Live functions are write-only methods, `ACCESS` 2, and `?VALUE` answers 204 (l. 98, l. 101). Writing calls the function. Results show in the address space: a created track arrives as `PATH_ADDED`.
-- A function with no required argument is a trigger, `TYPE` `I`. A function with required arguments has their types, and a `DESCRIPTION` written in this project that names them and their units. Optional arguments are not published: Live's defaults apply. Functions that only return a value are not published, since OSCQuery has no return value (the list is in `docs/decisions.md`).
+- A function with no required argument is a trigger, `TYPE` `I`. A function with required arguments has their types, and a `DESCRIPTION` written in this project that names them and their units. A Live object is given by its address, `TYPE` `s` (since 0.2.0). Optional arguments are not in `TYPE`: they are taken if sent, else Live's defaults apply (since 0.2.0; before, they were never taken). Functions that only return a value are not published, since OSCQuery has no return value (the list is in `docs/decisions.md`).
 - Methods carry no Live docstring; containers carry the Live object's name.
 - Paths use indices (`/tracks/0/...`). Live names go in `DESCRIPTION` (l. 107): they may contain characters an OSC address does not allow, and they are not unique.
 - Structure changes:

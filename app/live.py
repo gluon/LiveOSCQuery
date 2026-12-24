@@ -379,7 +379,7 @@ class LiveSide:
             return
         func = Func(*found)
         try:
-            func.call(values)
+            func.call(values, self.model)
             self.counts["calls"] += 1
             if self.trace:
                 self.log(f"call {func.where} {_fmt(values)}")
