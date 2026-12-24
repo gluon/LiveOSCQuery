@@ -65,6 +65,13 @@ SIGNATURES = {
         "tick": "(self, now: 'float') -> 'list'",
         "etag": "(self) -> 'str'",
         "node": "(self, path: 'str') -> 'dict | None'",
+        "extensions": "(self) -> 'tuple'",
+        # a destination subscribed over UDP is a client of the core: opened, listening, heard, closed
+        "ws_open": "(self, client, now: 'float | None' = None, host: 'str | None' = None, "
+                   "port: 'int | None' = None) -> 'list'",
+        "ws_text": "(self, client, text: 'str', now: 'float | None' = None) -> 'list'",
+        "ws_close": "(self, client) -> 'list'",
+        "ws_pong": "(self, client, now: 'float | None' = None) -> 'list'",
     },
     OscQueryServer: {
         "_do": "(self, actions) -> 'None'",
@@ -76,12 +83,14 @@ SIGNATURES = {
         "_unbound": "(self, connection) -> 'None'",
         "on_listen": "(self, callback) -> 'None'",
         "on_write": "(self, callback, defer=False) -> 'None'",
+        "_datagram": "(self, data, peer) -> 'None'",       # /oscquery/listen is taken before the core
     },
     Host: {
         "_drain": "(self) -> 'None'",
         "_changed": "(self, address, values) -> 'None'",
         "_ask": "(self, op)",
         "_shutdown": "(self) -> 'None'",
+        "_spawn": "(self, coroutine) -> 'asyncio.Task'",
     },
 }
 
@@ -157,6 +166,13 @@ class PublicApiUsed(unittest.TestCase):
         from prism_oscquery.net.server import Write
         for member in ("address", "values", "client", "arrived", "number"):
             self.assertIn(member, Write.__dataclass_fields__)
+
+    def test_the_udp_socket_is_where_the_values_subscribed_over_udp_leave(self):
+        """OscQueryServer._udp, the transport the core opens on the OSC port."""
+        s = OscQueryServer("pin", announce=False)
+        self.assertTrue(hasattr(s, "_udp"), "OscQueryServer._udp is gone")
+        from prism_oscquery.osc import split_bundles
+        self.assertEqual(split_bundles([b"x" * 8], 1400), [b"x" * 8])
 
     def test_the_core_counts_the_listeners_and_holds_the_descriptions(self):
         core = CountingServer(name="test")

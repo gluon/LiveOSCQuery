@@ -4,6 +4,23 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - Unreleased
+
+### Added
+
+- LISTEN over UDP, for a client with no WebSocket: `/oscquery/listen
+  <address> <port>` on the OSC port subscribes the sender's IP address and
+  that port to an address; the value held is sent at once, then each change,
+  as OSC, to that IP address only. A subscription not renewed within 60 s
+  expires; `/oscquery/ignore` ends it. Each destination is counted as a
+  client, so that a property keeps one Live listener whoever listens; a
+  subscriber receives the effect of its own writes. 64 destinations and 4,096
+  addresses at most; bundles of 1,400 bytes, a value over 9,216 bytes (the
+  most macOS sends in one datagram) not sent and logged. Declared as
+  `UDP_LISTEN`. `tests/test_udp_listen.py`, and `tests/test_fake_live.py`
+  over real sockets against `tools/fake_live.py`, whose set is now
+  `tools/fake_set.py`: tracks, clips with notes, the views.
+
 ## [0.1.4] - 2026-12-24
 
 ### Added

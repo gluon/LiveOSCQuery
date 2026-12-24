@@ -15,8 +15,8 @@ the addresses, a track you delete disappears.
 Start from an [example](examples/README.md): a mixer in one web page, a patch
 for Max, a fade in Python.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.4,
-macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.2.0,
+not released yet, macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
 **Update to the latest version.** Before 0.1.3 it does not start in Live on
@@ -108,7 +108,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.1.4
+LiveOSCQuery: LiveOSCQuery 0.2.0
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
@@ -243,7 +243,9 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
   its range and its value. It sends `LISTEN` on the WebSocket for the
   addresses it wants, and from then on receives each change of those, and
   of nothing else. It writes a value as an OSC message, over UDP to port
-  7121 or on the WebSocket; writing a function's address calls it.
+  7121 or on the WebSocket; writing a function's address calls it. A client
+  with no WebSocket, a plain OSC tool, subscribes over UDP instead
+  ([LISTEN over UDP](#a-plain-osc-client-listen-over-udp)).
 - **Live's side.** A listener is added in Live only while a client listens to
   that property, and removed when the last one stops. A property Live cannot
   watch is read again at Live's tick instead. A write is applied on Live's
@@ -455,6 +457,54 @@ the same port carries `LISTEN` and the values, and writes go over OSC to port
 7121. The extensions it declares in `HOST_INFO` are listed under Deviations
 and extensions; a client that uses none of them loses nothing but those.
 
+### A plain OSC client: LISTEN over UDP
+
+A tool that sends and receives OSC over UDP, with no WebSocket (a Max patch
+with `udpsend` and `udpreceive`, a controller app, a script), subscribes to
+an address by sending, to port 7121:
+
+```
+/oscquery/listen  <address> <port>
+/oscquery/ignore  <address> <port>
+```
+
+`<address>` is any address that holds a value, `/live/tempo` or
+`/tracks/1/volume`; `<port>` is the UDP port the tool receives on (left out,
+the port it sent from). The device sends the value it holds at once, then
+each change, as OSC messages to the IP address the command came from, never
+to another one, on that port. A subscription lasts 60 s: send the same
+`/oscquery/listen` again within that time to keep it, which also sends the
+value held again. `/oscquery/ignore` ends it at once.
+
+```bash
+oscsend 127.0.0.1 7121 /oscquery/listen si /live/tracks/0/mixer_device/volume/value 9000
+oscdump 9000        # the volume now, then each change (oscsend and oscdump come with liblo)
+```
+
+- **Its own writes come back to it.** A value written over UDP carries no
+  client: the device cannot tell it comes from the subscriber, and sends the
+  subscriber the value Live holds after its write, as to every other
+  listener. A WebSocket client gets no such echo.
+- **One Live listener**, as for the WebSocket clients: a property listened
+  to by a WebSocket client and by two UDP subscribers has one listener in
+  Live, removed when the last of them stops or its subscription expires, or
+  when the object leaves Live.
+- **An object that moves keeps its subscription.** A track inserted before
+  it renumbers it: its values then come with their new address
+  (`/live/tracks/1/...`), which is the one to renew.
+- **Bounded**: 64 destinations (IP address and port) and 4,096 addresses at
+  once; past them, a subscription is refused, with a line in Live's log.
+  With `"network": "this machine"` only this computer can subscribe.
+- **Datagrams**: the values of one tick are sent in bundles of at most 1,400
+  bytes, one Ethernet frame. A single value longer than 9,216 bytes is not
+  sent, with a line in Live's log: that is the most macOS sends in one
+  datagram by default (`net.inet.udp.maxdgram`, measured: 9,217 bytes give
+  `Message too long`). Read such a value over HTTP. The same limit applies to
+  what a client sends from a Mac.
+
+`/oscquery/listen` is this project's, declared as `UDP_LISTEN` in
+`HOST_INFO`; it is not in the OSCQuery proposal.
+
 ## Performance
 
 Measured inside Live 12.4.16, on an Apple M1 Max, macOS 15.7.7, on mains
@@ -609,12 +659,18 @@ Not published:
 
 - Properties whose values have no OSC type here (references to other objects, vectors of strings, routing objects), and functions with object arguments or arguments of several types (counted in `tools/live.py stats`, `tree.unpublished`).
 
+Extensions of this project, declared in `HOST_INFO`: `UDP_LISTEN`, a
+subscription over UDP with `/oscquery/listen` and `/oscquery/ignore` on the
+OSC port ([LISTEN over UDP](#a-plain-osc-client-listen-over-udp)).
+
 Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`, and the bundled library's own. They come from that library, which documents each of them in `vendor/prism-oscquery/README.md`, Extensions. A client that uses none of them loses nothing but those.
 
 ## Status
 
-LiveOSCQuery 0.1.4 was released on 2026-12-24, the same day as 0.1.3 and
-0.1.2, after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
+LiveOSCQuery 0.2.0 is not released yet: it adds LISTEN over UDP for clients
+with no WebSocket ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
+try each change in Live). 0.1.4 was released on 2026-12-24, the same day as
+0.1.3 and 0.1.2, after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
 version that runs in Live on Windows. 0.1.4 checks the `Host` header, so that
 a page served under a domain name that leads to this computer is refused, and
 says in one line that Live 12.0 is too old.
