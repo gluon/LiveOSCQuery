@@ -4,6 +4,50 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-24
+
+### Known issue
+
+- A page served under a domain name made to lead to this computer, on the
+  device's port, can still read the set over HTTP: its browser sends no
+  `Origin` with such a request, so it passes for a native client. Its
+  WebSocket is refused, so it changes nothing. This is so since 0.1.0, and
+  the entry of 0.1.2 below, which says that such a page is refused, holds for
+  the WebSocket only. The next version checks the `Host` header.
+
+### Fixed
+
+- The script did not start in Live on Windows: Live's Python there has
+  neither `ctypes` nor `_ctypes` (Live 12.4.17), and `app/paths.py` failed on
+  `import ctypes`, so nothing was served. When `ctypes` cannot be imported,
+  `ifaddr` is now a small package of this project, `app/without_ctypes/ifaddr`,
+  which reads the machine's addresses through
+  `socket.gethostbyname_ex(socket.gethostname())` at each call, one interface
+  per address, named after it; the interface's own name and the network
+  prefix are not known this way. macOS keeps the path through the vendored
+  `ctypes`, unchanged, and `vendor/` is not modified. Tested outside Live with
+  `ctypes` and `_ctypes` refused: the app starts, answers over HTTP, the
+  WebSocket and OSC, and is announced (`tests/test_without_ctypes.py`,
+  failing on 0.1.2). In Live 12.4.17 on Windows, Python 3.11.6, 2026-12-24,
+  from the archive built at `d61e17b`: loaded in 402 ms without a traceback,
+  the line `ifaddr: this Python has no ctypes`, `/live/tempo` read over HTTP
+  on the PC; from a Mac of the same network, found by name over mDNS, the
+  tempo read over HTTP and written over OSC on UDP, seen in Live and read
+  back. Not yet checked there: a value changed in Live received over the
+  WebSocket, `settings.json`, the OSCQuery Inspector
+  (`docs/checks/windows.md`).
+- A failure of `ifaddr` or of the mDNS announcement no longer stops the
+  server. An `ifaddr` that cannot be imported is logged at start, and the
+  announcer's failures are logged as `announcement missing: <why>; ... HTTP,
+  WebSocket and OSC still answer at this machine's address, port 7120`, in
+  place of the core's text written for TouchDesigner. The diagnosis line no
+  longer fails on an `ifaddr` module without `__spec__`.
+
+### Changed
+
+- The README asks for Live 12.1 or later, no longer Live 12: Live 12.0.5 has
+  Python 3.7, and the script needs 3.11.
+
 ## [0.1.2] - 2026-12-24
 
 ### Security
