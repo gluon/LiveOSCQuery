@@ -16,12 +16,11 @@ By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.4,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
-**On Windows, update to 0.1.3:** earlier versions do not start in Live on
-Windows. **From 0.1.1 or 0.1.0, update on any system:** they accept any web
-page, so that a page open in a browser can read the set and change it while
-LiveOSCQuery runs. Since 0.1.2 it refuses pages from other origins, and since
-0.1.4 pages served under a domain name that leads to this computer, which
-0.1.3 and earlier let read the set over HTTP (Settings, **Web pages**).
+**Update to the latest version.** Before 0.1.3 it does not start in Live on
+Windows. 0.1.1 and 0.1.0 let any web page open in a browser read the set and
+change it, and 0.1.2 and 0.1.3 still let a page read it, if it is served under
+a domain name that leads to this computer. 0.1.4 refuses both (Settings, **Web
+pages**).
 
 ## How to install
 
@@ -376,6 +375,10 @@ curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
 
 ## Connecting to it
 
+[`examples/`](examples/README.md), in the repository, holds small programs to
+open, run and change: a mixer in one web page, and a fade in Python with
+nothing to install.
+
 ### The OSCQuery Inspector
 
 Start the [OSCQuery Inspector](https://github.com/gluon/oscq-inspector):
@@ -607,12 +610,11 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.1.3 was released on 2026-12-24, the same day as 0.1.2, after
-0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. It is the first version that
-runs in Live on Windows, and it serves even when the mDNS announcement fails.
-0.1.4, not released yet, checks the `Host` header, so that a page served
-under a domain name that leads to this computer is refused, and says in one
-line that Live 12.0 is too old.
+LiveOSCQuery 0.1.4 was released on 2026-12-24, the same day as 0.1.3 and
+0.1.2, after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
+version that runs in Live on Windows. 0.1.4 checks the `Host` header, so that
+a page served under a domain name that leads to this computer is refused, and
+says in one line that Live 12.0 is too old.
 
 **What works**, checked by hand in Live (the record:
 [docs/acceptance.md](docs/acceptance.md)):

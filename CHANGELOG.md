@@ -4,7 +4,14 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.4] - Unreleased
+## [0.1.4] - 2026-12-24
+
+### Added
+
+- `examples/`, in the repository: `web/mixer.html`, a mixer in one web page
+  (faders, meters, mute, solo, transport, tempo), and `python/fade_out.py`, a
+  fade with Python alone. `tests/test_examples.py`. The release zip does not
+  hold them.
 
 ### Security
 
@@ -19,7 +26,8 @@ Every notable change of LiveOSCQuery. Format:
   `host refused: <host>` in Live's log, once a minute per host at most, as
   `origin refused`. A native client that reaches the device by a domain name
   needs that name in `allowed_origins`. `tests/test_host.py`, whose refusals
-  over HTTP fail on 0.1.3.
+  over HTTP fail on 0.1.3; in Chromium, a page under such a name reads the
+  tempo on 0.1.3 and gets 403 on 0.1.4.
 
 ### Fixed
 
@@ -27,8 +35,8 @@ Every notable change of LiveOSCQuery. Format:
   failed with an error that could not be read there. `__init__.py` now writes
   one line, in Live's log and in its status bar, `needs Live 12.1 or later,
   this Live has Python 3.7`, without a traceback, and does not import `app/`.
-  The file stays readable by Python 3.7. `tests/test_python_version.py`, with
-  Python 3.7 stood in for; not run by a real Python 3.7.
+  The file stays readable by Python 3.7. `tests/test_python_version.py`; also
+  run by Python 3.7.9, outside Live.
 
 ## [0.1.3] - 2026-12-24
 
