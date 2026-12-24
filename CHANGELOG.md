@@ -26,8 +26,7 @@ Every notable change of LiveOSCQuery. Format:
   whole, all or nothing, in one undo step of Live, `note_id` ignored; a
   document refused changes nothing and is logged. `<clip>/add_note` (pitch,
   start time, duration, velocity, mute) adds one note. MIDI clips only.
-  `tests/test_notes.py`; on a fake set of 64 tracks (`tools/measure_tree.py`),
-  the tree grows by 1.05 % (512 clips).
+  `tests/test_notes.py`.
 
 - References to objects, the selection first: a property that holds another
   object of the tree is a string leaf holding that object's address,
@@ -37,6 +36,12 @@ Every notable change of LiveOSCQuery. Format:
   Followed with Live's listener, written with an address where Live lets it
   be set; read again after each change of the tree, so that an object that
   moved is sent at its new address. `tests/test_selection.py`.
+
+- A device parameter's text: `<parameter>/value_text`, the value as Live
+  shows it (`1.20 kHz`, `str_for_value`), follows the value;
+  `<parameter>/value_items`, the names of a quantized parameter's values as
+  a JSON array. Both read by a `GET` of their address only, never with the
+  tree. `tests/test_value_text.py`.
 
 ### Changed
 

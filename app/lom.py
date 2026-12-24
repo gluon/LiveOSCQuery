@@ -50,8 +50,9 @@ of thousands of objects to walk, not a million: a full collection, which
 holds the GIL and Live with it, stays short.
 
 Beside Live's properties and functions, a class may have leaves of this
-project (EXTRAS, OWN_FUNCTIONS): a MIDI clip's notes as one JSON string, and
-add_note. An extra is read, written and followed through Live's own API by
+project (Model._extras(), OWN_FUNCTIONS): a MIDI clip's notes as one JSON
+string, and add_note; a device parameter's value_text, as Live shows the
+value, and value_items, the names of a quantized parameter's values. An extra is read, written and followed through Live's own API by
 functions of its own; one read only on demand (lazy) is published without
 its value, never read with the tree, and read when its own address is.
 
@@ -65,6 +66,7 @@ Everything here runs on Live's thread.
 from __future__ import annotations
 
 import collections
+import json
 import re
 import time
 import traceback
@@ -216,7 +218,9 @@ class Extra:
     listeners and the writes of Live's side find it. `follows`: the Live
     property whose listener tells it changed, None to poll it; `lazy`: read
     on demand only, never with the tree; `applies(obj)`: whether the object
-    has it, read when the object is published."""
+    has it, read when the object is published. Like Live's properties, it
+    carries no DESCRIPTION: on every parameter of a large set, one would
+    make the tree heavier by a tenth (tools/measure_tree.py)."""
 
     __slots__ = ("name", "kind", "settable", "follows", "lazy", "applies", "reader", "writer", "description")
 
@@ -393,9 +397,7 @@ class Model:
                 setattr(node.obj, prop, self.object_at(value))
             extra = self.ref_extras[key] = Extra(
                 prop, "Str", bool(info.get("set")), prop if info.get("observe") else None, False,
-                lambda obj: True, reader, writer,
-                "the address of the object it holds, empty if none" + ("; written with an address"
-                                                                       if info.get("set") else ""))
+                lambda obj: True, reader, writer)
         return extra
 
     def references(self):
@@ -412,12 +414,20 @@ class Model:
         """The leaves of this project, per class of Live's."""
         def notes_write(node, value):
             notes.write(self.song(), node.obj, value)
+        def value_text(node):
+            obj = node.obj
+            return str(obj.str_for_value(obj.value))
+
+        def value_items(node):
+            return json.dumps([str(i) for i in node.obj.value_items], ensure_ascii=False)
         return {
+            "DeviceParameter.DeviceParameter": [
+                Extra("value_text", "Str", False, "value", True, lambda obj: True, value_text),
+                Extra("value_items", "Str", False, None, True, lambda obj: bool(getattr(obj, "is_quantized", False)),
+                      value_items)],
             "Clip.Clip": [Extra(
                 "notes", "Str", True, "notes", True, lambda obj: bool(getattr(obj, "is_midi_clip", False)),
-                lambda node: notes.read(node.obj), notes_write,
-                'the notes of the clip, JSON {"notes": [...]}: read by a GET of this address only, '
-                'written whole, in one undo step')],
+                lambda node: notes.read(node.obj), notes_write)],
         }
 
     # -- finding -----------------------------------------------------------------

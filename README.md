@@ -367,6 +367,17 @@ curl -s "http://127.0.0.1:7120/live/tracks/0/clip_slots/0/clip/notes?VALUE"
 oscsend 127.0.0.1 7121 /live/tracks/0/clip_slots/0/clip/add_note fffff 60 0 1 100 0
 ```
 
+**A device parameter's text**: `/live/tracks/0/devices/0/parameters/3/value_text`
+is the value as Live shows it, `1.20 kHz`, and follows the value: a client
+that listens to it receives the new text at each change. `value_items`, on a
+quantized parameter only, is the names of its values as a JSON array,
+`["Low", "High", "Band", "Notch"]`. Both are read only by a `GET` of their
+address, never with the tree, and are read only.
+
+```bash
+curl -s "http://127.0.0.1:7120/live/tracks/0/devices/0/parameters/3/value_text?VALUE"
+```
+
 **The selection, and every reference to another object**, is the address
 of that object: `/live/view/selected_track` reads `/live/tracks/3`, an empty
 string when nothing is selected. `selected_scene`, `detail_clip`,
@@ -705,7 +716,7 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 ## Status
 
 LiveOSCQuery 0.2.0 is not released yet: it adds LISTEN over UDP for clients
-with no WebSocket, a MIDI clip's notes, the selection as addresses ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
+with no WebSocket, a MIDI clip's notes, the selection as addresses, a parameter's text ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
 try each change in Live). 0.1.4 was released on 2026-12-24, the same day as
 0.1.3 and 0.1.2, after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
 version that runs in Live on Windows. 0.1.4 checks the `Host` header, so that
