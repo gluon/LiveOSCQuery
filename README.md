@@ -16,18 +16,20 @@ By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.3,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
-**Update from 0.1.1:** 0.1.1 accepted any web page, so that a page open in
-a browser could read the set and change it while LiveOSCQuery ran. 0.1.2
-answers only native clients, the pages of this computer and the origins you
-allow (Settings, `allowed_origins`).
+**On Windows, update to 0.1.3:** earlier versions do not start in Live on
+Windows. **From 0.1.1 or 0.1.0, update on any system:** they accept any web
+page, so that a page open in a browser can read the set and change it while
+LiveOSCQuery runs. Since 0.1.2 it refuses pages from other origins (Settings,
+**Web pages**, which also says what is still open).
 
 ## How to install
 
-You need macOS or Windows and Ableton Live 12. It is tested in Live 12.4.16
-on macOS 15.7.7 and in Live 12.4.17 on Windows; earlier versions of Live 12
-are not tested. You do not
-need to install Python or anything with `pip`: Live runs the script with its
-own Python, and every package the script needs is in its folder.
+You need macOS or Windows and Ableton Live 12.1 or later. It is tested in
+Live 12.4.16 on macOS 15.7.7 and in Live 12.4.17 on Windows; the versions
+between 12.1 and those are not tested. Live 12.0 cannot run it: its Python is
+3.7 (seen in Live 12.0.5), and the script needs 3.11. You do not need to
+install Python or anything with `pip`: Live runs the script with its own
+Python, and every package the script needs is in its folder.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/install-dark.png">
@@ -278,8 +280,11 @@ only if it is a page of this computer (`localhost`, `127.0.0.1`, `[::1]`),
 a page served at the device's own IP address, or one of `allowed_origins`.
 Any other origin, `null` included, is answered 403, and the first refusal of
 each origin in a minute is a line in Live's log: `origin refused: <origin>`.
-A domain name that leads to this computer is still refused: the origin's
-host is compared, never the address it leads to.
+
+Known issue: a page served under a domain name made to lead to this computer,
+on the device's own port, can still read the set over HTTP, because its
+browser sends no origin with such a request. Its WebSocket is refused, so it
+changes nothing. The next version closes it.
 
 There is no file until you write one, and every key may be left out: a key
 left out keeps its default. The file is read when the script starts: when Live
@@ -593,11 +598,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.1.2 was released on 2026-12-24, after 0.1.1 on 2026-12-23 and
-0.1.0 on 2026-12-21. It refuses web pages from other origins and has a
-container's `DESCRIPTION` follow the Live object's name. 0.1.3, not released
-yet, starts on a Python without `ctypes`, as Live's on Windows, and serves
-even when the mDNS announcement fails.
+LiveOSCQuery 0.1.3 was released on 2026-12-24, the same day as 0.1.2, after
+0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. It is the first version that
+runs in Live on Windows, and it serves even when the mDNS announcement fails.
 
 **What works**, checked by hand in Live (the record:
 [docs/acceptance.md](docs/acceptance.md)):

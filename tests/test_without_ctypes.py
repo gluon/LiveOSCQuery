@@ -27,6 +27,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -148,10 +149,20 @@ class WithoutCtypes(unittest.TestCase):
         self.assertTrue(started, child.log() + (child.close() if child.process.poll() is not None else ""))
         return child
 
+    def first_answer(self, child, path):
+        """The port opens just before the tree is published (app/main.py): a 404 of that moment is asked again."""
+        end = time.monotonic() + 5
+        while True:
+            try:
+                return child.get(path)
+            except urllib.error.HTTPError as e:
+                if e.code != 404 or time.monotonic() > end:
+                    raise
+            time.sleep(0.02)
+
     def assert_answers(self, child):
         """HTTP, then a WebSocket LISTEN that receives the value an OSC write sets."""
-        status, body = child.get("/live/tempo?VALUE")
-        self.assertEqual((status, body), (200, {"VALUE": [120.0]}))
+        self.assertEqual(self.first_answer(child, "/live/tempo?VALUE"), (200, {"VALUE": [120.0]}))
         with connect(f"ws://127.0.0.1:{child.http}", open_timeout=5) as ws:
             ws.send(json.dumps({"COMMAND": "LISTEN", "DATA": "/live/tempo"}))
             time.sleep(0.3)

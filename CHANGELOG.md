@@ -4,7 +4,16 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.3] - Unreleased
+## [0.1.3] - 2026-12-24
+
+### Known issue
+
+- A page served under a domain name made to lead to this computer, on the
+  device's port, can still read the set over HTTP: its browser sends no
+  `Origin` with such a request, so it passes for a native client. Its
+  WebSocket is refused, so it changes nothing. This is so since 0.1.0, and
+  the entry of 0.1.2 below, which says that such a page is refused, holds for
+  the WebSocket only. The next version checks the `Host` header.
 
 ### Fixed
 
@@ -33,6 +42,11 @@ Every notable change of LiveOSCQuery. Format:
   WebSocket and OSC still answer at this machine's address, port 7120`, in
   place of the core's text written for TouchDesigner. The diagnosis line no
   longer fails on an `ifaddr` module without `__spec__`.
+
+### Changed
+
+- The README asks for Live 12.1 or later, no longer Live 12: Live 12.0.5 has
+  Python 3.7, and the script needs 3.11.
 
 ## [0.1.2] - 2026-12-24
 
