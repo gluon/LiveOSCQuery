@@ -1,20 +1,21 @@
 # Windows: the first run in Live
 
-Written 2026-12-20. Nobody has run the script in Live on Windows yet. This
-sheet is what that first run checks, in order, so that the README can drop
-"not tested". Note each result, with the commit and the versions of Windows
-and Live, in [../acceptance.md](../acceptance.md), Record.
+Written 2026-12-20. The script first ran in Live on Windows on 2026-12-24,
+with 0.1.3: [In Live, 2026-12-24: 0.1.3](#in-live-2026-12-24-013) says what
+passed and what is still to check. This sheet is what a run checks, in
+order. Note each result, with the commit and the versions of Windows and
+Live, in [../acceptance.md](../acceptance.md), Record.
 
 ## What could differ from macOS
 
-| Part | macOS, proven | Windows, to prove |
+| Part | macOS, proven | Windows |
 | :- | :- | :- |
-| Install folder | `~/Music/Ableton/User Library/Remote Scripts` | `%USERPROFILE%\Documents\Ableton\User Library\Remote Scripts` |
+| Install folder | `~/Music/Ableton/User Library/Remote Scripts` | `%USERPROFILE%\Documents\Ableton\User Library\Remote Scripts` (loaded from there, 2026-12-24) |
 | Live's log | `~/Library/Preferences/Ableton/Live <version>/Log.txt` | `%APPDATA%\Ableton\Live <version>\Preferences\Log.txt` |
-| Settings file | `~/Library/Application Support/LiveOSCQuery/settings.json` | `%APPDATA%\LiveOSCQuery\settings.json` (`app/settings.py`, `settings_path`) |
+| Settings file | `~/Library/Application Support/LiveOSCQuery/settings.json` | `%APPDATA%\LiveOSCQuery\settings.json` (`app/settings.py`, `settings_path`): not yet checked in Live |
 | `ctypes` | Live's Python registers `_ctypes` as `ctypes`; the vendored CPython package is put over it (`app/paths.py`) | absent, with `_ctypes`, in Live 12.4.17 (seen in Live, see below): the vendored package cannot serve |
 | `ifaddr` | the vendored `ifaddr`, `_posix.py` | since 0.1.3, `app/without_ctypes/ifaddr`, through `socket`: one interface per address, named after it |
-| mDNS | announced and found by name (`dns-sd -B`) | announced and found by name from another machine; Windows has no `dns-sd` by default |
+| mDNS | announced and found by name (`dns-sd -B`) | announced, and found by name from a Mac of the same network (`dns-sd -L`), 2026-12-24 |
 | Firewall | asked once, kept in System Settings | asked once per network type |
 
 ## Outside Live, 2026-12-22
@@ -36,8 +37,9 @@ checkout of `void/0.1.1` at `cc7f037`:
   back; a tempo of 5 bounded to 20 by the range; announced over mDNS; no
   traceback. 10 checks of 10.
 
-Not covered: Live itself, its own Python on Windows, the install folder, the
-firewall prompt and a client on another machine. The checks below remain.
+Not covered by that run: Live itself, its own Python on Windows, the install
+folder, the firewall prompt and a client on another machine. Live and a
+client on another machine were covered on 2026-12-24, below.
 
 ## In Live, 2026-12-24: no ctypes
 
@@ -55,7 +57,7 @@ Seen by Julien Bayle in Live 12.4.17 on Windows, Python 3.11.6, with 0.1.2:
 - Also absent: `_hashlib`, `_bz2`, `_lzma`, `_asyncio`, `_uuid`, `_bisect`,
   `_heapq`, `_datetime`, `_opcode`. None stopped those imports.
 
-What 0.1.3 does with it, tested outside Live only:
+What 0.1.3 does with it, tested outside Live, then in Live (below):
 
 - When `import ctypes` fails, `app/paths.py` puts `app/without_ctypes` first
   on `sys.path` and imports `ifaddr` from it: a real package, so that
@@ -76,10 +78,41 @@ What 0.1.3 does with it, tested outside Live only:
   `ifaddr` that raises, or none at all, it starts and logs the line. Those
   tests fail on 0.1.2.
 
-Not proven: the script in Live on Windows with 0.1.3. In the checks below,
-step 3 now expects the line `ifaddr: this Python has no ctypes`, and the
-diagnosis line `ctypes: not importable (ModuleNotFoundError(...))`,
-`ifaddr: ...\app\without_ctypes\ifaddr`.
+In the checks below, step 3 now expects the line `ifaddr: this Python has
+no ctypes`, and the diagnosis line `ctypes: not importable
+(ModuleNotFoundError(...))`, `ifaddr: ...\app\without_ctypes\ifaddr`.
+
+## In Live, 2026-12-24: 0.1.3
+
+Run by Julien Bayle in Live 12.4.17 on Windows, Python 3.11.6, with the
+archive built from `d61e17b` (`python3 tools/package.py`).
+
+Proven:
+
+- The script loaded in 402 ms, with no traceback; the tree had 179
+  containers, 1831 properties and 611 functions.
+- Live's log had the line `ifaddr: this Python has no ctypes`, and the
+  diagnosis line gave `ifaddr` from `app\without_ctypes\ifaddr`.
+- On the PC itself, `/live/tempo` read over HTTP.
+- From a Mac of the same network: the device found by its name over mDNS
+  (`dns-sd -L`); `/live/tempo` read over HTTP; the tempo written over OSC on
+  UDP, 120, then 128, then 120, each change seen in Live and read back.
+
+Not proven yet:
+
+- A value changed in Live received by a client over the WebSocket.
+- `settings.json` on Windows (check 6 below).
+- The OSCQuery Inspector connected to a Live on Windows (check 5 below).
+
+| Check below | 2026-12-24, 0.1.3 |
+| :- | :- |
+| 1. Install from the archive | passed: loaded from the Remote Scripts folder |
+| 2. Log lines | passed: no traceback |
+| 3. `ctypes` | passed: `ifaddr: this Python has no ctypes`, `app\without_ctypes\ifaddr` |
+| 4. HTTP | passed for `/live/tempo` |
+| 5. Found by name | found by name from a Mac with `dns-sd -L`, read over HTTP and written over OSC; the OSCQuery Inspector not checked |
+| 6. Settings | not checked |
+| 7. The phase 1 bench | not run |
 
 ## The checks
 

@@ -13,7 +13,8 @@ start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
 By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.3,
-macOS, MIT. Tested in Ableton Live 12.4.16.
+macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
+on Windows.
 
 **Update from 0.1.1:** 0.1.1 accepted any web page, so that a page open in
 a browser could read the set and change it while LiveOSCQuery ran. 0.1.2
@@ -22,8 +23,9 @@ allow (Settings, `allowed_origins`).
 
 ## How to install
 
-You need macOS and Ableton Live 12. It is tested in Live 12.4.16 on macOS
-15.7.7; earlier versions of Live 12 and Windows are not tested. You do not
+You need macOS or Windows and Ableton Live 12. It is tested in Live 12.4.16
+on macOS 15.7.7 and in Live 12.4.17 on Windows; earlier versions of Live 12
+are not tested. You do not
 need to install Python or anything with `pip`: Live runs the script with its
 own Python, and every package the script needs is in its folder.
 
@@ -119,16 +121,18 @@ see [Settings](#settings).
 
 ### On Windows
 
-**Not tested yet.** The script has run only in Live on macOS. The steps below
-are what Windows should need; [docs/checks/windows.md](docs/checks/windows.md)
-lists the checks that will prove them. Until they pass, report what you see.
+**Tested in Live 12.4.17** on 2026-12-24, with 0.1.3: the script loads and
+serves, and from a Mac of the same network it is found by name, read over
+HTTP and written over OSC. Not yet checked on Windows: a value changed in
+Live received by a client over the WebSocket, `settings.json`, and the
+OSCQuery Inspector connected to a Live on Windows
+([docs/checks/windows.md](docs/checks/windows.md)).
 
 Live's Python on Windows has no `ctypes`, which the bundled `ifaddr` needs
 to list the network interfaces, and up to 0.1.2 the script did not start
 there. Since 0.1.3 it reads the machine's addresses through `socket`
 instead, and Live's log says so with the line `ifaddr: this Python has no
-ctypes`. The interfaces are then named after their address. This is tested
-outside Live, with `ctypes` refused, not yet in Live on Windows.
+ctypes`. The interfaces are then named after their address.
 
 1. **Download and unzip** `LiveOSCQuery-<version>.zip` as in steps 1 and 2:
    right-click it, **Extract All**. Keep the one folder `LiveOSCQuery` whole.
@@ -486,12 +490,16 @@ round of polling 139,758 properties of that set took 9.1 s.
 
 ## Limits
 
-- **Tested on macOS only.** Windows is written for (the settings file, the
-  install above) but not tested in Live. Live's Python on Windows has no
-  `ctypes`: since 0.1.3 the addresses to announce on are read through
-  `socket` there, which is tested outside Live only
-  ([docs/checks/windows.md](docs/checks/windows.md)). An announcement that
-  fails no longer stops the server: it answers by address and port.
+- **Windows: tested in Live 12.4.17, not yet in full.** The script loads,
+  serves, is found by name and is read and written from another machine;
+  not yet checked on Windows: a value changed in Live received by a client
+  over the WebSocket, `settings.json`, and the OSCQuery Inspector connected
+  to a Live on Windows
+  ([docs/checks/windows.md](docs/checks/windows.md)). Live's Python on
+  Windows has no `ctypes`: the addresses to announce on are read through
+  `socket` there, and the interfaces in the log are named after their
+  address. An announcement that fails does not stop the server: it answers
+  by address and port.
 - **One Live set at a time**, the one open in the Live that runs the script.
 - **Reading the whole tree of a large set is expensive.** On the 64-track set
   above, `GET /` is 54 MB and takes about 3.5 s. Read the subtree you need
@@ -547,8 +555,9 @@ round of polling 139,758 properties of that set took 9.1 s.
 | Ableton Live | 12.4.16 (its Python 3.11.6). The figures above were measured in it, on 0.5.3; those of 0.4.0, in `docs/`, in 12.4.6 |
 | macOS | 15.7.7, Apple M1 Max |
 | Clients | a Python client, the bundled prism-oscquery: the figures above come from its 0.5.3 client, those of 0.4.0 in `docs/` from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects, on 0.5.3, 2026-11-22: found by name, connected, listened to `/tempo`, wrote it and followed a change made in Live, in a run with nobody in Max; not checked on the load set ([docs/checks/max.md](docs/checks/max.md)) |
+| Windows | Ableton Live 12.4.17 (its Python 3.11.6), 0.1.3, 2026-12-24: loaded, served, found by name and read and written from a Mac of the same network ([docs/checks/windows.md](docs/checks/windows.md)) |
 
-Windows and Linux are not tested.
+Linux has no Live.
 
 ## Deviations and extensions
 
@@ -604,6 +613,10 @@ even when the mDNS announcement fails.
   network change.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
+- On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
+  from a Mac of the same network it is found by name over mDNS, its tempo
+  read over HTTP and written over OSC on UDP, the change seen in Live
+  ([docs/checks/windows.md](docs/checks/windows.md)).
 - A preset recall from the OSCQuery Inspector over UDP: 4,814 values
   captured, then written back twice, each write applied or refused by Live
   with its line in the log, none lost (0.1.1,
@@ -611,17 +624,19 @@ even when the mDNS announcement fails.
 
 **What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
 Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
-the `ossia` package. About 200 unit tests run outside Live, against a
+the `ossia` package; Ableton Live 12.4.17 on Windows, with clients on a Mac
+of the same network. About 200 unit tests run outside Live, against a
 stand-in for it. The figures of [Performance](#performance) were measured
 in Live.
 
 **What is not tested, or does not pass yet**:
 
-- Windows: the script has not run in Live on Windows. Outside Live, the app
-  starts, serves and announces itself on Windows 11 with Python 3.11, and on
-  macOS with `ctypes` and `_ctypes` refused, as Live's Python on Windows
-  lacks them ([docs/checks/windows.md](docs/checks/windows.md)). Linux has no Live.
-- TouchDesigner and a client on another machine: not checked by hand.
+- Windows: not yet checked there: a value changed in Live received by a client
+  over the WebSocket, `settings.json`, and the OSCQuery Inspector connected
+  to a Live on Windows
+  ([docs/checks/windows.md](docs/checks/windows.md)). Linux has no Live.
+- TouchDesigner: not checked by hand. From another machine, only a Mac
+  reading and writing a Live on Windows over HTTP and OSC is checked.
 - A large set: the whole tree of a set of 1.35 million leaves is read in
   about 10 s, and Max's client refuses a tree over 256 MiB
   ([Limits](#limits)).

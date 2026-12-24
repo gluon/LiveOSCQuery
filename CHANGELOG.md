@@ -19,7 +19,14 @@ Every notable change of LiveOSCQuery. Format:
   `ctypes`, unchanged, and `vendor/` is not modified. Tested outside Live with
   `ctypes` and `_ctypes` refused: the app starts, answers over HTTP, the
   WebSocket and OSC, and is announced (`tests/test_without_ctypes.py`,
-  failing on 0.1.2). Not yet run in Live on Windows.
+  failing on 0.1.2). In Live 12.4.17 on Windows, Python 3.11.6, 2026-12-24,
+  from the archive built at `d61e17b`: loaded in 402 ms without a traceback,
+  the line `ifaddr: this Python has no ctypes`, `/live/tempo` read over HTTP
+  on the PC; from a Mac of the same network, found by name over mDNS, the
+  tempo read over HTTP and written over OSC on UDP, seen in Live and read
+  back. Not yet checked there: a value changed in Live received over the
+  WebSocket, `settings.json`, the OSCQuery Inspector
+  (`docs/checks/windows.md`).
 - A failure of `ifaddr` or of the mDNS announcement no longer stops the
   server. An `ifaddr` that cannot be imported is logged at start, and the
   announcer's failures are logged as `announcement missing: <why>; ... HTTP,
