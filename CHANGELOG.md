@@ -54,6 +54,10 @@ Every notable change of LiveOSCQuery. Format:
   from the overload Live documents); not sent, Live's defaults apply as
   before.
 
+- `docs/coming-from-abletonosc.md`: AbletonOSC's addresses and
+  LiveOSCQuery's side by side, and what AbletonOSC does that LiveOSCQuery
+  does not. No compatibility with its ports or addresses.
+
 ### Changed
 
 - A message to a Live function is a call, taken before the core keeps the

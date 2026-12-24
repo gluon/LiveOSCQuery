@@ -727,6 +727,10 @@ oscsend 127.0.0.1 7121 /live/view/select_device s /live/tracks/1/devices/0
 oscsend 127.0.0.1 7121 /live/tracks/0/clip_slots/0/duplicate_clip_to s /live/tracks/0/clip_slots/1
 ```
 
+Coming from AbletonOSC: its addresses and LiveOSCQuery's side by side, and
+what it does that LiveOSCQuery does not, in
+[docs/coming-from-abletonosc.md](docs/coming-from-abletonosc.md).
+
 Extensions of this project, declared in `HOST_INFO`: `UDP_LISTEN`, a
 subscription over UDP with `/oscquery/listen` and `/oscquery/ignore` on the
 OSC port ([LISTEN over UDP](#a-plain-osc-client-listen-over-udp)).
