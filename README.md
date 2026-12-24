@@ -12,7 +12,7 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
-Start from an [example](examples/README.md): a mixer in one web page, a patch
+Start from an [example](examples/README.md): a mixer in one web page, patches
 for Max, a fade in Python.
 
 By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.2.0,
@@ -429,7 +429,7 @@ curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
 ## Connecting to it
 
 [`examples/`](examples/README.md), in the repository, holds small programs to
-open and change: a mixer in one web page, a patch for Max, and a fade in
+open and change: a mixer in one web page, patches for Max, and a fade in
 Python with nothing to install.
 
 ### The OSCQuery Inspector
@@ -543,9 +543,9 @@ oscdump 9000        # the volume now, then each change (oscsend and oscdump come
 - **Bounded**: 64 destinations (IP address and port) and 4,096 addresses at
   once; past them, a subscription is refused, with a line in Live's log.
   With `"network": "this machine"` only this computer can subscribe.
-- **Datagrams**: the values of one tick are sent in bundles of at most 1,400
-  bytes, one Ethernet frame. A single value longer than 9,216 bytes is not
-  sent, with a line in Live's log: that is the most macOS sends in one
+- **Datagrams**: each value is one plain OSC message in its own datagram,
+  never a bundle, so that the simplest OSC receiver reads it. A value longer
+  than 9,216 bytes is not sent, with a line in Live's log: that is the most macOS sends in one
   datagram by default (`net.inet.udp.maxdgram`, measured: 9,217 bytes give
   `Message too long`). Read such a value over HTTP. The same limit applies to
   what a client sends from a Mac.

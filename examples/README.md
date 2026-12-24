@@ -34,16 +34,35 @@ python3 -m http.server 8000 --directory examples/web
 While it runs, that command serves the folder to your whole network. Stop it
 with ctrl-C.
 
-## A patch for Max
+## Patches for Max, nothing to install
+
+These use Max's own objects only. `udpsend` writes to Live; to hear Live, a
+patch sends `/oscquery/listen <address> <port>`, and `udpreceive` gets the
+value at once, then each change. A subscription lasts 60 seconds, so each patch
+asks again every 20. They need LiveOSCQuery 0.2.0.
+
+- [`max/live_native_mixer.maxpat`](max/live_native_mixer.maxpat): tempo,
+  volume and mute of four tracks, transport, scenes. The one to read first.
+- [`max/live_selected_device.maxpat`](max/live_selected_device.maxpat): eight
+  dials on the device selected in Live, with the names of its parameters and
+  the text Live shows (`1.20 kHz`).
+- [`max/live_clip_notes.maxpat`](max/live_clip_notes.maxpat): transposes,
+  reverses or replaces the notes of the MIDI clip shown in Live, in one undo
+  step.
+
+Keep the two `.js` files beside their patches. For Live on another computer,
+change `127.0.0.1` in `udpsend`, and in `live_clip_notes.js`.
+
+## A patch for Max with the ossia package
 
 [`max/live_control.maxpat`](max/live_control.maxpat): the tempo, the volume and
 mute of track 1, play, stop, and four scenes to launch. The numbers follow
 what you do in Live.
 
-It needs the `ossia` package, from Max's Package Manager. Open the patch with
-Live already running: `ossia.client` finds `LiveOSCQuery` by its name, with no
-address to type. To control something else, change the address in an
-`ossia.remote`; the [OSCQuery Inspector](https://github.com/gluon/oscq-inspector)
+It needs the `ossia` package, from Max's Package Manager. In return,
+`ossia.client` finds `LiveOSCQuery` by its name, with no address to type, and
+an `ossia.remote` holds an address by itself. Open the patch with Live already
+running. The [OSCQuery Inspector](https://github.com/gluon/oscq-inspector)
 shows every address of your set.
 
 `ossia.client` reads the whole tree when it connects: a very large set takes

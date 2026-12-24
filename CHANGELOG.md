@@ -15,7 +15,7 @@ Every notable change of LiveOSCQuery. Format:
   expires; `/oscquery/ignore` ends it. Each destination is counted as a
   client, so that a property keeps one Live listener whoever listens; a
   subscriber receives the effect of its own writes. 64 destinations and 4,096
-  addresses at most; bundles of 1,400 bytes, a value over 9,216 bytes (the
+  addresses at most; one message a datagram, no bundle; a value over 9,216 bytes (the
   most macOS sends in one datagram) not sent and logged. Declared as
   `UDP_LISTEN`. `tests/test_udp_listen.py`, and `tests/test_fake_live.py`
   over real sockets against `tools/fake_live.py`, whose set is now
@@ -24,7 +24,8 @@ Every notable change of LiveOSCQuery. Format:
   the fields of Max's `get_notes_extended`, read only by a `GET` of that
   address, never with the tree (published without its value); written
   whole, all or nothing, in one undo step of Live, `note_id` ignored; a
-  document refused changes nothing and is logged. `<clip>/add_note` (pitch,
+  document refused, or notes Live refuses, leave the clip as it was, and the
+  log says why. `<clip>/add_note` (pitch,
   start time, duration, velocity, mute) adds one note. MIDI clips only.
   `tests/test_notes.py`.
 
@@ -57,6 +58,10 @@ Every notable change of LiveOSCQuery. Format:
 - `docs/coming-from-abletonosc.md`: AbletonOSC's addresses and
   LiveOSCQuery's side by side, and what AbletonOSC does that LiveOSCQuery
   does not. No compatibility with its ports or addresses.
+
+- Three patches for Max with its own objects only, no package:
+  `examples/max/live_native_mixer.maxpat`, `live_selected_device.maxpat` and
+  `live_clip_notes.maxpat`. Not opened in Max yet.
 
 ### Changed
 
