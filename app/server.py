@@ -35,6 +35,11 @@ This subclass adds what the core does not do, without changing it:
   served at, or from an origin the settings open (allowed_origins); any
   other, "null" included, is answered 403, on HTTP as on the WebSocket, and
   logged. Native clients send no Origin and are served as before.
+- The Host header is checked too, on HTTP as on the WebSocket: a page
+  served under a domain name that leads to this computer sends no Origin
+  with a GET of its own origin, but its Host is that name. Answered: no
+  Host, an IP address, localhost, a name in .local, this machine's name, the
+  hosts of allowed_origins; any other is answered 403 and logged.
 - Only the values that changed are compared at each tick, not all of them.
 - A container's JSON is written from each leaf's ready members, a slice of
   leaves at a time, never as one json.dumps of the whole tree: one long call
@@ -64,6 +69,7 @@ import asyncio
 import collections
 import ipaddress
 import json
+import socket
 import time
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote, urlsplit
@@ -84,7 +90,7 @@ READ_LIMIT = 15.0           # at most; the core no longer cuts a reply at 10 s (
 SLICE = 4000                # leaves handled between two pauses that let the server's tick run
 SAMPLES = 4096              # tick intervals kept for the statistics
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
-REFUSAL_EVERY = 60.0        # seconds between two log lines for the same refused origin
+REFUSAL_EVERY = 60.0        # seconds between two log lines for the same refused origin or host
 
 
 def normal_origin(origin):
@@ -130,6 +136,55 @@ def origin_allowed(origins, served, allowed=()):
         return True
     ip, here = _ip(host), _ip(served or "")
     return ip is not None and ip == here
+
+
+def host_name(value):
+    """The host of a Host header, in lower case, without its port or its final
+    dot; an IPv6 address without its brackets. None if it is not one."""
+    text = value.strip().lower()
+    if text.startswith("["):
+        end = text.find("]")
+        if end < 0 or (text[end + 1:] and not (text[end + 1] == ":" and text[end + 2:].isdigit())):
+            return None
+        return text[1:end] or None
+    if text.count(":") == 1:
+        text, _, port = text.partition(":")
+        if not port.isdigit():
+            return None
+    return text.rstrip(".") or None
+
+
+def machine_names():
+    """This machine's name as the system gives it, and its first label."""
+    name = socket.gethostname().strip().lower().rstrip(".")
+    return {name, name.split(".")[0]} - {""}
+
+
+def host_allowed(hosts, allowed=()):
+    """Whether a request carrying these Host headers is answered. None, no
+    header or an empty one: answered. One host: answered if it is an IP
+    address (an IPv6 one in brackets), localhost, a name in .local, this
+    machine's name (machine_names()), or one of `allowed`; port, case and final
+    dot aside. A page served under a domain name that leads to this computer
+    sends no Origin with a GET of its own origin, but its Host is that name."""
+    hosts = [h for h in hosts or () if h.strip()]
+    if not hosts:
+        return True
+    if len(hosts) > 1:
+        return False
+    host = host_name(hosts[0])
+    if host is None:
+        return False
+    if _ip(host) is not None or host == "localhost" or host.endswith(".local") or host in allowed:
+        return True
+    return host in machine_names()
+
+
+def _headers(headers, name):
+    """Every value of a header, from websockets' Headers or from a dict."""
+    if hasattr(headers, "get_all"):
+        return headers.get_all(name)
+    return [headers[k] for k in headers if k.lower() == name.lower()]
 
 
 class Shape:
@@ -453,7 +508,8 @@ class LiveServer(OscQueryServer):
         super().__init__(name, **options)
         self.to_live = to_live
         self.allowed_origins = frozenset(filter(None, map(normal_origin, allowed_origins)))
-        self._refused = {}          # origin -> [requests refused since its last log line, time of that line]
+        self.allowed_hosts = frozenset(urlsplit(o).hostname.rstrip(".") for o in self.allowed_origins)
+        self._refused = {}          # (kind, value) -> [requests refused since its last log line, time of that line]
         self.core = CountingServer(name=name, osc_port=self.osc_port)
         self.on_listen(self._listening)
         self.on_write(self._wrote, defer=True)      # defer=True sets core.defer_writes: Live applies the writes
@@ -654,11 +710,12 @@ class LiveServer(OscQueryServer):
     # -- HTTP ------------------------------------------------------------------
 
     async def _http(self, connection, request):
-        headers = request.headers
-        origins = headers.get_all("Origin") if hasattr(headers, "get_all") else [headers[k] for k in headers
-                                                                                 if k.lower() == "origin"]
+        origins = _headers(request.headers, "Origin")
         if not origin_allowed(origins, _served(connection), self.allowed_origins):
-            return self._refuse(connection, request, origins)
+            return self._refuse(connection, request, "origin", origins)
+        hosts = _headers(request.headers, "Host")
+        if not host_allowed(hosts, self.allowed_hosts):
+            return self._refuse(connection, request, "host", hosts)
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return None
         self.answering += 1
@@ -667,25 +724,26 @@ class LiveServer(OscQueryServer):
         finally:
             self.answering -= 1
 
-    def _refuse(self, connection, request, origins):
-        """403 to a request from an origin that is not allowed, logged once
-        per origin and minute at most: a page that keeps trying does not fill
-        Live's log."""
-        origin = " ".join(origins)
+    def _refuse(self, connection, request, kind, values):
+        """403 to a request from an origin, or for a host, that is not
+        allowed, logged once per value and minute at most: a page that keeps
+        trying does not fill Live's log."""
+        value = " ".join(values)
         now = time.monotonic()
-        seen = self._refused.get(origin)
+        seen = self._refused.get((kind, value))
         if seen is None or now - seen[1] >= REFUSAL_EVERY:
             if len(self._refused) > 256:
                 self._refused.clear()
             what = "WebSocket" if request.headers.get("Upgrade", "").lower() == "websocket" else f"HTTP {request.path}"
             more = f", {seen[0]} more refused since the last line" if seen and seen[0] else ""
             peer = getattr(connection, "remote_address", None)
-            log.warning("origin refused: %s, %s from %s%s; settings.json allowed_origins opens an origin",
-                        origin, what, peer[0] if peer else "?", more)
-            self._refused[origin] = [0, now]
+            log.warning("%s refused: %s, %s from %s%s; settings.json allowed_origins opens %s",
+                        kind, value, what, peer[0] if peer else "?", more,
+                        "an origin" if kind == "origin" else "a host")
+            self._refused[(kind, value)] = [0, now]
         else:
             seen[0] += 1
-        body = b"403 Forbidden: this origin is not allowed\n"
+        body = f"403 Forbidden: this {kind} is not allowed\n".encode()
         return Response(403, "Forbidden", Headers([("Content-Length", str(len(body))), ("Connection", "close"),
                                                    ("Content-Type", "text/plain")]), body)
 

@@ -26,7 +26,9 @@ asks for /tracks/<n>/guid; false stores nothing, and the guid is not served.
 connect, as "https://example.org" or "http://studio.local:8080": a page
 sends its origin, and those of this computer (localhost, 127.0.0.1, [::1])
 and of the address the device is served at are always allowed, any other
-refused (app/server.py). The file is read when
+refused (app/server.py). Each one's host is also a name a request may be
+sent to (the Host header), besides IP addresses, localhost, names in .local
+and this machine's name. The file is read when
 the script starts: at Live's start, when LiveOSCQuery is selected again in
 Live's settings, or at a reload. A file that cannot be read, a key that is not
 known and a value that is not valid are each logged, and the default is used:
@@ -38,7 +40,7 @@ from __future__ import annotations
 import json
 import os
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 
 
 

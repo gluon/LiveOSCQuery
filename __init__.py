@@ -13,6 +13,11 @@ disconnects the running app, imports app/ again and starts it.
 What happens is written to Live's Log.txt, each line starting with
 "LiveOSCQuery: ". A load or a reload that fails is logged with its traceback
 and leaves no app running; the next reload tries again.
+
+app/ needs Python 3.11, the Python of Live 12.1 and later; Live 12.0.5 has
+Python 3.7. On an older Python this file writes one line, in the log and in
+Live's status bar, and does not import app/. It is kept readable by
+Python 3.7 for that.
 """
 
 import importlib
@@ -28,6 +33,7 @@ RELOAD = os.path.join(HERE, ".reload")
 APP = __name__ + ".app"
 PREFIX = "LiveOSCQuery: "
 MAX_TICK_ERRORS = 20        # different tracebacks logged from tick(); past it, silence
+PYTHON = (3, 11)            # what app/ needs: Live 12.1 and later
 
 
 def create_instance(c_instance):
@@ -89,6 +95,11 @@ class LiveOSCQuery(ControlSurface):
     # -- loading ---------------------------------------------------------------
 
     def _start(self, why):
+        if tuple(sys.version_info[:2]) < PYTHON:
+            message = "needs Live 12.1 or later, this Live has Python {}.{}".format(*sys.version_info[:2])
+            self.log(message)
+            self.show(PREFIX + message)
+            return
         start = time.perf_counter()
         try:
             module = importlib.import_module(APP)

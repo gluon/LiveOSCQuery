@@ -4,6 +4,32 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.4] - Unreleased
+
+### Security
+
+- A page served under a domain name that leads to this computer, on the
+  device's port, is refused. Up to 0.1.3 it read the set over HTTP: its
+  browser sends no `Origin` with a request to its own site, so it passed for
+  a native client (seen in Chromium on 0.1.2; its WebSocket was refused).
+  The `Host` header is now checked too, on HTTP and on the WebSocket: no
+  `Host`, an IP address (an IPv6 one in brackets), `localhost`, a name in
+  `.local`, this machine's name, or a host of `allowed_origins` is answered,
+  port, case and a final dot aside; any other is answered 403, with a line
+  `host refused: <host>` in Live's log, once a minute per host at most, as
+  `origin refused`. A native client that reaches the device by a domain name
+  needs that name in `allowed_origins`. `tests/test_host.py`, whose refusals
+  over HTTP fail on 0.1.3.
+
+### Fixed
+
+- On a Live whose Python is older than 3.11, as Live 12.0.5's 3.7, the script
+  failed with an error that could not be read there. `__init__.py` now writes
+  one line, in Live's log and in its status bar, `needs Live 12.1 or later,
+  this Live has Python 3.7`, without a traceback, and does not import `app/`.
+  The file stays readable by Python 3.7. `tests/test_python_version.py`, with
+  Python 3.7 stood in for; not run by a real Python 3.7.
+
 ## [0.1.3] - 2026-12-24
 
 ### Known issue

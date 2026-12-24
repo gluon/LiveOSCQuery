@@ -12,15 +12,16 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.3,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.4,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
 **On Windows, update to 0.1.3:** earlier versions do not start in Live on
 Windows. **From 0.1.1 or 0.1.0, update on any system:** they accept any web
 page, so that a page open in a browser can read the set and change it while
-LiveOSCQuery runs. Since 0.1.2 it refuses pages from other origins (Settings,
-**Web pages**, which also says what is still open).
+LiveOSCQuery runs. Since 0.1.2 it refuses pages from other origins, and since
+0.1.4 pages served under a domain name that leads to this computer, which
+0.1.3 and earlier let read the set over HTTP (Settings, **Web pages**).
 
 ## How to install
 
@@ -105,7 +106,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.1.3
+LiveOSCQuery: LiveOSCQuery 0.1.4
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
@@ -216,6 +217,8 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 | `WebSocket <address> lost without a closing frame (1006)`, a `WARNING` | a client went without closing its connection: it quit, crashed, lost the network, or moved to another address of this Mac. Nothing to do on Live's side; a client that closes properly gives `closed by the client: 1000`, an `INFO` |
 | `client <address> answered nothing for N s: dropped` | the device closed a client silent for 15 s (code 1011): a client that is frozen, or behind a network that went away. It may connect again |
 | `announcement missing: ...` | the device is not announced over mDNS, for the reason the line gives, and is not found by its name. It still answers over HTTP, the WebSocket and OSC: connect a client to this computer's address and port 7120 |
+| `origin refused: ...` or `host refused: ...` | a web page, or a client that used a domain name, was refused ([Settings](#settings), **Web pages**). If it is yours, add its origin, or `"http://<that name>"`, to `allowed_origins` |
+| `needs Live 12.1 or later, this Live has Python 3.7` | this Live's Python is too old for the script: Live 12.0 has Python 3.7, and the script needs Live 12.1 or later |
 | Two Lives on one network | each needs its own `name` in its [settings](#settings), or a client cannot tell which one it follows |
 
 ## How it works
@@ -271,7 +274,7 @@ script's folder, so that installing a new release keeps them:
 | `osc_port` | `7121` | OSC over UDP: the same, not the HTTP port |
 | `network` | `all` | `"all"`: any machine on the network connects and finds the device by name. `"this machine"`: only clients on this Mac |
 | `track_guid` | `true` | `true`: a track's identity, `/tracks/<n>/guid`, is stored in the set the first time a client reads it by its own address (`GET /tracks/<n>/guid?VALUE`); reading the tree or a `LISTEN` stores nothing. Live saves it only with a change it counts: a guid alone is lost at close. `/tracks/<n>/guid_from_file` reads `true` when the guid was read from the saved set. `false`: nothing is stored, and neither address is served |
-| `allowed_origins` | `[]` | web pages that may connect besides this computer's, each as its origin: `"https://example.org"`, `"http://studio.local:8080"` (a scheme, a host, a port at most) |
+| `allowed_origins` | `[]` | web pages that may connect besides this computer's, each as its origin: `"https://example.org"`, `"http://studio.local:8080"` (a scheme, a host, a port at most). Each one's host is also a name a client may reach the device by (the `Host` header) |
 
 **Web pages.** A native client (Max, TouchDesigner, the OSCQuery Inspector, a
 Python script) sends no origin and is always answered. A web page's browser
@@ -281,10 +284,16 @@ a page served at the device's own IP address, or one of `allowed_origins`.
 Any other origin, `null` included, is answered 403, and the first refusal of
 each origin in a minute is a line in Live's log: `origin refused: <origin>`.
 
-Known issue: a page served under a domain name made to lead to this computer,
-on the device's own port, can still read the set over HTTP, because its
-browser sends no origin with such a request. Its WebSocket is refused, so it
-changes nothing. The next version closes it.
+The device also checks the name a request was sent to, the `Host` header,
+on HTTP and the WebSocket: a page served under a domain name that leads to
+this computer sends no origin with a request to its own site, but the name
+is in its `Host`. A request is answered if it has no `Host`, or if its host
+is an IP address (an IPv6 one in brackets), `localhost`, a name in `.local`,
+this computer's own name, or the host of one of `allowed_origins`; port,
+case and a final dot do not count. Any other host is answered 403, and the
+first refusal of each in a minute is a line in Live's log: `host refused:
+<host>`. A native client that reaches the device by a domain name of yours
+needs that name in `allowed_origins`, as `"http://studio.example.org"`.
 
 There is no file until you write one, and every key may be left out: a key
 left out keeps its default. The file is read when the script starts: when Live
@@ -601,6 +610,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 LiveOSCQuery 0.1.3 was released on 2026-12-24, the same day as 0.1.2, after
 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. It is the first version that
 runs in Live on Windows, and it serves even when the mDNS announcement fails.
+0.1.4, not released yet, checks the `Host` header, so that a page served
+under a domain name that leads to this computer is refused, and says in one
+line that Live 12.0 is too old.
 
 **What works**, checked by hand in Live (the record:
 [docs/acceptance.md](docs/acceptance.md)):
