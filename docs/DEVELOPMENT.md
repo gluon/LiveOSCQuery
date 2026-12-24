@@ -31,6 +31,7 @@ Live, since a reload imports `app/` again and nothing else.
 | `tools/live.py` | reload the app, run code on Live's thread, read its measurements and log lines |
 | `tools/fake_live.py` | the app outside Live, against a fake song |
 | `tools/count_published.py` | what the device publishes, counted as a client sees it |
+| `tools/demo_set.py` | builds a demonstration set in a new set open in Live, by OSCQuery writes alone (`--plan` prints it) |
 | `tools/check_cold_start.sh` | cold starts of Live, with the tree counted before and after a rebuild |
 | `tools/check_discovery.py` | found by name, connected, `LISTEN`, one value change |
 | `bench/phase1.py`, `phase2.py`, `phase3.py` | the acceptance benches, from the core's Python client |
