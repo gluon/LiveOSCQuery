@@ -1,7 +1,7 @@
 # A control app for Live: scope
 
-Status: proposal of 2026-12-25. Nothing here is built. The decisions listed below
-are Julien Bayle's; until he settles one, it stays open.
+Status: decided by Julien Bayle on 2026-12-25, but for the app's name. Nothing
+here is built; the app's code waits for step 1, the iPad test.
 
 ## The goal
 
@@ -50,7 +50,7 @@ is an editor, a project of its own.
 The OSCQuery server gives every path a meaning: `GET /live/tempo` is an
 address of the tree. The app must not take one.
 
-**Proposed: the same port, under `/app/`.** `/app/` is answered before the
+**Decided: the same port, under `/app/`.** `/app/` is answered before the
 tree is looked at, is never in the tree, and nothing in the tree may be named
 `app`. `HOST_INFO`, the tree, `LISTEN` and every existing client are
 unchanged. The page and the data have the same origin, one port goes through
@@ -106,7 +106,7 @@ decision 2.
 
 ## One code for the web, iOS and Android
 
-**Proposed: plain JavaScript modules, no framework, no build step**, then
+**Decided: plain JavaScript modules, no framework, no build step**, then
 [Capacitor](https://capacitorjs.com) around the same files for the stores.
 
 - The file served is the file in the repository: readable, no compiled output
@@ -176,7 +176,7 @@ would show a warning to every user.
 | 4 | Show the address to open | not shown. Proposed: `http://localhost:7120/app/` opened on the computer shows the address and a QR code for the tablet |
 | 5 | One Undo for one gesture | missing. Measured in Live on 0.2.0: 50 writes of a volume in 2 s take 7 to 11 Undos to take back, and 5 to 11 between `begin_gesture` and `end_gesture` ([checks/0.2.0.md](checks/0.2.0.md)): the gesture groups nothing. To look at before step 2 ends: one undo step held open by the script for the time of a gesture, as a write of notes does |
 | 6 | A device's main parameters first | parameters come in Live's order. To look at: the banks Live defines for its own controllers |
-| 7 | An access code, if decided | none |
+| 7 | An access code (decision 2), before step 5 | none |
 
 **Already there:** reading many values on the WebSocket without one HTTP
 request each, colours, names, `playing_slot_index` and `fired_slot_index` to
@@ -189,16 +189,16 @@ same machine: the names, colours and states of an 8 by 8 grid, 192 requests,
 slow to scroll: the app reads on the WebSocket and keeps what it has read. To
 measure again in Live and over Wi-Fi.
 
-## Decisions waiting
+## Decisions
 
-| # | Question | Proposed | What depends on it |
+| # | Question | Decided 2026-12-25 | What depends on it |
 | :- | :- | :- | :- |
 | 1 | Where is the app served? | `/app/` on port 7120 | step 2, and the address everyone will type |
 | 2 | Must a tablet give a code? | yes for the public release: a code carried by the QR code, or typed once. It stops a passer-by with a browser, not a native OSC client | how open Live is on a shared Wi-Fi |
 | 3 | Is the app served without asking? | yes, with a setting to turn it off | the "nothing to do" promise |
 | 4 | Plain JavaScript, or TypeScript with a build? | plain JavaScript | everything written from step 2 |
 | 5 | One repository or two? | the web app here, in `web/`; the store shells in a second one | releases: the script and its app always match |
-| 6 | Its name | to choose before step 6. "Live" and "Ableton" are Ableton's: the name should stand without them, with "for Ableton Live" as a description | stores, icon, page |
+| 6 | Its name | **open**, to choose before step 6. "Live" and "Ableton" are Ableton's: the name should stand without them, with "for Ableton Live" as a description | stores, icon, page |
 | 7 | Free on the stores too? | yes | |
 | 8 | Which tablet decides? | the author's iPad first, then a phone, then one Android tablet | what "works" means |
 
