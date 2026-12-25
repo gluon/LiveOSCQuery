@@ -7,7 +7,7 @@ subscription is ignored or not renewed for 60 s. A destination is a client of
 the core, as a WebSocket client is: one Live listener whoever listens.
 
 The device is app/server.py's LiveServer with Live's side on tests/test_schema.py's
-fake set; the server's UDP socket is a recorder, so that what leaves it is
+fake set; the socket it sends from is a recorder, so that what leaves it is
 read datagram by datagram. tests/test_fake_live.py does the same over real
 sockets against tools/fake_live.py.
 
@@ -35,7 +35,7 @@ THERE = ("198.51.100.7", 9000)      # where it asks the values to go
 
 
 class Recorder:
-    """The server's UDP transport: every datagram sent, with its destination."""
+    """The socket the values leave from: every datagram sent, with its destination."""
 
     def __init__(self):
         self.sent = []
@@ -64,7 +64,7 @@ class Clock:
 class Udp(fake.Set):
     def __init__(self, **kw):
         super().__init__(**kw)
-        self.server._udp = self.udp = Recorder()
+        self.server._udp_out = self.udp = Recorder()
         self.server._spawn = self._spawn
         self.spawned = []
         self.clock = mock.patch.object(server_module, "time", Clock(self))
@@ -312,6 +312,22 @@ class Datagrams(unittest.TestCase):
         self.assertEqual(len(sent), 4)
         self.assertTrue(all(d.startswith(b"/live/tracks/0/") for d in sent), "no bundle")
         self.assertEqual({a for a, _ in self.s.got()}, {f"/live/tracks/0/{n}" for n in names})
+
+    def test_a_send_that_reports_an_earlier_one_is_done_again(self):
+        """Windows: the refusal of a closed port comes back at the next send, whoever it is for."""
+        self.s.subscribe(NAME)
+        self.s.got()
+        sendto, calls = self.s.udp.sendto, []
+
+        def failing(data, address):
+            calls.append(address)
+            if len(calls) == 1:
+                raise ConnectionResetError(10054, "an earlier send was refused")
+            sendto(data, address)
+        self.s.udp.sendto = failing
+        self.s.song.tracks[0].name = "kept"
+        self.s.settle()
+        self.assertEqual(self.s.got(), [(NAME, ("kept",))])
 
     def test_a_value_larger_than_a_datagram_is_not_sent_and_said(self):
         self.s.subscribe(NAME)

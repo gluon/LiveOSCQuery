@@ -160,6 +160,25 @@ class ListenOverUdp(Base):
         self.assertEqual(c.receive(VOLUME, seconds=1.0), [], "ignored: nothing more")
         self.assertIn("listener removed /live/tracks/0/mixer_device/volume/value", self.device.lines())
 
+    def test_a_listener_that_closed_does_not_end_the_writes(self):
+        """On Windows, a send to its port makes the next read of the socket it
+        left from fail, and asyncio before 3.11.9 stops reading there: the
+        values must not leave from the OSC port. Seen on every system by the
+        port they come from; the writes themselves only fail on Windows."""
+        gone, c = self.client(), self.client()
+        for one in (gone, c):
+            one.send("/oscquery/listen", VOLUME, one.port)
+        _, source = c.sock.recvfrom(65536)
+        self.assertNotEqual(source[1], self.device.osc)
+        self.assertTrue(gone.receive(VOLUME))
+        gone.close()
+        for value in (0.5, 0.25, 0.75, 0.85):
+            self.device.put(VOLUME, [value])
+            got = c.receive(VOLUME, until=lambda v: abs(v[0] - value) < 1e-5)
+            self.assertAlmostEqual(got[-1][0] if got else None, value, places=5, msg="a write after it closed")
+        for port in (gone.port, c.port):
+            c.send("/oscquery/ignore", VOLUME, port)
+
 
 class Notes(Base):
     def notes(self):

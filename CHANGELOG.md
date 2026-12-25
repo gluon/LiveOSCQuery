@@ -16,8 +16,10 @@ Every notable change of LiveOSCQuery. Format:
   client, so that a property keeps one Live listener whoever listens; a
   subscriber receives the effect of its own writes. 64 destinations and 4,096
   addresses at most; one message a datagram, no bundle; a value over 9,216 bytes (the
-  most macOS sends in one datagram) not sent and logged. Declared as
-  `UDP_LISTEN`. `tests/test_udp_listen.py`, and `tests/test_fake_live.py`
+  most macOS sends in one datagram) not sent and logged. The values leave from
+  a port of their own, not from the OSC port: on Windows, with the Python of
+  Live 12.4.17 (3.11.6), a send to a port closed since would end the reading
+  of the socket it left from. Declared as `UDP_LISTEN`. `tests/test_udp_listen.py`, and `tests/test_fake_live.py`
   over real sockets against `tools/fake_live.py`, whose set is now
   `tools/fake_set.py`: tracks, clips with notes, the views.
 - A MIDI clip's notes: `<clip>/notes`, a JSON string `{"notes": [...]}` with

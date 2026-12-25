@@ -763,6 +763,11 @@ says in one line that Live 12.0 is too old.
 - Tracks added or deleted in Live appear and go without a
   reconnection; the device follows Live off and on, a restart of Live and a
   network change.
+- With 0.2.0: LISTEN over UDP, a clip's notes read, written and taken back by
+  one Undo, the selection followed and set, a parameter's text, and functions
+  given a Live object by its address, on macOS
+  ([docs/checks/0.2.0.md](docs/checks/0.2.0.md)). The three patches for Max
+  with its own objects, in both directions.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
@@ -777,7 +782,7 @@ says in one line that Live 12.0 is too old.
 **What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
 Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
 the `ossia` package; Ableton Live 12.4.17 on Windows, with clients on a Mac
-of the same network. About 200 unit tests run outside Live, against a
+of the same network. About 340 unit tests run outside Live, against a
 stand-in for it. The figures of [Performance](#performance) were measured
 in Live.
 

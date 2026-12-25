@@ -613,6 +613,7 @@ class LiveServer(OscQueryServer):
         self.tree_times = collections.deque(maxlen=SAMPLES)    # (leaves added, seconds) per batch
         self._udp_subs = {}         # (host, port) -> {address: when it expires}, subscribed over UDP
         self._udp_clients = {}      # udp_client() -> (host, port)
+        self._udp_out = None        # the socket the values subscribed over UDP leave from
         self._udp_check = 0.0       # when expiries are looked at next
         self._udp_said = {}         # what was logged about UDP -> when, once per REFUSAL_EVERY
         self.stats = dict.fromkeys(("forwarded", "calls", "stale", "corrections", "reads", "read_timeouts",
@@ -815,6 +816,16 @@ class LiveServer(OscQueryServer):
 
     # -- LISTEN over UDP -------------------------------------------------------
 
+    async def _open(self):
+        """The core's, and a socket of its own to send from. On Windows, a send
+        to a port nobody holds makes the next read of the same socket fail,
+        and asyncio before Python 3.11.9 (Live 12.4.17 has 3.11.6) then stops
+        reading: from the OSC port, one client that closes would end every
+        write over UDP. Nothing reads this one."""
+        await super()._open()
+        self._udp_out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self._udp_out.bind((self._udp.get_extra_info("sockname")[0], 0))
+
     def _datagram(self, data, peer):
         """A datagram on the OSC port. /oscquery/listen and /oscquery/ignore
         are taken here and never reach the core; the other messages of the
@@ -962,7 +973,10 @@ class LiveServer(OscQueryServer):
                               f"{len(packet)} bytes, more than the {UDP_MAX} a datagram holds; read it over HTTP")
                 continue
             try:
-                self._udp.sendto(packet, (host, port))
+                try:
+                    self._udp_out.sendto(packet, (host, port))
+                except ConnectionResetError:    # Windows: an earlier send, to a closed port; this one did not go
+                    self._udp_out.sendto(packet, (host, port))
                 self.stats["udp_sent"] += 1
             except OSError as e:
                 self._udp_say(("send", client), f"UDP to {host}:{port} failed: {e!r}")
@@ -1221,4 +1235,6 @@ class LiveServer(OscQueryServer):
         for future in list(self._waiting):      # Live's thread is closing this server: it will not answer
             if not future.done():
                 future.set_result({})
+        if self._udp_out is not None:
+            self._udp_out.close()
         await super()._shutdown()
