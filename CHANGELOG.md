@@ -22,8 +22,9 @@ Every notable change of LiveOSCQuery. Format:
   that what is written meanwhile is taken back by one Undo. A gesture with
   no write for 5 s is ended by the script, which calls `end_gesture` in
   Live. The step is closed too before any other function is called, before
-  a clip's notes are written, and when the script unloads. Writes without a
-  gesture are applied as before. In Live, 50 writes of a volume in a
+  a clip's notes are written, and when the script unloads; the next write of
+  a gesture still open opens it again. Writes without a gesture are applied
+  as before. In Live, 50 writes of a volume in a
   gesture: 1 Undo, three times out of three (`docs/checks/undo.md`).
   `begin_gesture`, `end_gesture`, `begin_undo_step` and `end_undo_step` are
   still Live's functions; what another client writes during a gesture

@@ -22,8 +22,8 @@ reach Live. The step is closed too before any other function is called
 (undo among them), before a clip's notes are written (they have a step of
 their own), when the script disconnects, and when the parameters of every
 gesture open have left the tree. A write of a gesture still open opens the
-step again: the rest of a gesture cut by a function or by notes is one
-more Undo, not one per piece. A gesture with no write for GESTURE_IDLE
+step again: the rest of a gesture cut by a function or by notes is
+written in a step of its own, not with no step. A gesture with no write for GESTURE_IDLE
 seconds is ended by the script, with end_gesture in Live: a client that went
 away does not leave the step open. A client's own begin_undo_step and
 end_undo_step are functions as any other.

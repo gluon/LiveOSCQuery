@@ -131,13 +131,19 @@ which is not the proposal above:
    functions, and close the gestures' step first (point 4).
 
 Also: a `begin_gesture` that arrives in the same frame as writes is applied
-before them. After another function closed the step, the writes of the
-gestures still open are applied with no step, until a `begin_gesture` opens
-a new one.
+before them. Since `6d73534`, a write to a parameter whose gesture is open
+opens the step again when another function, or a write of notes, closed
+it: the rest of the gesture is one more step, not writes with no step. A
+write without a gesture opens nothing, nor a write after the script ended
+the gesture.
 
-Tests: `tests/test_gesture_undo.py`, 17 tests on the fake set, each point
-above. Against `app/live.py` of main, 13 of them fail; the 4 others check
-what does not change.
+Tests: `tests/test_gesture_undo.py`, 21 tests on the fake set, each point
+above. Against `app/live.py` of main, 13 of the first 17 fail; the 4 others
+check what does not change. The 4 added with `6d73534`: a function, then
+notes, in the middle of a gesture, each write after them in a step and the
+step closed at the end (both fail without the new opening); a write
+without a gesture, and one after the script ended the gesture, open
+nothing.
 
 ### In Live
 
@@ -171,6 +177,33 @@ and hit a button: 1 Undo, the gesture ended by the script the same way.
 
 After the runs the script held no gesture and no step, and Live's log had
 no traceback and no `failed` line.
+
+### A function in the middle of a gesture
+
+2026-12-25, the archive of `6d73534`, the same set, a MIDI clip in the
+first slot of the first track. A gesture of 50 writes as above, the clip
+launched over OSC between the 25th and the 26th
+(`/live/tracks/0/clip_slots/0/fire`), three runs:
+
+| Case | Undos, three runs | What the Undos took back |
+| :- | -: | :- |
+| 50 writes in a gesture, the clip launched in the middle | 3, 3, 3 | the writes after the launch but the first, -24 to -12.48 dB; the first write after the launch alone, -12.48 to -12 dB; the 25 writes before it, -12 to 0 dB |
+| 50 writes in a gesture, for comparison | 1, 1, 1 | the 50 writes |
+
+The launch is not in the history: the clip kept playing through the Undos.
+Expected: 1 or 2. With the script's trace, in a fourth run: the 26th write
+(-12.48) was applied in the same tick of Live as the launch, 0.4 ms before
+it, while the step was still open; the step was then closed, and the clip
+launched. Live made an entry of that write alone, outside the step it was
+written in. The 27th write opened the step again, as built. The same as
+the unexplained run of the two faders: a write applied just before the
+step closes can come out of it.
+
+Tried and not kept, to decide: when a tick of Live holds both writes and a
+function that closes the step, that function waits for the next tick (one
+tick of Live, some 10 to 40 ms); the writes still go before the functions.
+On the same set, three runs: 2, 2, 2 Undos, the writes before the launch,
+then those after it.
 
 **Known limit.** The step is Live's, for the whole set, not a client's:
 what another client writes during a gesture, to any parameter, enters the
