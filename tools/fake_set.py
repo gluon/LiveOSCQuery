@@ -66,7 +66,7 @@ class Obj:
 
 class Song(Obj):
     def __init__(self):
-        super().__init__(None, _tempo=120.0, is_playing=False, undo_steps=0, _undo_open=0)
+        super().__init__(None, _tempo=120.0, is_playing=False, undo_steps=0, _undo_open=0, journal=[])
         object.__setattr__(self, "view", SongView(self))
 
     @property
@@ -83,12 +83,17 @@ class Song(Obj):
             self.fire("tempo")
 
     def begin_undo_step(self):
+        self.journal.append("begin_undo_step")
         object.__setattr__(self, "_undo_open", self._undo_open + 1)
 
     def end_undo_step(self):
+        self.journal.append("end_undo_step")
         object.__setattr__(self, "_undo_open", self._undo_open - 1)
         if not self._undo_open:
             object.__setattr__(self, "undo_steps", self.undo_steps + 1)
+
+    def undo(self):
+        self.journal.append("undo")
 
 
 class SongView(Obj):
@@ -142,7 +147,13 @@ class Device(Obj):
 class DeviceParameter(Obj):
     def __init__(self, parent, name, lo, hi, value, items=None):
         super().__init__(parent, name=name, min=float(lo), max=float(hi), _value=float(value),
-                         is_quantized=items is not None, _items=items)
+                         is_quantized=items is not None, _items=items, gestures=[])
+
+    def begin_gesture(self):
+        self.gestures.append("begin")
+
+    def end_gesture(self):
+        self.gestures.append("end")
 
     @property
     def value(self):

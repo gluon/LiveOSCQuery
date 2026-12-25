@@ -14,6 +14,18 @@ listener only reads, or marks the structure to read again.
 Addresses come stamped with the generation of the tree the server had; the
 model translates them to the current tree.
 
+A gesture holds an undo step of Live: a parameter's begin_gesture opens one,
+so that what is written meanwhile is taken back by one Undo, and the step is
+closed when the last gesture open ends (several at once share it). Writes
+without a gesture are applied as before. begin_gesture and end_gesture still
+reach Live. The step is closed too before any other function is called
+(undo among them), before a clip's notes are written (they have a step of
+their own), when the script disconnects, and when the parameters of every
+gesture open have left the tree. A gesture with no write for GESTURE_IDLE
+seconds is ended by the script, with end_gesture in Live: a client that went
+away does not leave the step open. A client's own begin_undo_step and
+end_undo_step are functions as any other.
+
 What is listened or polled is kept on the model's nodes, by property name:
 a node that moves in the tree carries it along, and nothing is kept per
 address.
@@ -41,6 +53,8 @@ READ_BUDGET = 0.004         # seconds of reading per tick
 LISTEN_BUDGET = 0.004       # seconds of adding and removing listeners per tick
 POLL_BUDGET = 0.004         # seconds of polling per Live tick, round robin over what is polled
 LOG_LINES = 64              # listener lines logged one by one per tick; the rest summed up when done
+GESTURE_IDLE = 5.0          # seconds with no write after which the script ends a gesture
+GESTURES = ("begin_gesture", "end_gesture")
 
 
 def _fmt(values):
@@ -75,6 +89,9 @@ class LiveSide:
         self._poll_started = 0.0
         self.poll_cycles = collections.deque(maxlen=SAMPLES)    # seconds to poll everything once
         self._aliases = {}                      # (node, path, name) -> the schema's aliases of the property
+        self._gestures = {}                     # parameter's node -> [begin_gesture calls open, last write]
+        self._step = False                      # an undo step of Live opened for the gestures
+        self.clock = time.monotonic
 
     @property
     def listeners(self):
@@ -131,10 +148,19 @@ class LiveSide:
         self._listens.extend(listens)
         if self._listens:
             self._listen_some()
+        if calls:
+            # a gesture begun in this tick holds the writes of this tick, applied before the calls
+            begun = [c for c in calls if c[0].endswith("/begin_gesture")]
+            if begun:
+                calls = [c for c in calls if not c[0].endswith("/begin_gesture")]
+                for args in begun:
+                    self._call(*args)
         for args in writes.values():
             self._write(*args)
         for args in calls:
             self._call(*args)
+        if self._gestures:
+            self._idle_gestures()
         if self._reading:
             self._read()
         if poll:
@@ -170,6 +196,9 @@ class LiveSide:
                 break
 
     def disconnect(self):
+        for node in list(self._gestures):
+            self._end_gesture(node, "the script disconnects")
+        self._close_step()
         quiet = self.listening + self.polling > LOG_LINES
         for node in [n for n in self.model.nodes.values() if n.listening or n.polled]:
             self._removed(node, "the script disconnects", quiet)
@@ -300,9 +329,64 @@ class LiveSide:
             self.server.set_fresh(each, False)
 
     def _removed(self, node, why="removed from Live", quiet=True):
-        """What is listened or polled on a node that leaves the model."""
+        """What is listened or polled on a node that leaves the model, and its
+        gesture: the step closes if it held the last one."""
         for name in list(node.listening or ()) + list(node.polled or ()):
             self._stop(node, name, why, quiet)
+        if self._gestures.pop(node, None) is not None and not self._gestures:
+            self._close_step()
+
+    # -- gestures and their undo step ----------------------------------------------
+
+    def _close_step(self):
+        if not self._step:
+            return
+        self._step = False
+        try:
+            self.model.song().end_undo_step()
+        except Exception as e:
+            self.log(f"end_undo_step failed: {e!r}")
+
+    def _gesture(self, node, name):
+        """After Live took a parameter's begin_gesture or end_gesture."""
+        if name == "begin_gesture":
+            if not self._step:
+                try:
+                    self.model.song().begin_undo_step()
+                    self._step = True
+                except Exception as e:
+                    self.log(f"begin_undo_step failed: {e!r}")
+            gesture = self._gestures.setdefault(node, [0, 0.0])
+            gesture[0] += 1
+            gesture[1] = self.clock()
+            return
+        gesture = self._gestures.get(node)
+        if gesture is None:
+            return
+        gesture[0] -= 1
+        if gesture[0] <= 0:
+            del self._gestures[node]
+            if not self._gestures:
+                self._close_step()
+
+    def _end_gesture(self, node, why):
+        """The script ends a gesture left open: end_gesture in Live, once for
+        each begin_gesture it took."""
+        count = self._gestures.pop(node)[0]
+        try:
+            for _ in range(count):
+                node.obj.end_gesture()
+        except Exception as e:
+            self.log(f"end_gesture of {node.base} failed: {e!r}")
+        self.log(f"gesture on {node.base} ended by the script: {why}")
+
+    def _idle_gestures(self):
+        now = self.clock()
+        for node, (_, last) in list(self._gestures.items()):
+            if now - last >= GESTURE_IDLE:
+                self._end_gesture(node, f"no write in {GESTURE_IDLE:g} s")
+        if not self._gestures:
+            self._close_step()
 
     def _report(self, node, name, kind):
         """Read a property and give its value to the server; the value. The
@@ -378,9 +462,14 @@ class LiveSide:
         if found is None:
             return
         func = Func(*found)
+        gesture = func.name in GESTURES and func.node.cls.endswith("DeviceParameter")
+        if not gesture:
+            self._close_step()
         try:
             func.call(values, self.model)
             self.counts["calls"] += 1
+            if gesture:
+                self._gesture(func.node, func.name)
             if self.trace:
                 self.log(f"call {func.where} {_fmt(values)}")
         except Exception as e:
@@ -401,6 +490,11 @@ class LiveSide:
             self.log(f"write {address} {_fmt(write.values)} failed: no such property in Live's tree")
             return
         node, name, (kind, _, _), alias = found
+        if name == "notes" and self._step:
+            self._close_step()                  # the notes are written in an undo step of their own
+        gesture = self._gestures.get(node)
+        if gesture is not None:
+            gesture[1] = self.clock()
         if node.applied is None:
             node.applied = {}
         node.applied[name] = write.number   # before the setter: a listener reports this write
