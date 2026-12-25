@@ -55,14 +55,16 @@ three patches for Max with its own objects, nothing to install:
   console without an error; a mute changed in Live reaches the patch.
 - The whole tree of an everyday set (16 tracks, 49 devices, 64 clips) read in
   0.48 to 0.60 s.
-- The unit tests, outside Live. On Windows, outside Live, with Python 3.11.6,
-  Live's: the tests of LISTEN over UDP, and a client that closes while it
-  listens: the writes over UDP that follow still arrive.
+- In Live 12.4.17 on Windows, 2026-12-25: the script loads and serves, LISTEN
+  over UDP answers and follows, and the writes over UDP still arrive after a
+  client that listened closed.
+- The unit tests, outside Live.
 
 ## Known limits
 
-- 0.2.0 was not tried in Live on Windows, only outside Live there: 0.1.3 was
-  tried in Live, and loaded and served.
+- In Live on Windows, only LISTEN over UDP was tried among the changes above:
+  not a clip's notes, the selection, a parameter's text nor a function given a
+  Live object.
 - A stream of writes to one parameter is undone in several steps: 50 writes in
   2 s took 7 to 11 Undos to take back, and 5 to 11 between `begin_gesture` and
   `end_gesture`.

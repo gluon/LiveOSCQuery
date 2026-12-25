@@ -134,7 +134,24 @@ for the run and removed after it), from the sources of `78e2ea1`:
   tempo did not arrive; Live's side logged nothing about it. With `78e2ea1`:
   the value came from another port, and the tempo arrived, 120 to 123.
 
-In Live on Windows, 0.2.0 is not tried yet.
+## In Live, 2026-12-25: 0.2.0
+
+Julien Bayle at the PC, Live 12.4.17, Python 3.11.6 (`Windows-10-10.0.26300-SP0`
+in the log), a new set, the script's files of `c0a9f8a` downloaded from GitHub
+and copied to Remote Scripts by PowerShell. Passed for what was tried:
+
+- `LiveOSCQuery 0.2.0`, 179 containers, 1,996 properties, 651 functions, built
+  in 27 ms, `load: started in 1304 ms`, `announced LiveOSCQuery`.
+- A PowerShell client on the same PC, no Python, run twice with the same
+  result: `/oscquery/listen` on the first track's volume answered at once,
+  then after a write by another socket, both from port 52487, not 7121. The
+  client closed, the volume written 5 times 0.3 s apart, then the tempo: read
+  over HTTP, the tempo had gone from 120 to 123 and the volume was the last
+  written, 0.6.
+
+Not tried in Live on Windows: a clip's notes, the selection, a parameter's
+text, a function given a Live object, a value received over the WebSocket,
+`settings.json`, the OSCQuery Inspector.
 
 ## The checks
 

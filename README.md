@@ -131,9 +131,10 @@ serves, and from a Mac of the same network it is found by name, read over
 HTTP and written over OSC. Not yet checked on Windows: a value changed in
 Live received by a client over the WebSocket, `settings.json`, and the
 OSCQuery Inspector connected to a Live on Windows
-([docs/checks/windows.md](docs/checks/windows.md)). 0.2.0 is not yet tried
-in Live on Windows; outside Live, on Windows with Python 3.11.6, Live's, its
-tests pass and LISTEN over UDP keeps taking writes after a client closed.
+([docs/checks/windows.md](docs/checks/windows.md)). 0.2.0
+loads and serves there too (2026-12-25): LISTEN over UDP answers and follows,
+and writes over UDP still arrive after a client that listened closed. Its
+other changes were tried in Live on macOS only.
 
 Live's Python on Windows has no `ctypes`, which the bundled `ifaddr` needs
 to list the network interfaces, and up to 0.1.2 the script did not start
@@ -615,8 +616,8 @@ round of polling 139,758 properties of that set took 9.1 s.
   not yet checked on Windows: a value changed in Live received by a client
   over the WebSocket, `settings.json`, and the OSCQuery Inspector connected
   to a Live on Windows
-  ([docs/checks/windows.md](docs/checks/windows.md)). 0.2.0 is tried on
-  Windows outside Live only, with Python 3.11.6, Live's. Live's Python on
+  ([docs/checks/windows.md](docs/checks/windows.md)). Of the changes of
+  0.2.0, only LISTEN over UDP is tried in Live there. Live's Python on
   Windows has no `ctypes`: the addresses to announce on are read through
   `socket` there, and the interfaces in the log are named after their
   address. An announcement that fails does not stop the server: it answers
@@ -775,7 +776,8 @@ says in one line that Live 12.0 is too old.
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
   from a Mac of the same network it is found by name over mDNS, its tempo
-  read over HTTP and written over OSC on UDP, the change seen in Live
+  read over HTTP and written over OSC on UDP, the change seen in Live. With
+  0.2.0, LISTEN over UDP, also after a client that listened closed
   ([docs/checks/windows.md](docs/checks/windows.md)).
 - A preset recall from the OSCQuery Inspector over UDP: 4,814 values
   captured, then written back twice, each write applied or refused by Live
@@ -800,10 +802,9 @@ in Live.
 - A large set: the whole tree of a set of 1.35 million leaves is read in
   about 10 s. A work build of the ossia package refused it; the package of
   Max's Package Manager was not tried on it ([Limits](#limits)).
-- 0.2.0 in Live on Windows: not tried. Outside Live, on Windows with Python
-  3.11.6, its tests pass; with 0.2.0 before `78e2ea1`, a LISTEN client that
-  closed ended every write over UDP there
-  ([docs/checks/windows.md](docs/checks/windows.md)).
+- The changes of 0.2.0 other than LISTEN over UDP, in Live on Windows: a
+  clip's notes, the selection, a parameter's text, functions given a Live
+  object.
 - Which version of the `ossia` package the Max checks of 2026-11-22 and
   2026-12-24 used: not established. "Max 9 with the `ossia` package" above
   rests on them and on the work build of 2026-12-21.
