@@ -155,6 +155,53 @@ class Examples(unittest.TestCase):
                 with urllib.request.urlopen(f"http://127.0.0.1:7120{address}?VALUE", timeout=5) as answer:
                     self.assertIn("VALUE", json.load(answer))
 
+    def test_the_native_patches_name_addresses_that_exist(self):
+        with open(os.path.join(ROOT, "app", "lom_table.json"), encoding="utf-8") as f:
+            classes = json.load(f)["classes"]
+        with open(os.path.join(EXAMPLES, "max", "live_native_mixer.maxpat"), encoding="utf-8") as f:
+            texts = [b["box"].get("text", "") for b in json.load(f)["patcher"]["boxes"]]
+        written = {t.split()[1] for t in texts if t.startswith("prepend /")}
+        heard = {m.split()[1] for t in texts if t.startswith("/oscquery/listen") for m in t.split(", ")}
+        self.assertEqual(written, heard)
+        self.assertEqual(sorted(next(t for t in texts if t.startswith("route ")).split()[1:]), sorted(heard))
+        for address in heard:
+            address = re.sub("^/tracks/[34]/", "/tracks/1/", address)       # the fake set has two tracks
+            with self.subTest(address), \
+                    urllib.request.urlopen(f"http://127.0.0.1:7120{address}?VALUE", timeout=5) as answer:
+                self.assertIn("VALUE", json.load(answer))
+        for address in [t for t in texts if t.startswith("/live/")]:
+            with self.subTest(address):
+                owner = classes["Scene.Scene" if "/scenes/" in address else "Song.Song"]
+                self.assertEqual(owner["functions"][address.rsplit("/", 1)[1]]["parameters"]["required"], [])
+
+    def test_the_patches_find_their_scripts_and_their_ports(self):
+        for name in ("live_selected_device", "live_clip_notes"):
+            with self.subTest(name), open(os.path.join(EXAMPLES, "max", name + ".maxpat"), encoding="utf-8") as f:
+                texts = [b["box"].get("text", "") for b in json.load(f)["patcher"]["boxes"]]
+                script = next(t for t in texts if t.startswith("js ")).split()
+                self.assertTrue(os.path.isfile(os.path.join(EXAMPLES, "max", script[1])))
+                self.assertIn(f"udpreceive {script[2]}", texts)
+
+
+class TextInMessageBoxes(unittest.TestCase):
+    """What the two scripts show goes to message boxes: a text with a space, or a word
+    that reads as a number, is shown there in quotes, `"38.6" Hz`. Seen in Max 9.2.1
+    on 2026-12-25; no-break spaces make it one word that is no number, `38.6 Hz`."""
+
+    def script(self, name):
+        with open(os.path.join(EXAMPLES, "max", name), encoding="utf-8") as f:
+            return f.read()
+
+    def test_the_parameter_text_goes_out_as_one_word(self):
+        show = re.search(r"function show\(i, what, text\) \{.*?\n\}", self.script("live_selected_device.js"), re.S).group()
+        self.assertIn('outlet(1, i, what, String(text).replace(/ /g, "\\u00a0"))', show)
+        self.assertNotIn("split(", show)
+
+    def test_the_clip_messages_go_out_as_one_word(self):
+        code = self.script("live_clip_notes.js")
+        self.assertIn('outlet(1, String(text).replace(/ /g, "\\u00a0"));', code)
+        self.assertEqual(code.count("outlet(1,"), 1)            # only in say()
+
 
 if __name__ == "__main__":
     unittest.main()

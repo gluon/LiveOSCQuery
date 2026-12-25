@@ -65,8 +65,11 @@ and is kept.
 
 ## Known limits
 
-- The whole tree of a very large set takes about 10 s to read, and Max's
-  `ossia` client refuses a tree over 256 MiB.
+- The whole tree of a very large set takes about 10 s to read. On it,
+  a work build of the ossia package, with Max 9.2.1, refused a tree of
+  268.8 MB on 2026-12-21;
+  the `ossia` package of Max's Package Manager was not tried on a tree of
+  that size.
 - A recall much larger than a few thousand values can still fill the UDP
   buffer: send it over the WebSocket, or pace it.
 - Windows: not yet run in Live.

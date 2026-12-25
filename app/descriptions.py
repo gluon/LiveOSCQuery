@@ -5,8 +5,9 @@ and the DESCRIPTION of those that take arguments.
 
 Live names most arguments arg2, arg3. A function published with required
 arguments carries a DESCRIPTION written here, which names them in order, with
-their units. Optional arguments are not published: Live's defaults apply, and
-the description says what the default does where it matters. A function with
+their units; a Live object is given by its address in the tree. Optional
+arguments are taken if sent, else Live's defaults apply: DEFAULTS says what
+the default does. A function with
 required arguments and no description here is not published
 (tests/test_functions.py fails on it).
 
@@ -17,16 +18,17 @@ app/lom_table.json.
 """
 
 RETURN_ONLY = {
-    "Clip.Clip": {"get_all_notes_extended", "get_selected_notes", "get_selected_notes_extended",
+    "Clip.Clip": {"automation_envelope", "get_all_notes_extended", "get_selected_notes", "get_selected_notes_extended",
                   "beat_to_sample_time", "sample_to_beat_time", "seconds_to_sample_time", "note_number_to_name"},
     "Sample.Sample": {"beat_to_sample_time", "sample_to_beat_time", "gain_display_string"},
     "DeviceParameter.DeviceParameter": {"str_for_value"},
+    "MaxDevice.MaxDevice": {"get_bank_count", "get_bank_name", "get_bank_parameters", "get_value_item_icons"},
     "SimplerDevice.SimplerDevice": {"guess_playback_length"},
     "Song.Song": {"get_beats_loop_length", "get_beats_loop_start", "get_current_beats_song_time",
                   "get_current_smpte_song_time", "is_cue_point_selected"},
     # on classes the phase 2 set did not hold
-    "WavetableDevice.WavetableDevice": {"get_modulation_target_parameter_name", "get_modulation_value"},
-    "MaxDevice.MaxDevice": {"get_bank_count", "get_bank_name", "get_bank_parameters"},
+    "WavetableDevice.WavetableDevice": {"get_modulation_target_parameter_name", "get_modulation_value",
+                                        "is_parameter_modulatable"},
     "PluginDevice.PluginDevice": {"get_parameter_names"},
 }
 
@@ -67,6 +69,15 @@ DESCRIPTIONS = {
     # Device, RackDevice, SimplerDevice, Sample
     "store_chosen_bank": "identifier of the control surface script, then index of the parameter bank it selected",
     "copy_pad": "note number of the source drum pad, then of the destination drum pad, 0 to 127",
+    # A Live object, by its address. On every clip slot and clip: short, the tree holds one per object
+    "select_device": "address of the device to select; then, optional, false not to appoint it",
+    "duplicate_clip_to": "address of the clip slot to copy the clip into, its clip replaced",
+    "delete_clip": "address of the clip of this track to delete",
+    "clear_envelope": "address of the device parameter whose envelope is cleared",
+    "create_automation_envelope": "address of the device parameter to give an envelope",
+    "select_envelope_parameter": "address of the device parameter whose envelope is shown",
+    "export_to_clip_slot": "address of the empty clip slot the Looper's content goes into",
+    "add_parameter_to_modulation_matrix": "address of the device parameter, not a pitch, to add to the matrix",
     "warp_as": "length in beats to warp the region between the start and end markers to",
     "insert_slice": "time of the new slice point, in sample frames",
     "move_slice": "time of the slice point to move, then its new time, in sample frames",
@@ -86,6 +97,7 @@ DEFAULTS = {
     "trigger_session_record": "no fixed record length",
     "capture_midi": "into Session or Arrangement, whichever is shown",
     "capture_and_insert_scene": "every playing clip",
+    "select_device": "the device is appointed to the control surface",
 }
 
 

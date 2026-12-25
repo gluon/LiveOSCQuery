@@ -12,16 +12,23 @@ leaves are:
   except a device parameter's value (its min and max) and the song's tempo
   (20 to 999, as Live refuses the rest);
 - its functions whose required arguments are none, or up to four of one type
-  among int, float, str and bool: ACCESS 2, called when written, with Live's
-  defaults for their optional arguments. Those that only return a value are
-  not published, and those with required arguments carry the DESCRIPTION of
-  app/descriptions.py. Live's docstrings are not published.
+  among int, float, str and bool, or one Live object: ACCESS 2, called when
+  written. A Live object is given by its address in the tree, a string
+  ("/live/tracks/0/devices/1"). Optional arguments are taken if sent, of the
+  same types, else Live's defaults apply. Those that only return a value
+  are not published, and those with required arguments carry the
+  DESCRIPTION of app/descriptions.py. Live's docstrings are not published.
 
 Its children are the Live objects its properties hold, single (child:) or in
 lists (list:), when the object's canonical_parent is the owner. An object
 is published once: a list that repeats objects already published
-(visible_tracks) is not followed. References to objects published elsewhere
-(the selected track, a parameter's canonical_parent) are not published.
+(visible_tracks) is not followed. A reference to an object published
+elsewhere (the selected track, the detail clip, a track's selected device)
+is a string leaf holding that object's address, "/live/tracks/3", empty when
+it holds nothing or an object the tree does not publish; written with an
+address where Live lets it be set, and read again after every change of the
+tree, so that an object that moved is told at its new address. A
+parameter's canonical_parent is not published.
 
 The structure follows Live: a listener on every list and every single child
 that Live can observe marks it, and at the next tick the model compares the
@@ -44,6 +51,13 @@ hundreds of thousands of leaves then gives Python's garbage collector tens
 of thousands of objects to walk, not a million: a full collection, which
 holds the GIL and Live with it, stays short.
 
+Beside Live's properties and functions, a class may have leaves of this
+project (Model._extras(), OWN_FUNCTIONS): a MIDI clip's notes as one JSON
+string, and add_note; a device parameter's value_text, as Live shows the
+value, and value_items, the names of a quantized parameter's values. An extra is read, written and followed through Live's own API by
+functions of its own; one read only on demand (lazy) is published without
+its value, never read with the tree, and read when its own address is.
+
 Beside it, at the root, the common schema of the DAW servers (app/schema.py):
 each batch carries the schema's leaves, containers and renames of the objects
 it has, derived from the object model's.
@@ -54,13 +68,14 @@ Everything here runs on Live's thread.
 from __future__ import annotations
 
 import collections
+import json
 import re
 import time
 import traceback
 
-from . import schema
+from . import notes, schema
 from .descriptions import describe, return_only
-from .introspect import class_name, is_lom, load, same
+from .introspect import class_name, is_lom, load, parse_signature, same
 
 SCALAR_KINDS = {bool: "Toggle", int: "Int", float: "Float", str: "Str"}
 NAME = " name"              # the relation of a name's listener in Model.dirty: no list or child is called so
@@ -71,6 +86,11 @@ RANGES = {("Song.Song", "tempo"): (20.0, 999.0),
           # (tempo_enabled says which); a value it reports outside the range is published as it is
           ("Scene.Scene", "tempo"): (20.0, 999.0)}
 NOT_PROPERTIES = {"canonical_parent"}
+# References app/lom_table.json saw only empty when it was built, as Live had nothing selected
+# there: the others are the properties it read as "ref:<class>"
+REFERENCES = {("Song.Song.View", "selected_chain"), ("Song.Song.View", "selected_parameter"),
+              ("Song.Song.View", "mod_mapping_device"), ("Song.Song.View", "mod_mapping_parameter"),
+              ("Track.Track", "group_track")}
 
 # A property Live publishes as settable and refuses to set unless something else holds. The
 # guard is read when the property is published: a write a client could not make must not be
@@ -120,22 +140,54 @@ STEPS[5] = STEPS[4] | {"scenes"}
 STEPS[6] = None
 
 
+# Argument types of the table that are Live objects of the tree, given by their address. A
+# LomObject is any of them (Song.move_device's target).
+OBJECT_TYPES = {"Device.Device", "DeviceParameter.DeviceParameter", "Clip.Clip", "ClipSlot", "ClipSlot.ClipSlot",
+                "LomObject.LomObject"}
+OBJECT = "object"           # the cast of an argument given as an address
+
+
+def _cast(type_name):
+    if type_name in OBJECT_TYPES:
+        return "Str", OBJECT
+    return ARG_KINDS.get(type_name)
+
+
+def _optional(info, required):
+    """The optional arguments of a function: those of its signature, or of
+    the overload Live documents with the same required arguments and the
+    most optional ones (ClipSlot.fire)."""
+    best = info["parameters"]["optional"]
+    for line in (info.get("doc") or "").splitlines():
+        other = parse_signature(line)
+        if other and [t for t, _, _ in other["required"]] == required and len(other["optional"]) > len(best):
+            best = other["optional"]
+    return best
+
+
 def function_shape(info):
-    """(kind, number of required arguments, cast) of a function of the table
-    that can be published, or why it cannot."""
+    """(kind, number of required arguments, casts) of a function of the table
+    that can be published, or why it cannot. `casts`, one per argument it
+    takes, required then optional: int, float, str, bool, or OBJECT."""
     params = info.get("parameters")
     if params is None:
         return "function without a signature"
-    required = params["required"]
+    required = [t for t, _, _ in params["required"]]
+    casts = []
+    for t, _, _ in _optional(info, required):
+        found = _cast(t)
+        if found is None:
+            break                   # the optional arguments it can take stop at the first it cannot
+        casts.append(found[1])
     if not required:
-        return "Pulse", 0, None
-    types = {t for t, _, _ in required}
-    if len(types) != 1 or len(required) > 4 or next(iter(types)) not in ARG_KINDS:
+        return "Pulse", 0, tuple(casts)
+    found = [_cast(t) for t in required]
+    if None in found or len({k for k, _ in found}) != 1 or len(required) > 4:
         return "function with arguments of several or unsupported types"
-    kind, cast = ARG_KINDS[next(iter(types))]
+    kind = found[0][0]
     if kind in ("Str", "Toggle") and len(required) > 1:
         return "function with several string or bool arguments"
-    return kind, len(required), cast
+    return kind, len(required), tuple(c for _, c in found) + tuple(casts)
 
 
 class Prop:
@@ -186,12 +238,75 @@ class Func:
     def where(self):
         return f"{self.node.cls.split('.')[-1]}.{self.name}()"
 
-    def call(self, values):
-        args = [self.cast(v) for v in values] if self.kind != "Pulse" else []
+    def call(self, values, model=None):
+        """Call it with the arguments sent: the required ones, then as many of
+        the optional ones as were sent. A Live object is given by its address."""
+        casts = self.cast
+        if not self.size <= len(values) <= len(casts):
+            raise TypeError(f"takes {self.size}" + (f" to {len(casts)}" if len(casts) > self.size else "")
+                            + f" argument(s), {len(values)} sent")
+        args = []
+        for cast, value in zip(casts, values):
+            if cast is OBJECT:
+                if not isinstance(value, str) or model is None:
+                    raise TypeError(f"{value!r}: a Live object is given by its address, a string")
+                found = model.object_at(value)
+                if found is None:
+                    raise ValueError("an empty address names no object")
+                args.append(found)
+            elif cast is bool and isinstance(value, str):
+                raise TypeError(f"{value!r} is no bool")
+            else:
+                args.append(cast(value))
+        own = OWN_FUNCTIONS.get((self.node.cls, self.name))
+        if own is not None:
+            return own[5](self.node, args)
         return getattr(self.node.obj, self.name)(*args)
 
 
+class Extra:
+    """A leaf of this project beside a Live object's properties. It stands
+    where a property's kind stands in a node's layout, so that read(), the
+    listeners and the writes of Live's side find it. `follows`: the Live
+    property whose listener tells it changed, None to poll it; `lazy`: read
+    on demand only, never with the tree; `applies(obj)`: whether the object
+    has it, read when the object is published. Like Live's properties, it
+    carries no DESCRIPTION: on every parameter of a large set, one would
+    make the tree heavier by a tenth (tools/measure_tree.py)."""
+
+    __slots__ = ("name", "kind", "settable", "follows", "lazy", "applies", "reader", "writer", "description")
+
+    def __init__(self, name, kind, settable, follows, lazy, applies, reader, writer=None, description=""):
+        self.name, self.kind, self.settable, self.follows, self.lazy = name, kind, settable, follows, lazy
+        self.applies, self.reader, self.writer, self.description = applies, reader, writer, description
+
+    def read(self, node):
+        return self.reader(node)
+
+    def write(self, node, value):
+        self.writer(node, value)
+
+
+def observed(node, name):
+    """The Live property whose listener follows `name` on the node."""
+    kind = node.props[name][0]
+    return kind.follows if kind.__class__ is Extra else name
+
+
+# A function of this project on a class of Live's: (class, name) -> (kind, number of arguments,
+# cast, description, applies(obj), call(node, values))
+OWN_FUNCTIONS = {
+    ("Clip.Clip", "add_note"): (
+        "Float", 5, float, "pitch (0 to 127), start time in beats, duration in beats, velocity (0 to 127), "
+        "mute (0 or 1): one note added to the clip, the others kept",
+        lambda obj: bool(getattr(obj, "is_midi_clip", False)),
+        lambda node, values: notes.add_note(node.obj, values)),
+}
+
+
 def read(node, name, kind):
+    if kind.__class__ is Extra:
+        return kind.read(node)
     value = getattr(node.obj, name)
     if kind in ("Toggle", "Str", "Menu"):       # a Menu reads as the name Live reports
         return value
@@ -295,6 +410,77 @@ class Model:
         self._described = []        # nodes whose name changed since the last batch
         self.props = Views(self, False)
         self.funcs = Views(self, True)
+        self.extras = self._extras()  # class -> [Extra]
+        self.refs = {(cls, prop) for cls, entry in self.table.items() for prop, types in entry.get("read", {}).items()
+                     if prop not in NOT_PROPERTIES and any(t.startswith("ref:") for t in types)} | REFERENCES
+        self.ref_extras = {}        # (class, property) -> its Extra, shared by the layouts
+        self.ref_nodes = set()      # the nodes that publish a reference: read again after each batch
+
+    def address_of(self, obj):
+        """The address of a Live object in the tree; "" for None or an object
+        the tree does not publish."""
+        if obj is None:
+            return ""
+        try:
+            return self.ptrs.get(obj._live_ptr, "")
+        except AttributeError:
+            return ""
+
+    def object_at(self, address):
+        """The Live object at `address`, for a write of a reference; None for
+        ""; ValueError for an address that names no object of the tree."""
+        if address == "":
+            return None
+        path = "/" + str(address).strip("/")
+        node = self.nodes.get(path)
+        if node is None:
+            raise ValueError(f"{address!r} is no object of the tree")
+        return node.obj
+
+    def _reference(self, cls, prop, info):
+        """The Extra of a reference."""
+        key = (cls, prop)
+        extra = self.ref_extras.get(key)
+        if extra is None:
+            def reader(node):
+                return self.address_of(getattr(node.obj, prop))
+
+            def writer(node, value):
+                setattr(node.obj, prop, self.object_at(value))
+            extra = self.ref_extras[key] = Extra(
+                prop, "Str", bool(info.get("set")), prop if info.get("observe") else None, False,
+                lambda obj: True, reader, writer)
+        return extra
+
+    def references(self):
+        """(node, name, Extra) of every reference published."""
+        for node in list(self.ref_nodes):
+            if self.nodes.get(node.path) is not node:
+                self.ref_nodes.discard(node)
+                continue
+            for name, (kind, _, _) in node.props.items():
+                if kind.__class__ is Extra and (node.cls, name) in self.refs:
+                    yield node, name, kind
+
+    def _extras(self):
+        """The leaves of this project, per class of Live's."""
+        def notes_write(node, value):
+            notes.write(self.song(), node.obj, value)
+        def value_text(node):
+            obj = node.obj
+            return str(obj.str_for_value(obj.value))
+
+        def value_items(node):
+            return json.dumps([str(i) for i in node.obj.value_items], ensure_ascii=False)
+        return {
+            "DeviceParameter.DeviceParameter": [
+                Extra("value_text", "Str", False, "value", True, lambda obj: True, value_text),
+                Extra("value_items", "Str", False, None, True, lambda obj: bool(getattr(obj, "is_quantized", False)),
+                      value_items)],
+            "Clip.Clip": [Extra(
+                "notes", "Str", True, "notes", True, lambda obj: bool(getattr(obj, "is_midi_clip", False)),
+                lambda node: notes.read(node.obj), notes_write)],
+        }
 
     # -- finding -----------------------------------------------------------------
 
@@ -350,6 +536,9 @@ class Model:
                         left_out["function with arguments and no description written here"] += 1
                         continue
                 specs[func] = (kind, size, cast, description)
+            for (owner, func), (kind, size, cast, description, _, _) in OWN_FUNCTIONS.items():
+                if owner == cls:
+                    specs[func] = (kind, size, (cast,) * size, description)
             found = self.class_functions[cls] = (specs, left_out)
         return found
 
@@ -386,6 +575,12 @@ class Model:
                 self.unpublished["property raises when read"] += 1
                 continue
             kind = SCALAR_KINDS.get(type(value))
+            if kind is None and (cls, prop) in self.refs and (value is None or is_lom(value)):
+                extra = self._reference(cls, prop, info)
+                published.append((prop, extra))
+                values.append(self.address_of(value))
+                self.ref_nodes.add(node)
+                continue
             if kind is not None:
                 if (cls, prop) in RANGES:
                     ranged = (prop,) + RANGES[(cls, prop)]
@@ -403,6 +598,16 @@ class Model:
                     singles.append((prop, value, info))
                 elif hasattr(value, "__len__") and hasattr(value, "__getitem__") and not isinstance(value, str):
                     lists.append((prop, value, info))
+        for extra in self.extras.get(cls, ()):
+            try:
+                if not extra.applies(obj):
+                    continue
+                value = None if extra.lazy else extra.read(node)
+            except Exception:
+                self.unpublished["property raises when read"] += 1
+                continue
+            published.append((extra.name, extra))
+            values.append(value)
         # what Live refuses to set on this object, in the key: two tracks of the same class
         # differ when one holds a rack and the other does not, so they cannot share a layout
         refused = tuple(sorted((prop, bool(_takes_a_write(cls, prop, path, obj)))
@@ -412,7 +617,8 @@ class Model:
         if layout is None:
             properties, takes = entry["properties"], dict(refused)
             layout = self.layouts[key] = {
-                prop: (kind, properties[prop]["set"] and takes.get(prop, True), properties[prop]["observe"])
+                prop: (kind, kind.settable, kind.follows is not None) if kind.__class__ is Extra else
+                (kind, properties[prop]["set"] and takes.get(prop, True), properties[prop]["observe"])
                 for prop, kind in published}
         node.props = layout
         self.property_count += len(layout)
@@ -670,8 +876,12 @@ class Model:
             base = node.base
             self._describe(node, descriptions)
             for (name, (kind, settable, _)), value in zip(node.props.items(), values):
+                if kind.__class__ is Extra:
+                    leaves.append((f"{base}/{name}", kind.kind, not settable, False, 1, None, None,
+                                   kind.description, value, None, "", kind.lazy))
+                    continue
                 lo, hi = ranged[1:] if ranged is not None and ranged[0] == name else (None, None)
-                # address, kind, read-only, function, size, min, max, description, value, values, unit
+                # address, kind, read-only, function, size, min, max, description, value, values, unit[, lazy]
                 leaves.append((f"{base}/{name}", kind, not settable, False, 1, lo, hi, "", value,
                                self.enums.get((node.cls, name)), ""))
                 for alias in schema.aliases(node, name):
@@ -682,6 +892,9 @@ class Model:
                     leaves.append((alias.address, alias.kind, alias.readonly or not settable, False, 1,
                                    alias.lo, alias.hi, alias.description, shown, None, alias.unit))
             for name, (kind, size, _, description) in self.functions_of(node.cls).items():
+                own = OWN_FUNCTIONS.get((node.cls, name))
+                if own is not None and not own[4](node.obj):
+                    continue
                 leaves.append((f"{base}/{name}", kind, False, True, size or 1, None, None, description, None, None, ""))
             if node.cls == "Track.Track":
                 leaves.extend(schema.guid_leaves(node, self.guids))

@@ -34,7 +34,7 @@ import queue
 import time
 
 from . import schema
-from .lom import Func, read
+from .lom import Extra, Func, observed, read
 
 SAMPLES = 4096
 READ_BUDGET = 0.004         # seconds of reading per tick
@@ -44,7 +44,8 @@ LOG_LINES = 64              # listener lines logged one by one per tick; the res
 
 
 def _fmt(values):
-    return " ".join(f"{v:g}" if isinstance(v, float) else str(v) for v in values)
+    text = " ".join(f"{v:g}" if isinstance(v, float) else str(v) for v in values)
+    return text if len(text) <= 120 else f"{text[:100]}... ({len(text)} characters)"
 
 
 _UNREAD = object()
@@ -142,12 +143,22 @@ class LiveSide:
         if batch is not None:
             self.tree_times.append((len(batch["descriptions"]), 0.0))
             self.server.apply_tree(batch)
+            self._references()
         if self._logged > LOG_LINES and not self._burst_quiet:
             self._quiet += self._logged - LOG_LINES
         if self._quiet and not self._listens:
             self.log(f"{self._quiet} listener changes (listeners added or removed, polling started or "
                      f"stopped) not listed one by one, done in {time.perf_counter() - self._listens_started:.2f} s")
             self._quiet = 0
+
+    def _references(self):
+        """Every reference read again after a batch: an object that moved or
+        left changes the address it holds, and Live tells no listener of it."""
+        for node, name, kind in self.model.references():
+            try:
+                self._send(node, name, read(node, name, kind))
+            except Exception:
+                continue
 
     def _listen_some(self):
         deadline = time.perf_counter() + LISTEN_BUDGET
@@ -214,7 +225,7 @@ class LiveSide:
             start = time.perf_counter()
             callback = functools.partial(self._report, node, name, kind)
             try:
-                getattr(node.obj, f"add_{name}_listener")(callback)
+                getattr(node.obj, f"add_{observed(node, name)}_listener")(callback)
             except Exception as e:
                 self._say(f"listener on {address} not added: {e!r}")
                 return
@@ -263,7 +274,7 @@ class LiveSide:
             if not node.listening:
                 node.listening = None
             try:
-                getattr(node.obj, f"remove_{name}_listener")(callback)
+                getattr(node.obj, f"remove_{observed(node, name)}_listener")(callback)
             except Exception:
                 pass                # the object is gone, with its listeners
             self.listening -= 1
@@ -368,7 +379,7 @@ class LiveSide:
             return
         func = Func(*found)
         try:
-            func.call(values)
+            func.call(values, self.model)
             self.counts["calls"] += 1
             if self.trace:
                 self.log(f"call {func.where} {_fmt(values)}")
@@ -411,6 +422,8 @@ class LiveSide:
                 pass
             elif alias is not None and alias.conv is schema.DB and schema.DB.silence(wanted):
                 node.obj.value = node.obj.min           # silence: the parameter at its minimum
+            elif kind.__class__ is Extra:
+                kind.write(node, target)
             else:
                 setattr(node.obj, name, target)
         except Exception as e:

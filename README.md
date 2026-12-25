@@ -12,10 +12,10 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
-Start from an [example](examples/README.md): a mixer in one web page, a patch
+Start from an [example](examples/README.md): a mixer in one web page, patches
 for Max, a fade in Python.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.1.4,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.2.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
@@ -108,7 +108,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.1.4
+LiveOSCQuery: LiveOSCQuery 0.2.0
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
@@ -131,7 +131,10 @@ serves, and from a Mac of the same network it is found by name, read over
 HTTP and written over OSC. Not yet checked on Windows: a value changed in
 Live received by a client over the WebSocket, `settings.json`, and the
 OSCQuery Inspector connected to a Live on Windows
-([docs/checks/windows.md](docs/checks/windows.md)).
+([docs/checks/windows.md](docs/checks/windows.md)). 0.2.0
+loads and serves there too (2026-12-25): LISTEN over UDP answers and follows,
+and writes over UDP still arrive after a client that listened closed. Its
+other changes were tried in Live on macOS only.
 
 Live's Python on Windows has no `ctypes`, which the bundled `ifaddr` needs
 to list the network interfaces, and up to 0.1.2 the script did not start
@@ -243,7 +246,9 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
   its range and its value. It sends `LISTEN` on the WebSocket for the
   addresses it wants, and from then on receives each change of those, and
   of nothing else. It writes a value as an OSC message, over UDP to port
-  7121 or on the WebSocket; writing a function's address calls it.
+  7121 or on the WebSocket; writing a function's address calls it. A client
+  with no WebSocket, a plain OSC tool, subscribes over UDP instead
+  ([LISTEN over UDP](#a-plain-osc-client-listen-over-udp)).
 - **Live's side.** A listener is added in Live only while a client listens to
   that property, and removed when the last one stops. A property Live cannot
   watch is read again at Live's tick instead. A write is applied on Live's
@@ -345,6 +350,54 @@ table, and where Live differs from the schema, is in
 | `/live/scenes/0`, … | the scenes |
 | `/live/view`, `/live/groove_pool` | the song's view and its groove pool |
 
+**A MIDI clip's notes**, at `/live/tracks/0/clip_slots/0/clip/notes`: one
+JSON string, `{"notes": [...]}`, each note with the fields of Max's
+`get_notes_extended` (`note_id`, `pitch`, `start_time`, `duration`,
+`velocity`, `mute`, `probability`, `velocity_deviation`,
+`release_velocity`). It is read only by a `GET` of that address, never with
+the tree: the tree shows the leaf without its value. Writing it replaces
+every note of the clip, all or nothing, in one undo step in Live; `note_id`
+is ignored, Live gives the notes new ones, and only `pitch`, `start_time`
+and `duration` are required. A document that is not JSON, or a note out of
+its range, changes nothing and is said in Live's log. For tools without
+JSON, `/live/tracks/0/clip_slots/0/clip/add_note` takes `pitch start_time
+duration velocity mute` and adds one note. A large clip is read over HTTP
+and written over the WebSocket: over UDP, a datagram holds 9,216 bytes at
+most from a Mac, about 58 notes (measured: 60 notes make 9,352 bytes).
+
+```bash
+curl -s "http://127.0.0.1:7120/live/tracks/0/clip_slots/0/clip/notes?VALUE"
+oscsend 127.0.0.1 7121 /live/tracks/0/clip_slots/0/clip/add_note fffff 60 0 1 100 0
+```
+
+**A device parameter's text**: `/live/tracks/0/devices/0/parameters/3/value_text`
+is the value as Live shows it, `1.20 kHz`, and follows the value: a client
+that listens to it receives the new text at each change. `value_items`, on a
+quantized parameter only, is the names of its values as a JSON array,
+`["Low", "High", "Band", "Notch"]`. Both are read only by a `GET` of their
+address, never with the tree, and are read only.
+
+```bash
+curl -s "http://127.0.0.1:7120/live/tracks/0/devices/0/parameters/3/value_text?VALUE"
+```
+
+**The selection, and every reference to another object**, is the address
+of that object: `/live/view/selected_track` reads `/live/tracks/3`, an empty
+string when nothing is selected. `selected_scene`, `detail_clip`,
+`highlighted_clip_slot`, `selected_chain`, `selected_parameter` under
+`/live/view`, and `/live/tracks/0/view/selected_device`, likewise. A client
+that listens receives the new address when the selection changes in Live,
+and also when the selected object moves (a track inserted before it); write
+an address to select its object, where Live lets it be set
+(`selected_parameter` and a track's `selected_device` are read only: select a
+device with `select_device`). An address that names no object of the tree
+changes nothing and is said in Live's log; so is an object of the tree that
+Live does not publish here, which reads as an empty string.
+
+```bash
+oscsend 127.0.0.1 7121 /live/view/selected_track s /live/tracks/2
+```
+
 Below a track of `/live`: its properties (`arm`, `mute`, `solo`, `color`,
 `name`, the routings), its functions, and `/live/tracks/0/clip_slots/0/…`,
 `/live/tracks/0/devices/0/…`, `/live/tracks/0/mixer_device/…`. A device's
@@ -379,7 +432,7 @@ curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
 ## Connecting to it
 
 [`examples/`](examples/README.md), in the repository, holds small programs to
-open and change: a mixer in one web page, a patch for Max, and a fade in
+open and change: a mixer in one web page, patches for Max, and a fade in
 Python with nothing to install.
 
 ### The OSCQuery Inspector
@@ -455,6 +508,54 @@ the same port carries `LISTEN` and the values, and writes go over OSC to port
 7121. The extensions it declares in `HOST_INFO` are listed under Deviations
 and extensions; a client that uses none of them loses nothing but those.
 
+### A plain OSC client: LISTEN over UDP
+
+A tool that sends and receives OSC over UDP, with no WebSocket (a Max patch
+with `udpsend` and `udpreceive`, a controller app, a script), subscribes to
+an address by sending, to port 7121:
+
+```
+/oscquery/listen  <address> <port>
+/oscquery/ignore  <address> <port>
+```
+
+`<address>` is any address that holds a value, `/live/tempo` or
+`/tracks/1/volume`; `<port>` is the UDP port the tool receives on (left out,
+the port it sent from). The device sends the value it holds at once, then
+each change, as OSC messages to the IP address the command came from, never
+to another one, on that port. A subscription lasts 60 s: send the same
+`/oscquery/listen` again within that time to keep it, which also sends the
+value held again. `/oscquery/ignore` ends it at once.
+
+```bash
+oscsend 127.0.0.1 7121 /oscquery/listen si /live/tracks/0/mixer_device/volume/value 9000
+oscdump 9000        # the volume now, then each change (oscsend and oscdump come with liblo)
+```
+
+- **Its own writes come back to it.** A value written over UDP carries no
+  client: the device cannot tell it comes from the subscriber, and sends the
+  subscriber the value Live holds after its write, as to every other
+  listener. A WebSocket client gets no such echo.
+- **One Live listener**, as for the WebSocket clients: a property listened
+  to by a WebSocket client and by two UDP subscribers has one listener in
+  Live, removed when the last of them stops or its subscription expires, or
+  when the object leaves Live.
+- **An object that moves keeps its subscription.** A track inserted before
+  it renumbers it: its values then come with their new address
+  (`/live/tracks/1/...`), which is the one to renew.
+- **Bounded**: 64 destinations (IP address and port) and 4,096 addresses at
+  once; past them, a subscription is refused, with a line in Live's log.
+  With `"network": "this machine"` only this computer can subscribe.
+- **Datagrams**: each value is one plain OSC message in its own datagram,
+  never a bundle, so that the simplest OSC receiver reads it. A value longer
+  than 9,216 bytes is not sent, with a line in Live's log: that is the most macOS sends in one
+  datagram by default (`net.inet.udp.maxdgram`, measured: 9,217 bytes give
+  `Message too long`). Read such a value over HTTP. The same limit applies to
+  what a client sends from a Mac.
+
+`/oscquery/listen` is this project's, declared as `UDP_LISTEN` in
+`HOST_INFO`; it is not in the OSCQuery proposal.
+
 ## Performance
 
 Measured inside Live 12.4.16, on an Apple M1 Max, macOS 15.7.7, on mains
@@ -515,7 +616,8 @@ round of polling 139,758 properties of that set took 9.1 s.
   not yet checked on Windows: a value changed in Live received by a client
   over the WebSocket, `settings.json`, and the OSCQuery Inspector connected
   to a Live on Windows
-  ([docs/checks/windows.md](docs/checks/windows.md)). Live's Python on
+  ([docs/checks/windows.md](docs/checks/windows.md)). Of the changes of
+  0.2.0, only LISTEN over UDP is tried in Live there. Live's Python on
   Windows has no `ctypes`: the addresses to announce on are read through
   `socket` there, and the interfaces in the log are named after their
   address. An announcement that fails does not stop the server: it answers
@@ -539,8 +641,9 @@ round of polling 139,758 properties of that set took 9.1 s.
   the proposal, below.
 - **Functions that only return a value are not published**, since OSCQuery has
   no return value: their addresses answer 404. The list is below.
-- **Optional arguments are not published**: a function is called with Live's
-  defaults, listed below.
+- **Optional arguments are not in the tree**: `TYPE` names the required ones.
+  A function takes its optional arguments if they are sent, in Live's order,
+  else Live's defaults apply, listed below.
 - **Writability is decided when an address is published.** A track that gains
   a rack keeps a read-only `is_showing_chains` until its subtree is published
   again; Live gives nothing to watch for it.
@@ -565,8 +668,10 @@ round of polling 139,758 properties of that set took 9.1 s.
   JSON, the rest to send it. Those values are read again on purpose: a `GET`
   serves fresh values, never stale ones to save time. The OSCQuery Inspector
   and libossia's client now count the server's silence, not the whole read,
-  so 10 s no longer cuts them (not measured here); Max's ossia client refuses
-  a tree over 256 MiB.
+  so 10 s no longer cuts them (not measured here). On 2026-12-21, Max 9.2.1
+  with a work build of the ossia package found the device by name, then refused this tree: "the body is larger than
+  268435456 bytes" ([docs/checks/max.md](docs/checks/max.md)). The `ossia`
+  package of Max's Package Manager was not tried on a tree of this size.
 
 ## Tested versions
 
@@ -591,8 +696,13 @@ Against the OSCQuery proposal at `e3d8e3b` (line numbers of its `README.md`):
 
 Not published:
 
-- Functions that only return a value, since OSCQuery has no return value; their addresses answer 404. Clip: `get_all_notes_extended`, `get_selected_notes`, `get_selected_notes_extended`, `beat_to_sample_time`, `sample_to_beat_time`, `seconds_to_sample_time`, `note_number_to_name`. Sample: `beat_to_sample_time`, `sample_to_beat_time`, `gain_display_string`. DeviceParameter: `str_for_value`. SimplerDevice: `guess_playback_length`. Song: `get_beats_loop_length`, `get_beats_loop_start`, `get_current_beats_song_time`, `get_current_smpte_song_time`, `is_cue_point_selected`. WavetableDevice: `get_modulation_target_parameter_name`, `get_modulation_value`. MaxDevice: `get_bank_count`, `get_bank_name`, `get_bank_parameters`. PluginDevice: `get_parameter_names`.
-- Optional arguments: a function is called with Live's defaults for them.
+- Functions that only return a value, since OSCQuery has no return value; their addresses answer 404. Clip: `automation_envelope`, `get_all_notes_extended`, `get_selected_notes`, `get_selected_notes_extended`, `beat_to_sample_time`, `sample_to_beat_time`, `seconds_to_sample_time`, `note_number_to_name`. Sample: `beat_to_sample_time`, `sample_to_beat_time`, `gain_display_string`. DeviceParameter: `str_for_value`. SimplerDevice: `guess_playback_length`. Song: `get_beats_loop_length`, `get_beats_loop_start`, `get_current_beats_song_time`, `get_current_smpte_song_time`, `is_cue_point_selected`. WavetableDevice: `get_modulation_target_parameter_name`, `get_modulation_value`, `is_parameter_modulatable`. MaxDevice: `get_bank_count`, `get_bank_name`, `get_bank_parameters`, `get_value_item_icons`. PluginDevice: `get_parameter_names`.
+- Optional arguments are not in `TYPE`: a function takes them if they are
+  sent after the required ones, in Live's order, of the types Live's
+  signature gives (ClipSlot `fire`: record length in beats, launch
+  quantization, force legato; Song.View `select_device`: whether to appoint
+  the device). A call with more arguments than the function takes, or fewer
+  than it requires, is said in Live's log. Not sent, Live's defaults apply:
 
   | Function | With Live's default |
   | :- | :- |
@@ -606,15 +716,41 @@ Not published:
   | Clip `duplicate_region` | notes of every pitch, not transposed |
   | Scene `fire` | no forced legato; the scene may be selected on launch |
   | Scene `fire_as_selected` | no forced legato |
+  | Song.View `select_device` | the device is appointed to the control surface |
 
-- Properties whose values have no OSC type here (references to other objects, vectors of strings, routing objects), and functions with object arguments or arguments of several types (counted in `tools/live.py stats`, `tree.unpublished`).
+- Properties whose values have no OSC type here (vectors of strings, routing objects), and functions with arguments of several types, such as Song `move_device` (a device, a target, an index) and Track `duplicate_clip_to_arrangement` (a clip, a time) (counted in `tools/live.py stats`, `tree.unpublished`). A reference to another object is published as that object's address (What is exposed).
+
+A function that takes a Live object takes its address, a string: `select_device`
+under `/live/view`, `duplicate_clip_to` on a clip slot, `delete_clip` on a
+track, `clear_envelope` and `create_automation_envelope` on a clip,
+`select_envelope_parameter` on a clip's view, `export_to_clip_slot` on a
+Looper, `add_parameter_to_modulation_matrix` on a Wavetable. Its `TYPE` is
+`s`. An address that names no object of the tree, or an object of a kind
+Live refuses there, is said in Live's log.
+
+```bash
+oscsend 127.0.0.1 7121 /live/view/select_device s /live/tracks/1/devices/0
+oscsend 127.0.0.1 7121 /live/tracks/0/clip_slots/0/duplicate_clip_to s /live/tracks/0/clip_slots/1
+```
+
+Coming from AbletonOSC: its addresses and LiveOSCQuery's side by side, and
+what it does that LiveOSCQuery does not, in
+[docs/coming-from-abletonosc.md](docs/coming-from-abletonosc.md).
+
+Extensions of this project, declared in `HOST_INFO`: `UDP_LISTEN`, a
+subscription over UDP with `/oscquery/listen` and `/oscquery/ignore` on the
+OSC port ([LISTEN over UDP](#a-plain-osc-client-listen-over-udp)).
 
 Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`, and the bundled library's own. They come from that library, which documents each of them in `vendor/prism-oscquery/README.md`, Extensions. A client that uses none of them loses nothing but those.
 
 ## Status
 
-LiveOSCQuery 0.1.4 was released on 2026-12-24, the same day as 0.1.3 and
-0.1.2, after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
+LiveOSCQuery 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
+clients with no WebSocket, a MIDI clip's notes, the selection as addresses, a
+parameter's text, Live objects given as arguments by their address
+([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to try each change in
+Live). 0.1.4 was released on 2026-12-24, the same day as 0.1.3 and 0.1.2,
+after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
 version that runs in Live on Windows. 0.1.4 checks the `Host` header, so that
 a page served under a domain name that leads to this computer is refused, and
 says in one line that Live 12.0 is too old.
@@ -631,11 +767,17 @@ says in one line that Live 12.0 is too old.
 - Tracks added or deleted in Live appear and go without a
   reconnection; the device follows Live off and on, a restart of Live and a
   network change.
+- With 0.2.0: LISTEN over UDP, a clip's notes read, written and taken back by
+  one Undo, the selection followed and set, a parameter's text, and functions
+  given a Live object by its address, on macOS
+  ([docs/checks/0.2.0.md](docs/checks/0.2.0.md)). The three patches for Max
+  with its own objects, in both directions.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
   from a Mac of the same network it is found by name over mDNS, its tempo
-  read over HTTP and written over OSC on UDP, the change seen in Live
+  read over HTTP and written over OSC on UDP, the change seen in Live. With
+  0.2.0, LISTEN over UDP, also after a client that listened closed
   ([docs/checks/windows.md](docs/checks/windows.md)).
 - A preset recall from the OSCQuery Inspector over UDP: 4,814 values
   captured, then written back twice, each write applied or refused by Live
@@ -645,7 +787,7 @@ says in one line that Live 12.0 is too old.
 **What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
 Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
 the `ossia` package; Ableton Live 12.4.17 on Windows, with clients on a Mac
-of the same network. About 200 unit tests run outside Live, against a
+of the same network. About 340 unit tests run outside Live, against a
 stand-in for it. The figures of [Performance](#performance) were measured
 in Live.
 
@@ -658,8 +800,14 @@ in Live.
 - TouchDesigner: not checked by hand. From another machine, only a Mac
   reading and writing a Live on Windows over HTTP and OSC is checked.
 - A large set: the whole tree of a set of 1.35 million leaves is read in
-  about 10 s, and Max's client refuses a tree over 256 MiB
-  ([Limits](#limits)).
+  about 10 s. A work build of the ossia package refused it; the package of
+  Max's Package Manager was not tried on it ([Limits](#limits)).
+- The changes of 0.2.0 other than LISTEN over UDP, in Live on Windows: a
+  clip's notes, the selection, a parameter's text, functions given a Live
+  object.
+- Which version of the `ossia` package the Max checks of 2026-11-22 and
+  2026-12-24 used: not established. "Max 9 with the `ossia` package" above
+  rests on them and on the work build of 2026-12-21.
 - A recall keeping the tracks' automatic names: fixed in 0.1.1 for a write
   at the schema's `/tracks/N/name` too, tested outside Live and not yet seen
   in Live (it was seen for the return tracks).

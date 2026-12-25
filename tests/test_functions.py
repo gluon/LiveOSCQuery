@@ -80,10 +80,12 @@ class Functions(unittest.TestCase):
 
     def test_the_count_of_the_decision(self):
         """40 functions with required arguments on the classes read on instances, in the table built
-        in Live 12.4.16 on 2026-11-19; the count moves with the classes the set holds (docs/decisions.md)."""
+        in Live 12.4.16 on 2026-11-19; the count moves with the classes the set holds (docs/decisions.md).
+        46 since 0.2.0: a Live object is given by its address (select_device, duplicate_clip_to,
+        delete_clip, clear_envelope, create_automation_envelope, select_envelope_parameter)."""
         read = {cls for cls, entry in TABLE.items() if entry["instances_read"]}
         pairs = [(cls, name) for cls, name, info, required in published() if required and cls in read]
-        self.assertEqual(len(pairs), 40)
+        self.assertEqual(len(pairs), 46)
 
 
 if __name__ == "__main__":

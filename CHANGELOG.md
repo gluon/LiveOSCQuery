@@ -4,6 +4,80 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- LISTEN over UDP, for a client with no WebSocket: `/oscquery/listen
+  <address> <port>` on the OSC port subscribes the sender's IP address and
+  that port to an address; the value held is sent at once, then each change,
+  as OSC, to that IP address only. A subscription not renewed within 60 s
+  expires; `/oscquery/ignore` ends it. Each destination is counted as a
+  client, so that a property keeps one Live listener whoever listens; a
+  subscriber receives the effect of its own writes. 64 destinations and 4,096
+  addresses at most; one message a datagram, no bundle; a value over 9,216 bytes (the
+  most macOS sends in one datagram) not sent and logged. The values leave from
+  a port of their own, not from the OSC port: on Windows, with the Python of
+  Live 12.4.17 (3.11.6), a send to a port closed since would end the reading
+  of the socket it left from. Declared as `UDP_LISTEN`. `tests/test_udp_listen.py`, and `tests/test_fake_live.py`
+  over real sockets against `tools/fake_live.py`, whose set is now
+  `tools/fake_set.py`: tracks, clips with notes, the views.
+- A MIDI clip's notes: `<clip>/notes`, a JSON string `{"notes": [...]}` with
+  the fields of Max's `get_notes_extended`, read only by a `GET` of that
+  address, never with the tree (published without its value); written
+  whole, all or nothing, in one undo step of Live, `note_id` ignored; a
+  document refused, or notes Live refuses, leave the clip as it was, and the
+  log says why. `<clip>/add_note` (pitch,
+  start time, duration, velocity, mute) adds one note. MIDI clips only.
+  `tests/test_notes.py`.
+
+- References to objects, the selection first: a property that holds another
+  object of the tree is a string leaf holding that object's address,
+  `/live/tracks/3`, empty when it holds nothing (`/live/view/selected_track`,
+  `selected_scene`, `detail_clip`, `highlighted_clip_slot`, `selected_chain`,
+  `selected_parameter`, a track's `view/selected_device`, a clip's `groove`).
+  Followed with Live's listener, written with an address where Live lets it
+  be set; read again after each change of the tree, so that an object that
+  moved is sent at its new address. `tests/test_selection.py`.
+
+- A device parameter's text: `<parameter>/value_text`, the value as Live
+  shows it (`1.20 kHz`, `str_for_value`), follows the value;
+  `<parameter>/value_items`, the names of a quantized parameter's values as
+  a JSON array. Both read by a `GET` of their address only, never with the
+  tree. `tests/test_value_text.py`.
+
+- A function that takes a Live object takes its address, `TYPE` `s`:
+  `/live/view/select_device`, a clip slot's `duplicate_clip_to`, a track's
+  `delete_clip`, a clip's `clear_envelope` and `create_automation_envelope`,
+  a clip view's `select_envelope_parameter`, a Looper's
+  `export_to_clip_slot`, a Wavetable's `add_parameter_to_modulation_matrix`.
+  `tests/test_object_arguments.py`.
+- A function takes its optional arguments if they are sent, in Live's order
+  (ClipSlot `fire` record length, launch quantization, force legato,
+  from the overload Live documents); not sent, Live's defaults apply as
+  before.
+
+- `docs/coming-from-abletonosc.md`: AbletonOSC's addresses and
+  LiveOSCQuery's side by side, and what AbletonOSC does that LiveOSCQuery
+  does not. No compatibility with its ports or addresses.
+
+- Three patches for Max with its own objects only, no package:
+  `examples/max/live_native_mixer.maxpat`, `live_selected_device.maxpat` and
+  `live_clip_notes.maxpat`.
+
+### Changed
+
+- A message to a Live function is a call, taken before the core keeps the
+  last value of each address in a frame: two calls of one function in a
+  frame are two calls (four `add_note` in one bundle add four notes). A
+  call Live refuses is said in the log by Live's side, as before.
+- On a fake set of 64 tracks, 16 slots and 8 clips a track
+  (`tools/measure_tree.py`, outside Live), the tree of `GET /` goes from
+  24,304,797 to 26,301,225 bytes (+8.2 %) and from 171,220 to 186,075
+  leaves, of which 12,672 are read on demand only; its read time stays
+  within the noise of the measure (median 1.08 s before, 0.83 to 1.07 s
+  after).
+
 ## [0.1.4] - 2026-12-24
 
 ### Added

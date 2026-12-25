@@ -114,6 +114,45 @@ Not proven yet:
 | 6. Settings | not checked |
 | 7. The phase 1 bench | not run |
 
+## Outside Live, 2026-12-25: 0.2.0, a LISTEN client that closes
+
+On the Windows 11 build machine of the network (10.0.26200, x64), with
+Python 3.11.6, the version of Live 12.4.17's Python (`3.11.6 (main, Oct 2
+2023, 23:36:41) [MSC v.1929 64 bit (AMD64)]`, a standalone build installed
+for the run and removed after it), from the sources of `78e2ea1`:
+
+- `tests/test_fake_live.py`: 4 tests OK; its
+  `test_a_listener_that_closed_does_not_end_the_writes` 3 more times, OK each
+  time. `tests/test_udp_listen.py`: 23 tests OK.
+- The same test with `app/server.py` of `e7392a9`, the assertion on the
+  port the values leave from taken out: it fails 3 times in 3. After the
+  client closed, no value of the four written reached the other client.
+- A PowerShell script, no Python, against `tools/fake_live.py` run by that
+  Python: a client listens to the first track's volume over UDP, closes, the
+  volume changes, then a tempo is written over OSC from another socket. With
+  `app/server.py` of `e7392a9`: the value came from the OSC port, and the
+  tempo did not arrive; Live's side logged nothing about it. With `78e2ea1`:
+  the value came from another port, and the tempo arrived, 120 to 123.
+
+## In Live, 2026-12-25: 0.2.0
+
+Julien Bayle at the PC, Live 12.4.17, Python 3.11.6 (`Windows-10-10.0.26300-SP0`
+in the log), a new set, the script's files of `c0a9f8a` downloaded from GitHub
+and copied to Remote Scripts by PowerShell. Passed for what was tried:
+
+- `LiveOSCQuery 0.2.0`, 179 containers, 1,996 properties, 651 functions, built
+  in 27 ms, `load: started in 1304 ms`, `announced LiveOSCQuery`.
+- A PowerShell client on the same PC, no Python, run twice with the same
+  result: `/oscquery/listen` on the first track's volume answered at once,
+  then after a write by another socket, both from port 52487, not 7121. The
+  client closed, the volume written 5 times 0.3 s apart, then the tempo: read
+  over HTTP, the tempo had gone from 120 to 123 and the volume was the last
+  written, 0.6.
+
+Not tried in Live on Windows: a clip's notes, the selection, a parameter's
+text, a function given a Live object, a value received over the WebSocket,
+`settings.json`, the OSCQuery Inspector.
+
 ## The checks
 
 1. **Install from the archive**, as in the README, On Windows. Expected:

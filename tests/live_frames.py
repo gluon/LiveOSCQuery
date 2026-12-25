@@ -23,7 +23,10 @@ object model (app/lom.py), and a frame builds its own parameters (/f,
   its new value at once (Live's listeners run in the setter), then
   applied_write() answers, as LiveSide._write() does. A write to a function
   is a call.
-- ("call", address, ...): a Live function is called; nothing comes back.
+- ("call", address, values, ...): a Live function is called with the
+  arguments sent; nothing comes back. Since 0.2.0 a message to a function
+  arrives as a call, never as a write: the server takes it before the
+  core's frame, so that every call counts.
 - ("read", addresses, ticket, ...): the values, with the number of the last
   write applied to each, through ticket.answer().
 
@@ -166,6 +169,8 @@ class FakeLive:
             elif kind == "call":
                 address = self._translate(item[1], generation)
                 self.calls[address] = self.calls.get(address, 0) + 1
+                if item[2]:
+                    self.values[address] = item[2][0]     # what the host saw it called with
             elif kind == "write":
                 write = item[1]
                 address = self._translate(write.address, generation)

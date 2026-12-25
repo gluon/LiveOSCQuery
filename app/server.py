@@ -40,6 +40,18 @@ This subclass adds what the core does not do, without changing it:
   with a GET of its own origin, but its Host is that name. Answered: no
   Host, an IP address, localhost, a name in .local, this machine's name, the
   hosts of allowed_origins; any other is answered 403 and logged.
+- A client with no WebSocket subscribes over UDP: /oscquery/listen (address,
+  port) on the OSC port, renewed within UDP_EXPIRY seconds, and the values
+  come in OSC to the sender's IP address on that port. Each destination is a
+  client of the core, as a WebSocket client is: Live's listener is the same
+  one, and a renamed address carries the subscription. This project's
+  extension, declared as UDP_LISTEN.
+- A leaf read on demand (lazy: a clip's notes) is in the tree without its
+  VALUE, never read with a container, and read in Live when its own address
+  is asked for.
+- A message to a function is a call, taken before the core's frame: two
+  calls of one function in a frame are two calls, where the core keeps the
+  last value of an address.
 - Only the values that changed are compared at each tick, not all of them.
 - A container's JSON is written from each leaf's ready members, a slice of
   leaves at a time, never as one json.dumps of the whole tree: one long call
@@ -76,9 +88,10 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 from prism_oscquery.net import OscQueryServer
 from prism_oscquery.net.host import flat, log
+from prism_oscquery.osc import IMPULSE, OscError, decode_packet, encode_bundle, encode_message
 from prism_oscquery.params import ParSpec
 from prism_oscquery.publish import Leaf, json_value
-from prism_oscquery.server import ATTRIBUTES, Listening, Pulse, Reply, Server, SetValues, _command
+from prism_oscquery.server import ATTRIBUTES, Listening, Pulse, Reply, SendBinary, Server, SetValues, _command
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 from prism_oscquery.tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
@@ -91,6 +104,11 @@ SLICE = 4000                # leaves handled between two pauses that let the ser
 SAMPLES = 4096              # tick intervals kept for the statistics
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 REFUSAL_EVERY = 60.0        # seconds between two log lines for the same refused origin or host
+UDP_LISTEN, UDP_IGNORE = "/oscquery/listen", "/oscquery/ignore"
+UDP_EXPIRY = 60.0           # seconds a subscription over UDP lasts unless the same message renews it
+UDP_DESTINATIONS = 64       # destinations (IP address and port) subscribed over UDP at once
+UDP_SUBSCRIPTIONS = 4096    # addresses subscribed over UDP at once, every destination together
+UDP_MAX = 9216              # bytes of the largest datagram sent: macOS's default net.inet.udp.maxdgram
 
 
 def normal_origin(origin):
@@ -187,16 +205,44 @@ def _headers(headers, name):
     return [headers[k] for k in headers if k.lower() == name.lower()]
 
 
+def udp_client(host, port):
+    """The name of a destination subscribed over UDP, as the core counts its clients."""
+    return f"udp:[{host}]:{port}" if ":" in host else f"udp:{host}:{port}"
+
+
+def bundle_elements(data):
+    """The packets of an OSC bundle, as they are encoded; [data] for a message."""
+    if not data.startswith(b"#bundle\0"):
+        return [data]
+    out, pos = [], 16
+    while pos + 4 <= len(data):
+        size = int.from_bytes(data[pos:pos + 4], "big")
+        pos += 4
+        out.append(data[pos:pos + size])
+        pos += size
+    return out
+
+
+def _port(value):
+    """A UDP port from an OSC argument: an int, or a float that is a whole number."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, int) and not isinstance(value, bool) and 0 < value < 65536:
+        return value
+    return None
+
+
 class Shape:
     """What the leaves of one kind share: the leaf of a property or of a
     function, without its address and value. One object for all of them; a
     leaf is the number of its shape."""
 
-    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "values", "unit", "tail")
+    __slots__ = ("kind", "readonly", "function", "size", "lo", "hi", "description", "values", "unit", "lazy", "tail")
 
-    def __init__(self, kind, readonly, function, size, lo, hi, description, values=None, unit=""):
+    def __init__(self, kind, readonly, function, size, lo, hi, description, values=None, unit="", lazy=False):
         self.kind, self.readonly, self.function, self.size = kind, readonly, function, size
         self.lo, self.hi, self.description, self.values, self.unit = lo, hi, description, values, unit
+        self.lazy = lazy            # read on demand: never with the tree, never with its VALUE in it
         members = self.leaf("/x").attributes(None)
         del members["FULL_PATH"]
         if kind == "Toggle":
@@ -258,11 +304,11 @@ class Leaves(dict):
     def __init__(self):
         super().__init__()
         self.shapes = []            # number -> Shape
-        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description, values, unit) -> number
+        self.numbers = {}           # (kind, readonly, function, size, lo, hi, description, values, unit, lazy) -> number
         self.made = {}              # address -> Leaf, for the addresses looked up lately
 
-    def number(self, kind, readonly, function, size, lo, hi, description, values=None, unit=""):
-        key = (kind, readonly, function, size, lo, hi, description, values, unit)
+    def number(self, kind, readonly, function, size, lo, hi, description, values=None, unit="", lazy=False):
+        key = (kind, readonly, function, size, lo, hi, description, values, unit, lazy)
         number = self.numbers.get(key)
         if number is None:
             number = self.numbers[key] = len(self.shapes)
@@ -380,6 +426,46 @@ class CountingServer(Server):
 
     leaves: dict = field(default_factory=Leaves)    # address -> number of its shape; see Leaves
     bounded: set = field(default_factory=set)       # addresses whose incoming value this tick was clamped
+    calls: list = field(default_factory=list)       # (address, args, origin, arrived) of the functions called
+
+    def _receive(self, data, origin, udp, now=None):
+        """The core's, with the messages to a function taken first as calls,
+        each one kept: the core keeps the last value of an address in a
+        frame, which would make two calls in a frame one. The other messages
+        go to the core as they came, in a bundle of their own."""
+        leaves = self.leaves
+        elements = bundle_elements(data)
+        if len(elements) == 1 and not elements[0].startswith(b"/"):
+            return super()._receive(data, origin, udp, now)
+        kept, taken = [], False
+        for element in elements:
+            nul = element.find(b"\0")
+            try:
+                address = element[:nul].decode("utf-8") if nul > 0 else ""
+            except UnicodeDecodeError:
+                address = ""
+            if address and leaves.is_function(address):
+                try:
+                    message = decode_packet(element)[0]
+                except (OscError, IndexError):
+                    kept.append(element)            # the core says why it cannot read it
+                    continue
+                self.calls.append((address, tuple(a for a in message.args if a is not IMPULSE), origin, now))
+                self.stats["received"] += 1
+                self.stats["received_udp" if udp else "received_ws"] += 1
+                taken = True
+            else:
+                kept.append(element)
+        if not taken:
+            return super()._receive(data, origin, udp, now)
+        if not kept:
+            return []
+        return super()._receive(kept[0] if len(kept) == 1 else encode_bundle(kept), origin, udp, now)
+
+    def extensions(self):
+        """The core's, and UDP_LISTEN: this project's, as the core's own are its own."""
+        found = super().extensions()
+        return found if self.proposal_only else found + ("UDP_LISTEN",)
 
     def flush_in(self, now=None):
         """The core's, noting which values it had to bound. With
@@ -525,8 +611,13 @@ class LiveServer(OscQueryServer):
         self._last_step = None
         self.intervals = collections.deque(maxlen=SAMPLES)     # seconds between two ticks
         self.tree_times = collections.deque(maxlen=SAMPLES)    # (leaves added, seconds) per batch
+        self._udp_subs = {}         # (host, port) -> {address: when it expires}, subscribed over UDP
+        self._udp_clients = {}      # udp_client() -> (host, port)
+        self._udp_out = None        # the socket the values subscribed over UDP leave from
+        self._udp_check = 0.0       # when expiries are looked at next
+        self._udp_said = {}         # what was logged about UDP -> when, once per REFUSAL_EVERY
         self.stats = dict.fromkeys(("forwarded", "calls", "stale", "corrections", "reads", "read_timeouts",
-                                    "announced_again"), 0)
+                                    "announced_again", "udp_sent", "udp_too_large"), 0)
 
     @property
     def leaves(self):
@@ -589,10 +680,13 @@ class LiveServer(OscQueryServer):
         # time.monotonic(), the clock the core stamps Write.arrived with
         self.to_live.put(("write", write, time.monotonic(), self.generation))
 
-    def _called(self, address):
-        """A pulse on a Live function: the call goes to Live, nothing comes back."""
+    def _called(self, address, args=(), arrived=None):
+        """A call of a Live function, with the arguments sent: it goes to Live,
+        nothing comes back."""
+        if address not in self.core.leaves:
+            return
         self.stats["calls"] += 1
-        self.to_live.put(("call", address, (), None, time.monotonic(), self.generation))
+        self.to_live.put(("call", address, tuple(args), arrived, time.monotonic(), self.generation))
 
     def _step(self, now):
         """The core's tick, as OscQueryServer._step, with only the values set
@@ -602,8 +696,16 @@ class LiveServer(OscQueryServer):
             self.intervals.append(now - self._last_step)
         self._last_step = now
         self._announce_events()
+        if self._udp_clients:
+            self._udp_expire(now)
+            for client in self._udp_clients:
+                self.core.ws_pong(client, now)      # a destination answers no ping: its renewals count
         self._do(self.core.tick(now))
         self._do(self.core.flush_in(now))
+        if self.core.calls:
+            calls, self.core.calls = self.core.calls, []
+            for address, args, origin, arrived in calls:
+                self._called(address, args, arrived)
         self._drain()
         if self._set_since:
             since, self._set_since = self._set_since, {}
@@ -634,6 +736,8 @@ class LiveServer(OscQueryServer):
                         self._changed(address, values)
             elif isinstance(a, Pulse):
                 self._called(a.address)             # a Live function, not a parameter that fires
+            elif isinstance(a, SendBinary) and a.client in self._udp_clients:
+                self._send_udp(a.client, a.data)
             else:
                 super()._do([a])
 
@@ -680,9 +784,9 @@ class LiveServer(OscQueryServer):
         start = time.perf_counter()
         table = self.core.leaves
         leaves, values = {}, {}
-        for address, kind, readonly, function, size, lo, hi, description, value, allowed, *unit in batch["leaves"]:
+        for address, kind, readonly, function, size, lo, hi, description, value, allowed, *rest in batch["leaves"]:
             number = leaves[address] = table.number(kind, readonly, function, size, lo, hi, description, allowed,
-                                                    unit[0] if unit else "")
+                                                    rest[0] if rest else "", len(rest) > 1 and rest[1])
             if value is not None and not function:
                 try:
                     values[address] = table.shapes[number].coerce(value)
@@ -704,8 +808,193 @@ class LiveServer(OscQueryServer):
         self._values.update(values)
         self._do(self.core.restructure(removed, renames, leaves, values, batch["added"],
                                        batch["changed"] if self.generation else None, batch["descriptions"]))
+        if self._udp_subs and (removed or renames):
+            self._udp_follow(removed, renames)
         self.generation = batch["generation"]
         self.tree_times.append((len(leaves), time.perf_counter() - start))
+
+
+    # -- LISTEN over UDP -------------------------------------------------------
+
+    async def _open(self):
+        """The core's, and a socket of its own to send from. On Windows, a send
+        to a port nobody holds makes the next read of the same socket fail,
+        and asyncio before Python 3.11.9 (Live 12.4.17 has 3.11.6) then stops
+        reading: from the OSC port, one client that closes would end every
+        write over UDP. Nothing reads this one."""
+        await super()._open()
+        self._udp_out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self._udp_out.bind((self._udp.get_extra_info("sockname")[0], 0))
+
+    def _datagram(self, data, peer):
+        """A datagram on the OSC port. /oscquery/listen and /oscquery/ignore
+        are taken here and never reach the core; the other messages of the
+        packet go to the core as they came."""
+        data = bytes(data)
+        if data.startswith(b"/oscquery/") or (data.startswith(b"#bundle\0") and b"/oscquery/" in data):
+            data = self._udp_commands(data, peer)
+            if data is None:
+                return
+        super()._datagram(data, peer)
+
+    def _udp_commands(self, data, peer):
+        """Take the commands of a packet; the rest of it, or None."""
+        try:
+            messages = decode_packet(data)
+        except OscError:
+            return data                 # the core says why it cannot read it
+        rest = []
+        for m in messages:
+            if m.address in (UDP_LISTEN, UDP_IGNORE):
+                self._udp_command(m, peer)
+            elif m.address.startswith("/oscquery/"):
+                self._udp_say(("unknown", m.address), f"UDP {m.address} from {peer[0]} ignored: "
+                              f"{UDP_LISTEN} and {UDP_IGNORE} are the commands")
+            else:
+                rest.append(encode_message(m.address, m.args, m.typetags))
+        if not rest:
+            return None
+        return rest[0] if len(rest) == 1 else encode_bundle(rest)
+
+    def _udp_command(self, message, peer):
+        host, args = peer[0], message.args
+        port = _port(args[1]) if len(args) == 2 else peer[1] if len(args) == 1 else None
+        if not args or not isinstance(args[0], str) or port is None:
+            self._udp_say(("args", host, message.address), f"UDP {message.address} from {host} ignored: it "
+                          f"takes an address and a port, got {message.typetags or 'nothing'}")
+            return
+        if self.listen in LOCAL_HOSTS and not (_ip(host) and _ip(host).is_loopback):
+            # "network": "this machine": the socket only hears this machine; said again here
+            self._udp_say(("network", host), f"UDP {message.address} from {host} refused: "
+                          f"settings.json network is \"this machine\"")
+            return
+        address = "/" + args[0].strip("/")
+        if message.address == UDP_LISTEN:
+            self._udp_listen(host, port, address, time.monotonic())
+        else:
+            self._udp_ignore(host, port, address, UDP_IGNORE)
+
+    def _udp_listen(self, host, port, address, now):
+        """Subscribe (host, port) to `address`, or renew it; the value held
+        is sent at once, and every change after it."""
+        key = (host, port)
+        shape = self.core.leaves.shape(address)
+        if shape is None or shape.function or shape.kind == "Pulse":
+            self._udp_say(("address", host, address), f"UDP listen {address} from {host}:{port} refused: "
+                          f"no value at this address")
+            return
+        subs = self._udp_subs.get(key)
+        if subs is None and len(self._udp_subs) >= UDP_DESTINATIONS:
+            self._udp_say(("destinations",), f"UDP listen {address} from {host}:{port} refused: "
+                          f"{UDP_DESTINATIONS} destinations already listen over UDP")
+            return
+        if (subs is None or address not in subs) and \
+                sum(map(len, self._udp_subs.values())) >= UDP_SUBSCRIPTIONS:
+            self._udp_say(("subscriptions",), f"UDP listen {address} from {host}:{port} refused: "
+                          f"{UDP_SUBSCRIPTIONS} addresses already listened to over UDP")
+            return
+        client = udp_client(host, port)
+        if subs is None:
+            subs = self._udp_subs[key] = {}
+            self._udp_clients[client] = key
+            self._do(self.core.ws_open(client, now, host, port))
+        if address not in subs:
+            self._do(self.core.ws_text(client, json.dumps({"COMMAND": "LISTEN", "DATA": address}), now))
+        subs[address] = now + UDP_EXPIRY
+        self._udp_first(client, address)
+
+    def _udp_first(self, client, address):
+        """The value held at `address`, to `client` at the next tick; read in
+        Live first when no Live listener keeps it up to date."""
+        if not self._not_fresh(address):
+            self.core._reply(client, address)
+            return
+
+        async def read():
+            await self._read(address, [address])
+            if client in self._udp_clients:
+                self.core._reply(client, address)
+        self._spawn(read())
+
+    def _udp_ignore(self, host, port, address, why):
+        subs = self._udp_subs.get((host, port))
+        if not subs or address not in subs:
+            return
+        del subs[address]
+        client = udp_client(host, port)
+        self._do(self.core.ws_text(client, json.dumps({"COMMAND": "IGNORE", "DATA": address}), time.monotonic()))
+        if not subs:
+            self._udp_drop((host, port))
+
+    def _udp_drop(self, key):
+        client = udp_client(*key)
+        self._udp_subs.pop(key, None)
+        self._udp_clients.pop(client, None)
+        self._do(self.core.ws_close(client))   # Live's listeners nobody else wants go with it
+
+    def _udp_expire(self, now):
+        if now < self._udp_check:
+            return
+        self._udp_check = now + 1.0
+        for key, subs in list(self._udp_subs.items()):
+            late = [a for a, end in subs.items() if end <= now]
+            for address in late:
+                self._udp_ignore(*key, address, "expired")
+            if late:
+                log.info("UDP listen %s:%d: %d address(es) not renewed in %.0f s, ignored", key[0], key[1],
+                         len(late), UDP_EXPIRY)
+
+    def _udp_follow(self, removed, renames):
+        """The subscriptions after a batch of the tree: what left Live is
+        dropped, what moved keeps its expiry at its new address, as the core
+        moves its own listeners."""
+        move = Mover(renames) if renames else None
+        for key, subs in list(self._udp_subs.items()):
+            kept = {}
+            for address, end in subs.items():
+                if removed and any(_under(address, r) for r in removed):
+                    continue
+                kept[move(address) if move else address] = end
+            if kept:
+                self._udp_subs[key] = kept
+            else:
+                self._udp_drop(key)
+
+    def _send_udp(self, client, data):
+        """What the core sends a destination subscribed over UDP: one message a
+        datagram, never a bundle, which many simple OSC receivers do not read;
+        a value longer than UDP_MAX left out and said."""
+        host, port = self._udp_clients[client]
+        for packet in bundle_elements(data):
+            if len(packet) > UDP_MAX:
+                self.stats["udp_too_large"] += 1
+                address = packet[:packet.find(b"\0")].decode("utf-8", "replace")
+                self._udp_say(("large", client, address), f"UDP value of {address} to {host}:{port} not sent: "
+                              f"{len(packet)} bytes, more than the {UDP_MAX} a datagram holds; read it over HTTP")
+                continue
+            try:
+                try:
+                    self._udp_out.sendto(packet, (host, port))
+                except ConnectionResetError:    # Windows: an earlier send, to a closed port; this one did not go
+                    self._udp_out.sendto(packet, (host, port))
+                self.stats["udp_sent"] += 1
+            except OSError as e:
+                self._udp_say(("send", client), f"UDP to {host}:{port} failed: {e!r}")
+
+    def _udp_say(self, key, message):
+        """A log line about UDP, once per key and REFUSAL_EVERY seconds."""
+        now = time.monotonic()
+        last = self._udp_said.get(key)
+        if last is not None and now - last < REFUSAL_EVERY:
+            return
+        if len(self._udp_said) > 256:
+            self._udp_said.clear()
+        self._udp_said[key] = now
+        log.warning("%s", message)
+
+    def udp_listeners(self):
+        """(host, port) -> addresses subscribed over UDP, from any thread."""
+        return self._ask(lambda: {k: sorted(v) for k, v in self._udp_subs.items()})
 
     # -- HTTP ------------------------------------------------------------------
 
@@ -798,7 +1087,7 @@ class LiveServer(OscQueryServer):
                 shape = shapes[number]
                 cut = address.rfind("/")
                 # one f-string: one new string per leaf, where + made seven
-                value = value_json(shape, values.get(address))
+                value = value_json(shape, None if shape.lazy else values.get(address))
                 text = f'"{address[cut + 1:]}":{{"FULL_PATH":"{address}",{shape.tail}{value}}}'
                 parent = address[:cut] or "/"
                 group = groups.get(parent)
@@ -861,6 +1150,8 @@ class LiveServer(OscQueryServer):
         fresh = self._fresh
         if path in leaves:
             return [path] if path not in fresh and readable[dict.get(leaves, path)] else []
+        # a leaf read on demand is read by its own address only, never with a container
+        readable = [r and not shape.lazy for r, shape in zip(readable, leaves.shapes)]
         # a guid is stored in the set when a client asks for it: by its own address, not
         # by reading a container, so that browsing the tree changes nothing in the set.
         # One pass over (address, number), the pattern tried only on what ends in /guid
@@ -944,4 +1235,6 @@ class LiveServer(OscQueryServer):
         for future in list(self._waiting):      # Live's thread is closing this server: it will not answer
             if not future.done():
                 future.set_result({})
+        if self._udp_out is not None:
+            self._udp_out.close()
         await super()._shutdown()
