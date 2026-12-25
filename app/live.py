@@ -21,7 +21,9 @@ without a gesture are applied as before. begin_gesture and end_gesture still
 reach Live. The step is closed too before any other function is called
 (undo among them), before a clip's notes are written (they have a step of
 their own), when the script disconnects, and when the parameters of every
-gesture open have left the tree. A gesture with no write for GESTURE_IDLE
+gesture open have left the tree. A write of a gesture still open opens the
+step again: the rest of a gesture cut by a function or by notes is one
+more Undo, not one per piece. A gesture with no write for GESTURE_IDLE
 seconds is ended by the script, with end_gesture in Live: a client that went
 away does not leave the step open. A client's own begin_undo_step and
 end_undo_step are functions as any other.
@@ -338,6 +340,15 @@ class LiveSide:
 
     # -- gestures and their undo step ----------------------------------------------
 
+    def _open_step(self):
+        if self._step:
+            return
+        try:
+            self.model.song().begin_undo_step()
+            self._step = True
+        except Exception as e:
+            self.log(f"begin_undo_step failed: {e!r}")
+
     def _close_step(self):
         if not self._step:
             return
@@ -350,12 +361,7 @@ class LiveSide:
     def _gesture(self, node, name):
         """After Live took a parameter's begin_gesture or end_gesture."""
         if name == "begin_gesture":
-            if not self._step:
-                try:
-                    self.model.song().begin_undo_step()
-                    self._step = True
-                except Exception as e:
-                    self.log(f"begin_undo_step failed: {e!r}")
+            self._open_step()
             gesture = self._gestures.setdefault(node, [0, 0.0])
             gesture[0] += 1
             gesture[1] = self.clock()
@@ -495,6 +501,7 @@ class LiveSide:
         gesture = self._gestures.get(node)
         if gesture is not None:
             gesture[1] = self.clock()
+            self._open_step()                   # again, if another function closed it during the gesture
         if node.applied is None:
             node.applied = {}
         node.applied[name] = write.number   # before the setter: a listener reports this write

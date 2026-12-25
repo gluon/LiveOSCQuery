@@ -157,6 +157,56 @@ class Gesture(unittest.TestCase):
         self.assertEqual(self.open(), 0)
         self.assertEqual(self.song.undo_steps, 2)
 
+    def steps_seen(self, n=10):
+        """The undo steps open in Live at each write of a stream to VOL1."""
+        seen = []
+        self.vol1.add_value_listener(lambda: seen.append(self.song._undo_open))
+        self.stream(n)
+        self.vol1.remove_value_listener(self.vol1._heard["value"][-1])
+        return seen
+
+    def test_a_function_in_a_gesture_and_the_rest_of_the_gesture_in_a_step(self):
+        self.d.send("w", VOL1 + "/begin_gesture")
+        self.stream(10)
+        self.d.send("w", "/live/tracks/0/clip_slots/0/fire")
+        self.assertEqual(self.open(), 0, "closed before the function")
+        seen = self.steps_seen()
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {1}, "each write after it in a step")
+        self.d.send("w", VOL1 + "/end_gesture")
+        self.assertEqual(self.open(), 0)
+        self.assertEqual(self.song.journal, ["begin_undo_step", "end_undo_step", "begin_undo_step", "end_undo_step"])
+        self.assertEqual(self.song.undo_steps, 2)
+
+    def test_notes_in_a_gesture_and_the_rest_of_the_gesture_in_a_step(self):
+        self.d.send("w", VOL1 + "/begin_gesture")
+        self.stream(10)
+        doc = {"notes": [{"pitch": 60, "start_time": 0.0, "duration": 1.0}]}
+        self.d.send("w", NOTES, json.dumps(doc))
+        seen = self.steps_seen()
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {1})
+        self.d.send("w", VOL1 + "/end_gesture")
+        self.assertEqual(self.open(), 0)
+        self.assertEqual(self.song.journal, ["begin_undo_step", "end_undo_step"] * 3,
+                         "the gesture's, the notes', the rest of the gesture's")
+
+    def test_a_write_without_a_gesture_opens_no_step_again(self):
+        self.d.send("w", VOL1 + "/begin_gesture")
+        self.d.send("w", "/live/undo")
+        self.stream(10, VOL2 + "/value")
+        self.assertEqual(self.open(), 0)
+        self.d.send("w", VOL1 + "/end_gesture")
+        self.assertEqual(self.song.journal, ["begin_undo_step", "end_undo_step", "undo"])
+
+    def test_a_gesture_ended_by_the_script_opens_no_step_again(self):
+        self.d.send("w", VOL1 + "/begin_gesture")
+        self.d.now += 5
+        self.d.settle()
+        self.stream(10)
+        self.assertEqual(self.open(), 0)
+        self.assertEqual(self.song.journal, ["begin_undo_step", "end_undo_step"])
+
     def test_notes_written_close_the_step_first(self):
         self.d.send("w", VOL1 + "/begin_gesture")
         doc = {"notes": [{"pitch": 60, "start_time": 0.0, "duration": 1.0}]}
