@@ -6,7 +6,7 @@ from a web page. MIT, by Julien Bayle.
 
 It knows nothing of Ableton Live: any OSCQuery device will do that serves its
 WebSocket on the port of its HTTP, or says where in `HOST_INFO`. It is tested
-with LiveOSCQuery only.
+with LiveOSCQuery, and was tried with a libossia device.
 
 ```html
 <!doctype html>
@@ -81,5 +81,6 @@ then `http://<the computer's address>:8000/web/check.html` on the tablet.
 `python3 -m unittest tests.test_web_client`, with Node 22 or later: the file
 against LiveOSCQuery on a fake set, over real sockets, with a track inserted,
 the device quit and started again, and an old answer that arrives after a
-newer value. Tried in Chromium 159 on 2026-12-25. Not tried in Safari,
-Firefox, on a tablet, nor with another device than LiveOSCQuery.
+newer value. Tried on 2026-12-25 in Chromium 159, and in Node with a libossia
+device (its sources of 2026-12-24, through the Java bindings): read, listened,
+written. Not tried in Safari, Firefox nor on a tablet.
