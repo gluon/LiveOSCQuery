@@ -66,8 +66,8 @@ and is kept.
 ## Known limits
 
 - The whole tree of a very large set takes about 10 s to read. On it,
-  a working build of Max's `ossia` package, ossia-prism
-  2.1.0+prism.23 with Max 9.2.1, refused a tree of 268.8 MB on 2026-12-21;
+  a work build of the ossia package, with Max 9.2.1, refused a tree of
+  268.8 MB on 2026-12-21;
   the `ossia` package of Max's Package Manager was not tried on a tree of
   that size.
 - A recall much larger than a few thousand values can still fill the UDP
