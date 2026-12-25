@@ -23,9 +23,9 @@ python3 tools/demo_set.py
 tempo, in one HTML file, with no library. It follows what you do in Live, and
 the tracks you add, move or delete.
 
-<img src="img/mixer.png" width="620" alt="The mixer page: play, stop and tempo at the top, then six tracks named Drums, Perc, Bass, Pad, Lead and Arp, each with its fader, meter, level in dB, mute and solo. Bass is muted.">
+<img src="img/mixer.png" width="880" alt="The mixer page in a browser, on the left, beside the Live set it controls, on the right. The tracks Drums, Perc, Bass, Pad and Lead have the same names, colours and levels in both, and Lead is muted in both.">
 
-Here on a simulated set of six tracks.
+The page on the left, Live on the right, on the demonstration set.
 
 ```bash
 python3 -m http.server 8000 --directory examples/web
