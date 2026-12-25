@@ -15,6 +15,20 @@ Every notable change of LiveOSCQuery. Format:
 - `web/check.html`: a page that watches the connection from a tablet to Live.
 - `docs/web-app.md`: the scope of a control app served by the script.
 
+### Changed
+
+- A gesture is one Undo: a parameter's `begin_gesture` opens an undo step in
+  Live, closed at the last `end_gesture` (gestures at once share it), so
+  that what is written meanwhile is taken back by one Undo. A gesture with
+  no write for 5 s is ended by the script, which calls `end_gesture` in
+  Live. The step is closed too before any other function is called, before
+  a clip's notes are written, and when the script unloads. Writes without a
+  gesture are applied as before. In Live, 50 writes of a volume in a
+  gesture: 1 Undo, three times out of three (`docs/checks/undo.md`).
+  `begin_gesture`, `end_gesture`, `begin_undo_step` and `end_undo_step` are
+  still Live's functions; what another client writes during a gesture
+  enters the same step.
+
 ### Fixed
 
 - On Windows, a value sent over UDP after several clients had closed at once

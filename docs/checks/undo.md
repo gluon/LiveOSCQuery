@@ -5,6 +5,11 @@ Measured 2026-12-25 in Live 12.4.16 on macOS 15.7.7, with the archive of
 with no instrument, two audio tracks. Measured only: the script was not
 changed to get these numbers, and it was not changed after them.
 
+Two parts: first an Undo step held by the client, measured on 0.2.0 with
+nothing changed; then, from [A gesture holds the step](#a-gesture-holds-the-step),
+a step held by the script for the time of a gesture, built on `void/undo`
+and tried in Live.
+
 In 0.2.0, 50 writes of a volume in 2 s took 5 to 11 Undos to take back
 ([0.2.0.md](0.2.0.md), Undo after a stream of writes). The question here:
 does an Undo step held open by the client make one Undo of them, and what
@@ -100,6 +105,79 @@ or its listen over UDP is not renewed), and before any other function it
 runs in Live. A client gone then leaves a step open 500 ms at most. Whether
 `/live/begin_undo_step` and `/live/end_undo_step` stay open to clients is a
 separate choice.
+
+Decided otherwise, and built: the next section.
+
+## A gesture holds the step
+
+Built in `6969e3b` (`app/live.py`), as Julien Bayle decided on 2026-12-25,
+which is not the proposal above:
+
+1. The step opens at a parameter's `begin_gesture` only. A write without a
+   gesture is applied as before: a stream that never stops (an LFO, a
+   sensor) would never let a step close.
+2. Gestures at once share one step, closed at the last `end_gesture`. Two
+   clients on one parameter are two gestures.
+3. A gesture with no write for 5 s is ended by the script, which calls
+   `end_gesture` in Live, and logs `gesture on <address> ended by the
+   script: no write in 5 s`. Not 500 ms: a finger can stay still. Clients
+   going away are not followed: the 5 s cover them.
+4. The step is closed too before any other function is called (`undo`
+   among them), before a clip's notes are written (they have a step of
+   their own), when the script unloads, and when the parameter of the last
+   gesture open leaves the tree.
+5. `begin_gesture` and `end_gesture` still reach Live. `begin_undo_step`
+   and `end_undo_step` are unchanged; called by a client, they are other
+   functions, and close the gestures' step first (point 4).
+
+Also: a `begin_gesture` that arrives in the same frame as writes is applied
+before them. After another function closed the step, the writes of the
+gestures still open are applied with no step, until a `begin_gesture` opens
+a new one.
+
+Tests: `tests/test_gesture_undo.py`, 17 tests on the fake set, each point
+above. Against `app/live.py` of main, 13 of them fail; the 4 others check
+what does not change.
+
+### In Live
+
+2026-12-25, Live 12.4.16, macOS 15.7.7, the archive of `6969e3b`, on a new
+set (File, New Live Set; the set before closed without saving): two MIDI
+tracks, two audio tracks. As in [How](#how): the fourth track from 0 to
+-24 dB in 50 writes of `/tracks/4/volume` over UDP, one every 40 ms; the
+gesture `/live/tracks/3/mixer_device/volume/begin_gesture` and
+`end_gesture`, from the same socket; the tempo marker before each run; the
+Undos counted with `song.undo()`, and the next one checked to take back the
+marker and nothing else.
+
+| Case | Undos to come back, three runs | What the Undos took back |
+| :- | -: | :- |
+| 50 writes in a gesture | 1, 1, 1 | the 50 writes; the next Undo, the marker alone |
+| Two faders, a gesture each, at once: the third track to -12 dB written with the fourth, the third's gesture ended first | 1, 1, 2 | both faders in one Undo; in run 3, the third track's last write first, alone (-12 back to -11.76 dB), then all the rest |
+| One gesture, 3 s still in the middle: 25 writes in 1 s, 3 s with none, 25 writes in 1 s | 1, 1, 1 | the 50 writes |
+| A gesture never ended, then the third track's fader moved by hand 6 s after the last write | 2, 2, 2 | the hand move, then the 50 writes. The script ended the gesture 4.98 to 4.99 s after the last write was sent (the sender's clock against Live's log) |
+| 50 writes, no gesture | 7, 13, 3 | pieces of the stream, as on 0.2.0 |
+
+Run 3 of the two faders is not explained. Three more runs with the
+script's trace of every write and call gave 1, 1, 1: the third track's last
+write applied 20 to 40 ms before the two `end_gesture`, each in a tick of
+its own. Live, given in one tick the last writes of two parameters, their
+`end_gesture` and `end_undo_step`, took them back in one Undo, three times
+out of three (from `tools/live.py exec`). So 1 run in 6 where the last
+write of the second fader came out of the step.
+
+One more run of the gesture never ended, where the drag missed the fader
+and hit a button: 1 Undo, the gesture ended by the script the same way.
+
+After the runs the script held no gesture and no step, and Live's log had
+no traceback and no `failed` line.
+
+**Known limit.** The step is Live's, for the whole set, not a client's:
+what another client writes during a gesture, to any parameter, enters the
+same step, and is taken back by the same Undo. A gesture left open holds
+the step 5 s, and what is written in those 5 s joins it. Something done by
+hand in Live during a gesture was not tried with this build; with the
+client's step (case b above), Live split the step at the hand move.
 
 ## Section 1 of 0.2.0.md, on `08dfacb`
 

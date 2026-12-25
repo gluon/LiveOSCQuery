@@ -174,7 +174,7 @@ would show a warning to every user.
 | 2 | Accept its own origin by `.local` name; `capacitor://localhost` | both refused |
 | 3 | Publish its version to clients | in Live's log only, to confirm |
 | 4 | Show the address to open | not shown. Proposed: `http://localhost:7120/app/` opened on the computer shows the address and a QR code for the tablet |
-| 5 | One Undo for one gesture | missing. Measured in Live on 0.2.0: 50 writes of a volume in 2 s take 7 to 11 Undos to take back, and 5 to 11 between `begin_gesture` and `end_gesture` ([checks/0.2.0.md](checks/0.2.0.md)): the gesture groups nothing. To look at before step 2 ends: one undo step held open by the script for the time of a gesture, as a write of notes does |
+| 5 | One Undo for one gesture | on `void/undo`, not released: a parameter's `begin_gesture` opens an undo step held by the script, closed at the last `end_gesture`, or by the script after 5 s with no write. In Live, 50 writes of a volume in a gesture: 1 Undo, three runs of three; without a gesture, as before, 3 to 13 ([checks/undo.md](checks/undo.md)). The app sends `begin_gesture` when a finger lands and `end_gesture` when it lifts. Limit: what another client writes during a gesture enters the same step |
 | 6 | A device's main parameters first | parameters come in Live's order. To look at: the banks Live defines for its own controllers |
 | 7 | An access code (decision 2), before step 5 | none |
 
