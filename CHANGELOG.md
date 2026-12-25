@@ -4,6 +4,22 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `web/oscquery.js`, an OSCQuery client for browsers in one file, with no
+  dependency: it listens, reads and writes with the types the device states,
+  connects again by itself, and follows an address when tracks are added or
+  moved. In the repository, not in the release archive.
+- `docs/web-app.md`: the scope of a control app served by the script.
+
+### Fixed
+
+- On Windows, a value sent over UDP after several clients had closed at once
+  could be lost, with a line in the log: the send is done again as many times
+  as needed, up to 16.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

@@ -433,7 +433,9 @@ curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
 
 [`examples/`](examples/README.md), in the repository, holds small programs to
 open and change: a mixer in one web page, patches for Max, and a fade in
-Python with nothing to install.
+Python with nothing to install. To write a web page of your own,
+[`web/oscquery.js`](web/README.md) is an OSCQuery client in one file, with no
+dependency.
 
 ### The OSCQuery Inspector
 
