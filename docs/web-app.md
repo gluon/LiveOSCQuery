@@ -13,8 +13,8 @@ Live device nobody made a template for has its controls too.
 
 First a web app, then iOS and Android from the same code.
 
-**Order.** The known defects and 0.2.0 come first. No line of the app is
-written before 0.2.0 is released.
+**Order.** The known defects and 0.2.0 came first: 0.2.0 was released on
+2026-12-25, before any line of the app.
 
 ## What exists already
 
@@ -174,7 +174,7 @@ would show a warning to every user.
 | 2 | Accept its own origin by `.local` name; `capacitor://localhost` | both refused |
 | 3 | Publish its version to clients | in Live's log only, to confirm |
 | 4 | Show the address to open | not shown. Proposed: `http://localhost:7120/app/` opened on the computer shows the address and a QR code for the tablet |
-| 5 | One Undo for one gesture | not known. Reviewers of another app complain that a fader move takes many undos. `begin_gesture` and `end_gesture` of a parameter are published; to try in Live |
+| 5 | One Undo for one gesture | missing. Measured in Live on 0.2.0: 50 writes of a volume in 2 s take 7 to 11 Undos to take back, and 5 to 11 between `begin_gesture` and `end_gesture` ([checks/0.2.0.md](checks/0.2.0.md)): the gesture groups nothing. To look at before step 2 ends: one undo step held open by the script for the time of a gesture, as a write of notes does |
 | 6 | A device's main parameters first | parameters come in Live's order. To look at: the banks Live defines for its own controllers |
 | 7 | An access code, if decided | none |
 
@@ -206,7 +206,7 @@ measure again in Live and over Wi-Fi.
 
 | Step | Delivered | Done when |
 | :- | :- | :- |
-| 0. Defects and 0.2.0 | LiveOSCQuery 0.2.0 | released, and no known defect left open without a written reason |
+| 0. Defects and 0.2.0 | LiveOSCQuery 0.2.0 | released on 2026-12-25; what is not tried is listed in the README, Status |
 | 1. The tablet answers | a page of measurements, no new code: today's mixer on the iPad | 30 minutes connected in Safari and from the home screen, with the round trip measured and the feel of a fader judged by Julien Bayle. If the WebSocket falls, the order of the next steps is discussed again |
 | 2. The script serves the app | LiveOSCQuery 0.3.0, with the mixer at `/app/` | an iPad opens the address with nothing else running, by IP and by name; the tests of the two security defects pass, extended; a hostile track name shows as text |
 | 3. Clips and scenes | a release | on a real set, a clip launched on the tablet plays, one launched in Live lights up on the tablet, and scrolling 64 tracks stays fluid |
