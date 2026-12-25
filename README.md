@@ -16,7 +16,7 @@ Start from an [example](examples/README.md): a mixer in one web page, patches
 for Max, a fade in Python.
 
 By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.2.0,
-not released yet, macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
+macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
 **Update to the latest version.** Before 0.1.3 it does not start in Live on
@@ -741,11 +741,12 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.2.0 is not released yet: it adds LISTEN over UDP for clients
-with no WebSocket, a MIDI clip's notes, the selection as addresses, a parameter's text, Live objects given as
-arguments by their address ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to
-try each change in Live). 0.1.4 was released on 2026-12-24, the same day as
-0.1.3 and 0.1.2, after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
+LiveOSCQuery 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
+clients with no WebSocket, a MIDI clip's notes, the selection as addresses, a
+parameter's text, Live objects given as arguments by their address
+([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to try each change in
+Live). 0.1.4 was released on 2026-12-24, the same day as 0.1.3 and 0.1.2,
+after 0.1.1 on 2026-12-23 and 0.1.0 on 2026-12-21. 0.1.3 is the first
 version that runs in Live on Windows. 0.1.4 checks the `Host` header, so that
 a page served under a domain name that leads to this computer is refused, and
 says in one line that Live 12.0 is too old.
