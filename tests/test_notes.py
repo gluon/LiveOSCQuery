@@ -174,6 +174,20 @@ class Write(unittest.TestCase):
         self.d.send("w", NOTES, json.dumps({"notes": [{"pitch": 1, "start_time": 0, "duration": 1}]}))
         self.assertEqual(strip(self.d.value(NOTES)), strip(self.before))
 
+    def test_live_refusing_to_remove_the_old_notes_undoes_nothing(self):
+        """Nothing was removed: an undo there would take back the user's last action."""
+        clip, song, undone = self.clip, self.d.song, []
+
+        def failing(ids):
+            raise RuntimeError("Live refuses")
+        object.__setattr__(clip, "remove_notes_by_id", failing)
+        object.__setattr__(song, "undo", lambda: undone.append(1))
+        self.d.send("w", NOTES, json.dumps({"notes": [{"pitch": 1, "start_time": 0, "duration": 1}]}))
+        self.assertEqual(self.d.value(NOTES), self.before)
+        self.assertEqual(undone, [])
+        self.assertEqual(song._undo_open, 0)
+        self.assertIn("Live refuses", self.d.said(f"write {NOTES}")[-1])
+
     def test_a_note_that_cannot_be_built_leaves_live_untouched(self):
         def failing(fields):
             raise TypeError("no such class")

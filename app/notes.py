@@ -139,8 +139,8 @@ def write(song, clip, text):
     song.begin_undo_step()
     try:
         if old_ids:
-            whole = False
             clip.remove_notes_by_id(old_ids)
+            whole = False           # not before: refused, there is nothing to undo
         try:
             if new:
                 clip.add_new_notes(new)
