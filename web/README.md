@@ -1,0 +1,86 @@
+# An OSCQuery client for browsers
+
+[`oscquery.js`](oscquery.js): one file, no dependency, nothing to build. It
+reads the addresses of an OSCQuery device, listens to values and writes them,
+from a web page. MIT, by Julien Bayle.
+
+It knows nothing of Ableton Live: any OSCQuery device will do that serves its
+WebSocket on the port of its HTTP, or says where in `HOST_INFO`. It is tested
+with LiveOSCQuery, and was tried with a libossia device.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<input id="fader" type="range" min="-70" max="6" step="0.1">
+<script type="module">
+  import { OSCQuery } from "./oscquery.js";
+
+  const live = new OSCQuery("localhost:7120");
+  const fader = document.getElementById("fader");
+
+  live.listen("/tracks/1/volume", dB => { fader.value = dB; });
+  fader.oninput = () => live.set("/tracks/1/volume", fader.valueAsNumber);
+</script>
+```
+
+Save it beside `oscquery.js`, serve the folder with `python3 -m http.server
+8000`, and open <http://localhost:8000/>: the volume of the first track, in
+both directions. LiveOSCQuery refuses a page opened as a file, and one served
+by another site: that keeps the sites you visit away from your set.
+
+## What it does
+
+| | |
+| :- | :- |
+| `new OSCQuery("192.0.2.10:7120")` | connects, and connects again by itself, every 2 s until the device answers. With no address: the host that serves the page. `{ retry: 500 }` as second argument changes the delay, in ms |
+| `await device.ready` | once connected |
+| `device.connected`, `device.info` | whether it is, and what the device says of itself (`HOST_INFO`) |
+| `device.listen(address, (value, address) => …)` | the value of now, then each change. Returns the function that stops it. It can be called before the connection, and lasts through the next ones |
+| `await device.get(address)` | the value of now; an array if the address has several, `undefined` if it has none or does not exist |
+| `await device.node(address)` | the description: `TYPE`, `RANGE`, `ACCESS`, `CONTENTS`… `node("/")` is the whole tree, which can be large; `node(address, "RANGE")` is one attribute |
+| `await device.set(address, value, …)` | writes, with the type the device states: `set("/tracks/1/mute", 1)` sends a bool. With no value, for an address that is only triggered. `false` if nothing was sent, the device being away |
+| `device.close()` | disconnects, for good |
+
+Events, with `addEventListener`: `open`, `close`, and `change` when the
+device's addresses change, a track added for instance. `event.detail` is then
+the list of the paths concerned. The listeners below them are asked for again
+before the event, so an address always gives the value of what it names now.
+
+## Worth knowing
+
+- **A browser cannot look for devices** on the network (no mDNS), nor use UDP.
+  The page needs the device's address, and everything goes through HTTP and
+  the WebSocket.
+- **You do not hear your own writes**: LiveOSCQuery sends a change to every
+  client but the one that made it. Show the value yourself when you write it,
+  as an `<input>` does.
+- **A fader sends many writes.** One per image is enough: keep the last value
+  and write it in a `requestAnimationFrame`, as
+  [the web mixer](../examples/web/mixer.html) does.
+- **A page served over `https` cannot reach a device**, which speaks plain
+  `http`: browsers refuse it. Serve the page over `http` on your network.
+- Two functions are exported for other uses: `encode(address, type, values)`
+  and `decode(bytes, (address, values) => …)`, OSC 1.0 messages and bundles.
+- Written: `f d i h s S r T F I N`, and several values for an address of type
+  `ff`. Read: these, plus `c t m b` and arrays.
+
+## Does the connection hold?
+
+[`check.html`](check.html) watches it by itself, from the device that opens it:
+how often it falls, in use and silent, and how long an answer takes. Meant for
+a tablet left alone for half an hour. In the repository:
+
+```sh
+python3 -m http.server 8000
+```
+
+then `http://<the computer's address>:8000/web/check.html` on the tablet.
+
+## Tests
+
+`python3 -m unittest tests.test_web_client`, with Node 22 or later: the file
+against LiveOSCQuery on a fake set, over real sockets, with a track inserted,
+the device quit and started again, and an old answer that arrives after a
+newer value. Tried on 2026-12-25 in Chromium 159, and in Node with a libossia
+device (its sources of 2026-12-24, through the Java bindings): read, listened,
+written. Not tried in Safari, Firefox nor on a tablet.

@@ -105,6 +105,7 @@ SAMPLES = 4096              # tick intervals kept for the statistics
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 REFUSAL_EVERY = 60.0        # seconds between two log lines for the same refused origin or host
 UDP_LISTEN, UDP_IGNORE = "/oscquery/listen", "/oscquery/ignore"
+UDP_REFUSALS = 16      # refusals of earlier sends passed over before a value is given up, one per client closed
 UDP_EXPIRY = 60.0           # seconds a subscription over UDP lasts unless the same message renews it
 UDP_DESTINATIONS = 64       # destinations (IP address and port) subscribed over UDP at once
 UDP_SUBSCRIPTIONS = 4096    # addresses subscribed over UDP at once, every destination together
@@ -973,10 +974,13 @@ class LiveServer(OscQueryServer):
                               f"{len(packet)} bytes, more than the {UDP_MAX} a datagram holds; read it over HTTP")
                 continue
             try:
-                try:
-                    self._udp_out.sendto(packet, (host, port))
-                except ConnectionResetError:    # Windows: an earlier send, to a closed port; this one did not go
-                    self._udp_out.sendto(packet, (host, port))
+                for left in range(UDP_REFUSALS, -1, -1):
+                    try:
+                        self._udp_out.sendto(packet, (host, port))
+                        break
+                    except ConnectionResetError:    # Windows: an earlier send, to a closed port; this one did not go
+                        if not left:
+                            raise
                 self.stats["udp_sent"] += 1
             except OSError as e:
                 self._udp_say(("send", client), f"UDP to {host}:{port} failed: {e!r}")

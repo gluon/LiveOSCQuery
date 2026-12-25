@@ -175,7 +175,8 @@ class ListenOverUdp(Base):
         for value in (0.5, 0.25, 0.75, 0.85):
             self.device.put(VOLUME, [value])
             got = c.receive(VOLUME, until=lambda v: abs(v[0] - value) < 1e-5)
-            self.assertAlmostEqual(got[-1][0] if got else None, value, places=5, msg="a write after it closed")
+            self.assertTrue(got, "nothing received for a write made after it closed")
+            self.assertAlmostEqual(got[-1][0], value, places=5)
         for port in (gone.port, c.port):
             c.send("/oscquery/ignore", VOLUME, port)
 

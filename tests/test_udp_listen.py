@@ -314,14 +314,15 @@ class Datagrams(unittest.TestCase):
         self.assertEqual({a for a, _ in self.s.got()}, {f"/live/tracks/0/{n}" for n in names})
 
     def test_a_send_that_reports_an_earlier_one_is_done_again(self):
-        """Windows: the refusal of a closed port comes back at the next send, whoever it is for."""
+        """Windows: the refusal of a closed port comes back at the next send,
+        whoever it is for; several clients closed, several refusals."""
         self.s.subscribe(NAME)
         self.s.got()
         sendto, calls = self.s.udp.sendto, []
 
         def failing(data, address):
             calls.append(address)
-            if len(calls) == 1:
+            if len(calls) <= 5:
                 raise ConnectionResetError(10054, "an earlier send was refused")
             sendto(data, address)
         self.s.udp.sendto = failing

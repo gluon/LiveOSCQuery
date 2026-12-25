@@ -1,0 +1,198 @@
+// SPDX-FileCopyrightText: 2026 Julien Bayle
+// SPDX-License-Identifier: MIT
+//
+// web/oscquery.js against the device over real sockets (tools/fake_live.py),
+// in Node, whose fetch and WebSocket are a browser's. Run by
+// tests/test_web_client.py, which gives the Python to use and messages encoded
+// by the other end's own code:
+//
+//     node tests/web_client.mjs <python> < messages.json
+
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { OSCQuery, decode, encode } from "../web/oscquery.js";
+
+const python = process.argv[2], tools = new URL("../tools/", import.meta.url).pathname;
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const freePort = () => new Promise(done => {
+  const server = createServer().listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => done(port)); });
+});
+async function until(what, test, seconds = 10) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(20)) if (test()) return;
+  assert.fail(`${what}: not within ${seconds} s`);
+}
+async function test(name, run) {
+  await run();
+  console.log(`ok ${name}`);
+}
+
+const folder = mkdtempSync(join(tmpdir(), "web-client-")), log = join(folder, "Log.txt");
+const http = await freePort(), osc = await freePort();
+let live;
+async function start() {
+  live = spawn(python, [join(tools, "fake_live.py"), "--name", `web-${http}`, "--http-port", http, "--osc-port", osc,
+    "--listen", "localhost", "--dir", folder, "--log", log, "--seconds", "120"], { stdio: "ignore" });
+}
+const stop = () => new Promise(done => { live.once("exit", done); live.kill(); });
+const inLive = code => JSON.parse(execFileSync(python, [join(tools, "live.py"), "--dir", folder, "--log", log, "exec", code])).result;
+
+const VOLUME = "/live/tracks/0/mixer_device/volume/value", NAME = "/tracks/1/name";
+const devices = [];
+const client = () => { const d = new OSCQuery(`127.0.0.1:${http}`, { retry: 200 }); devices.push(d); return d; };
+
+try {
+  // ---- OSC, against messages encoded and read by the other end's code
+
+  await test("messages encoded by Python are read, bundles included", () => {
+    for (const { hex, messages } of JSON.parse(readFileSync(0, "utf8"))) {
+      const got = [];
+      decode(new Uint8Array(Buffer.from(hex, "hex")), (address, values) => got.push([address, values]));
+      assert.deepEqual(got, messages);
+    }
+  });
+
+  await test("each type written is read back", () => {
+    for (const [type, values, back = values] of [
+      ["f", [0.5]], ["d", [0.1]], ["i", [2.6], [3]], ["h", [2 ** 40]], ["s", ["été"]], ["s", ["four"]], ["T", [true]], ["F", [true]],
+      ["T", [0], [false]], ["T", [], [true]], ["I", [], [Infinity]], ["N", [], [null]], ["", []], ["r", ["#FF8000C0"]],
+      ["ff", [[0.5, 1]], [0.5, 1]], ["", [true, "a", 0.5], [true, "a", 0.5]], ["I", [4]],
+    ]) {
+      let got;
+      const bytes = encode("/a", type, values);
+      assert.equal(bytes.length % 4, 0);
+      decode(bytes, (_, read) => { got = read; });
+      assert.deepEqual(got, back, `${type} ${JSON.stringify(values)}`);
+    }
+    assert.throws(() => encode("/a", "f", []), /takes a value/);
+  });
+
+  // ---- The device
+
+  const a = client(), early = [];
+  a.listen(VOLUME, v => early.push(v));     // before the device exists
+  start();
+  await a.ready;
+
+  await test("it says what it is, and describes an address", async () => {
+    assert.equal(a.info.NAME, `web-${http}`);
+    const node = await a.node(VOLUME);
+    assert.equal(node.TYPE, "f");
+    assert.equal(typeof node.RANGE[0].MAX, "number");
+    assert.equal(await a.node("/no/such/address"), undefined);
+    assert.equal(await a.get("/no/such/address"), undefined);
+  });
+
+  await test("a listener set before the connection has the value of now", () => until("the value", () => early.length === 1));
+
+  await test("a write reaches Live and the other client, not the writer", async () => {
+    const b = client(), heard = [];
+    await b.ready;
+    b.listen(VOLUME, (v, address) => heard.push([v, address]));
+    await until("b's first value", () => heard.length === 1);
+    assert.equal(await a.set(VOLUME, 0.25), true);
+    await until("b's second value", () => heard.length === 2);
+    assert.deepEqual(heard[1], [0.25, VOLUME]);
+    assert.equal(await a.get(VOLUME), 0.25);
+    assert.equal(early.length, 1);
+    await b.set(VOLUME, 0.5);
+    await until("a hears b", () => early.at(-1) === 0.5);
+    b.close();
+  });
+
+  await test("types come from the device: a bool from 1, a text", async () => {
+    await a.set("/live/tracks/0/mute", 1);
+    await until("the mute", () => inLive("result = song.tracks[0].mute") === true);
+    await a.set(NAME, "Basse é");
+    await until("the name", () => inLive("result = song.tracks[0].name") === "Basse é");
+  });
+
+  await test("a listener stopped hears nothing more, and the other one still does", async () => {
+    const one = [], two = [], stopOne = a.listen(NAME, v => one.push(v));
+    a.listen(NAME, v => two.push(v));
+    await until("both", () => one.length && two.length);
+    stopOne();
+    const before = one.length;
+    const listened = async () => JSON.stringify(await a.node("/", "PEERS")).split(NAME).length - 1;
+    assert.equal(await listened(), 1, "one LISTEN for two calls");
+    inLive("song.tracks[0].name = 'Drums'\nresult = 1");
+    await until("the second", () => two.at(-1) === "Drums");
+    assert.equal(one.length, before);
+    const stopThree = a.listen("/tracks/2/name", () => {}), peers = async () => JSON.stringify(await a.node("/", "PEERS"));
+    await sleep(200);
+    assert.match(await peers(), /tracks.2.name/);
+    stopThree();
+    await sleep(200);
+    assert.doesNotMatch(await peers(), /tracks.2.name/, "the last call stopped: IGNORE");
+  });
+
+  await test("an answer older than a change that came meanwhile is dropped", async () => {
+    const { fetch } = globalThis, heard = [];
+    let release;
+    globalThis.fetch = async (...args) => {
+      const answer = await fetch(...args);
+      if (String(args[0]).includes("/tracks/2/mute")) await new Promise(done => { release = done; });
+      return answer;
+    };
+    a.listen("/live/tracks/1/mute", () => {});
+    a.listen("/tracks/2/mute", v => heard.push(v));
+    await until("the answer held", () => release);
+    inLive("song.tracks[1].mute = True\nresult = 1");
+    await until("the change", () => heard.length === 1);
+    release();
+    await sleep(100);
+    globalThis.fetch = fetch;
+    assert.deepEqual(heard, [true]);
+  });
+
+  await test("a track inserted: the listener of an address follows what it now names", async () => {
+    const names = [], changes = [];
+    a.listen(NAME, v => names.push(v));
+    a.addEventListener("change", event => changes.push(...event.detail));
+    await until("the name", () => names.at(-1) === "Drums");
+    inLive("import fake_set\nsong.tracks = [fake_set.Track(song, 'New')] + song.tracks\nresult = 1");
+    await until("the new name", () => names.at(-1) === "New");
+    await until("the change said", () => changes.length > 0);
+    inLive("song.tracks[0].name = 'Newer'\nresult = 1");
+    await until("its next change", () => names.at(-1) === "Newer");
+  });
+
+  await test("200 addresses at once, six requests at a time", async () => {
+    const { fetch } = globalThis;
+    let now = 0, most = 0;
+    globalThis.fetch = (...args) => { most = Math.max(most, ++now); return fetch(...args).finally(() => now--); };
+    const all = await Promise.all(Array.from({ length: 200 }, () => a.get(VOLUME)));
+    globalThis.fetch = fetch;
+    assert.equal(most, 6);
+    assert.equal(all.filter(v => typeof v === "number").length, 200);
+  });
+
+  await test("Live quit and started again: connected again, listeners kept", async () => {
+    let closed = 0;
+    a.addEventListener("close", () => closed++);
+    await stop();
+    await until("closed", () => closed === 1 && !a.connected);
+    assert.equal(await a.set(VOLUME, 0.1).catch(() => false), false);
+    const before = early.length;
+    start();
+    await a.ready;
+    await until("the value again", () => early.length > before);
+    const last = early.length;
+    inLive("song.tracks[0].mixer_device.volume.value = 0.125\nresult = 1");
+    await until("a change again", () => early.length > last && early.at(-1) === 0.125);
+  });
+
+  await test("closed for good", async () => {
+    a.close();
+    await sleep(600);
+    assert.equal(a.connected, false);
+  });
+} finally {
+  for (const device of devices) device.close();
+  live?.kill();
+  rmSync(folder, { recursive: true, force: true });
+}
+console.log("all passed");
