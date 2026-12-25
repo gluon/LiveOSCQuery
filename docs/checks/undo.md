@@ -199,11 +199,13 @@ written in. The 27th write opened the step again, as built. The same as
 the unexplained run of the two faders: a write applied just before the
 step closes can come out of it.
 
-Tried and not kept, to decide: when a tick of Live holds both writes and a
+Tried and not kept: when a tick of Live holds both writes and a
 function that closes the step, that function waits for the next tick (one
 tick of Live, some 10 to 40 ms); the writes still go before the functions.
 On the same set, three runs: 2, 2, 2 Undos, the writes before the launch,
 then those after it.
+Not kept because every function would wait with it, a clip's launch too: a
+launch on time counts more than one Undo less.
 
 **Known limit.** The step is Live's, for the whole set, not a client's:
 what another client writes during a gesture, to any parameter, enters the
