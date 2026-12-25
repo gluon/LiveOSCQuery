@@ -14,6 +14,10 @@ var CLIP = "/live/view/detail_clip";
 var LIMIT = 9000;                       // bytes: the most one datagram holds on macOS, less its address
 var clip = "";
 
+function say(text) {                    // no-break spaces: a message box quotes a text with spaces
+	outlet(1, String(text).replace(/ /g, "\u00a0"));
+}
+
 function renew() {                      // a subscription lasts 60 s
 	outlet(0, "/oscquery/listen", CLIP, PORT);
 }
@@ -21,13 +25,13 @@ function renew() {                      // a subscription lasts 60 s
 function anything(value) {
 	if (messagename !== CLIP) return;
 	clip = value || "";
-	outlet(1, clip || "no clip shown in Live");
+	say(clip || "no clip shown in Live");
 }
 
 // The notes are read over HTTP, which has no size limit, changed, and written back as one message:
 // Live replaces them all, in one undo step.
 function edit(change) {
-	if (!clip) return outlet(1, "no clip shown in Live");
+	if (!clip) return say("no clip shown in Live");
 	var request = new XMLHttpRequest();
 	request.open("GET", "http://127.0.0.1:7120" + clip + "/notes?VALUE");
 	request.onreadystatechange = function () {
@@ -37,7 +41,7 @@ function edit(change) {
 			body = JSON.parse(this.responseText || this._getResponseKey("body"));
 			body = JSON.parse(body.VALUE[0]).notes;
 		} catch (e) {
-			return outlet(1, "no notes at this address: is it a MIDI clip?");
+			return say("no notes at this address: is it a MIDI clip?");
 		}
 		write(change(body));
 	};
@@ -46,9 +50,9 @@ function edit(change) {
 
 function write(notes) {
 	var text = JSON.stringify({ notes: notes.map(short) });
-	if (text.length > LIMIT) return outlet(1, notes.length + " notes: too many for one message");
+	if (text.length > LIMIT) return say(notes.length + " notes: too many for one message");
 	outlet(0, clip + "/notes", text);
-	outlet(1, notes.length + " notes written");
+	say(notes.length + " notes written");
 }
 
 function short(note) {                  // what Live fills in by itself is left out
@@ -82,7 +86,7 @@ function reverse() {
 }
 
 function pattern() {                    // one bar of sixteenths, in a minor pentatonic
-	if (!clip) return outlet(1, "no clip shown in Live");
+	if (!clip) return say("no clip shown in Live");
 	var scale = [0, 3, 5, 7, 10, 12, 15, 17], notes = [];
 	for (var i = 0; i < 16; i++)
 		if (Math.random() < 0.7)

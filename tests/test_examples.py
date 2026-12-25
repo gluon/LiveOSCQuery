@@ -183,5 +183,25 @@ class Examples(unittest.TestCase):
                 self.assertIn(f"udpreceive {script[2]}", texts)
 
 
+class TextInMessageBoxes(unittest.TestCase):
+    """What the two scripts show goes to message boxes: a text with a space, or a word
+    that reads as a number, is shown there in quotes, `"38.6" Hz`. Seen in Max 9.2.1
+    on 2026-12-25; no-break spaces make it one word that is no number, `38.6 Hz`."""
+
+    def script(self, name):
+        with open(os.path.join(EXAMPLES, "max", name), encoding="utf-8") as f:
+            return f.read()
+
+    def test_the_parameter_text_goes_out_as_one_word(self):
+        show = re.search(r"function show\(i, what, text\) \{.*?\n\}", self.script("live_selected_device.js"), re.S).group()
+        self.assertIn('outlet(1, i, what, String(text).replace(/ /g, "\\u00a0"))', show)
+        self.assertNotIn("split(", show)
+
+    def test_the_clip_messages_go_out_as_one_word(self):
+        code = self.script("live_clip_notes.js")
+        self.assertIn('outlet(1, String(text).replace(/ /g, "\\u00a0"));', code)
+        self.assertEqual(code.count("outlet(1,"), 1)            # only in say()
+
+
 if __name__ == "__main__":
     unittest.main()

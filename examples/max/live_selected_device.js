@@ -84,8 +84,8 @@ function parameter(i, address) {
 	});
 }
 
-function show(i, what, text) {          // word by word: a message box puts quotes around a text with spaces
-	outlet(1, [i, what].concat(String(text).split(" ")));
+function show(i, what, text) {          // a message box quotes a text with spaces, and a word that reads as a number
+	outlet(1, i, what, String(text).replace(/ /g, "\u00a0"));               // so no-break spaces, one word
 }
 
 function dial(i, position) {
