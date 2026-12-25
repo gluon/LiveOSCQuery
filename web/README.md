@@ -64,6 +64,18 @@ before the event, so an address always gives the value of what it names now.
 - Written: `f d i h s S r T F I N`, and several values for an address of type
   `ff`. Read: these, plus `c t m b` and arrays.
 
+## Does the connection hold?
+
+[`check.html`](check.html) watches it by itself, from the device that opens it:
+how often it falls, in use and silent, and how long an answer takes. Meant for
+a tablet left alone for half an hour. In the repository:
+
+```sh
+python3 -m http.server 8000
+```
+
+then `http://<the computer's address>:8000/web/check.html` on the tablet.
+
 ## Tests
 
 `python3 -m unittest tests.test_web_client`, with Node 22 or later: the file

@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Julien Bayle
+     SPDX-License-Identifier: MIT
+     Watches the connection from this device to LiveOSCQuery by itself: how long
+     it holds, how often it falls, how long an answer takes. See README.md. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>LiveOSCQuery check</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px; background: #111; color: #eee; font: 18px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  #state { font-size: 40px; font-weight: 700; line-height: 1.2; }
+  #state.up { color: #7fd17f; } #state.down { color: #ff8a65; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 20px 0; }
+  dt { color: #aaa; } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  pre { white-space: pre-wrap; background: #1c1c1c; padding: 12px; border-radius: 8px; font-size: 14px; user-select: all; }
+</style>
+<h1>The connection from this device to Live</h1>
+<div id="state" class="down">connecting…</div>
+<dl>
+  <dt>watched for</dt><dd id="time">0 s</dd>
+  <dt>falls, connection in use</dt><dd id="busy">0</dd>
+  <dt>falls, silent connection</dt><dd id="idle">0</dd>
+  <dt>an answer takes</dt><dd id="delay">–</dd>
+</dl>
+<p>Leave this page open. The text below is the result: touch it to select it, copy it.</p>
+<pre id="report"></pre>
+<script type="module">
+import { OSCQuery } from "./oscquery.js";
+
+const host = `${new URLSearchParams(location.search).get("host") || location.hostname || "localhost"}:7120`;
+const $ = id => document.getElementById(id), started = Date.now(), events = [], delays = [];
+const since = () => { const s = Math.round((Date.now() - started) / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
+const say = text => { events.push(`${since()}: ${text}`); show(); };
+const fell = { "in use": 0, silent: 0 };
+
+const up = { "in use": false, silent: false };
+
+function changed(name, connected) {
+  if (up[name] === connected) return;
+  up[name] = connected;
+  if (!connected) fell[name]++;
+  say(`${name}: ${connected ? "connected" : "fell"}`);
+}
+
+const silent = new OSCQuery(host);          // says nothing once connected
+silent.addEventListener("open", () => changed("silent", true));
+silent.addEventListener("close", () => changed("silent", false));
+
+(function open() {                          // asks for a value every second: the device answers "address?VALUE"
+  const socket = new WebSocket(`ws://${host}`);
+  let asked = 0;
+  const timer = setInterval(() => {
+    if (socket.readyState === 1 && !asked) { asked = performance.now(); socket.send("/live/tempo?VALUE"); }
+  }, 1000);
+  socket.onopen = () => changed("in use", true);
+  socket.onmessage = ({ data }) => { if (typeof data === "string" && asked) { delays.push(performance.now() - asked); asked = 0; } };
+  socket.onclose = () => { clearInterval(timer); changed("in use", false); setTimeout(open, 2000); };
+})();
+setInterval(show, 1000);
+document.addEventListener("visibilitychange", () => say(document.hidden ? "page hidden or screen locked" : "page back"));
+
+function show() {
+  const both = up["in use"] && up.silent, sorted = [...delays].sort((a, b) => a - b);
+  const at = part => sorted.length ? `${sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * part))].toFixed(1)} ms` : "–";
+  $("state").textContent = both ? "connected" : "not connected";
+  $("state").className = both ? "up" : "down";
+  $("time").textContent = since();
+  $("busy").textContent = fell["in use"];
+  $("idle").textContent = fell.silent;
+  $("delay").textContent = `${at(0.5)} at the median, ${at(0.99)} for the slowest in a hundred`;
+  $("report").textContent = [
+    `LiveOSCQuery check, ${new Date(started).toISOString().slice(0, 16)}Z, watched for ${since()}`,
+    `${navigator.userAgent}, ${navigator.standalone ? "home screen" : "browser"}, touch points ${navigator.maxTouchPoints}`,
+    `fell: in use ${fell["in use"]}, silent ${fell.silent}; answer: median ${at(0.5)}, 99% ${at(0.99)}, ${sorted.length} measured`,
+    ...(events.length > 24 ? [...events.slice(0, 4), `(${events.length - 24} more)`, ...events.slice(-20)] : events)].join("\n");
+}
+show();
+</script>
+</html>
