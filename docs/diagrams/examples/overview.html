@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>The examples and what they send</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+#diagram { width: 924px; }
+.grid { display: grid; grid-template-columns: 330px 1fr 220px; row-gap: 12px; align-items: stretch; }
+.live { grid-column: 3; grid-row: 1 / 5; display: flex; flex-direction: column; }
+.live .c { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.live .c .b { margin: 0; }
+.ex { grid-column: 1; margin: 0 !important; padding: 10px 12px; }
+.ex .n, .ex .d { display: block; }
+.ex .d { margin-top: 3px; }
+.link { grid-column: 2; gap: 13px; padding: 0 8px; }
+.link .lt + .ar { margin-top: -6px; }
+</style></head><body><main id="diagram">
+
+<div class="grid">
+ <!-- examples/web/mixer.html: read(), follow(), write() -->
+ <div class="b ex"><span class="p">A mixer in a web page</span><span class="n">web/mixer.html</span><span class="d">faders, mute, solo, meters, transport</span></div>
+ <div class="link"><div class="lt"><b>HTTP</b>: the first values. <b>WebSocket</b>: both ways</div><div class="ar both"></div></div>
+
+ <!-- examples/max/live_native_mixer, live_selected_device, live_clip_notes: udpsend 7121, udpreceive 9001 to 9003 -->
+ <div class="b ex"><span class="p">Three patches, Max alone</span><span class="n">max/live_native_mixer.maxpat</span><span class="n">max/live_selected_device.maxpat</span><span class="n">max/live_clip_notes.maxpat</span></div>
+ <div class="link"><div class="lt"><b>OSC</b>: writes, and <code>/oscquery/listen</code></div><div class="ar"></div>
+  <div class="lt"><b>OSC</b>: each change, to ports 9001 to 9003</div><div class="ar left"></div></div>
+
+ <!-- examples/max/live_control.maxpat: ossia.client, ossia.remote -->
+ <div class="b ex"><span class="p">A patch with the ossia package</span><span class="n">max/live_control.maxpat</span><span class="d">finds Live by its name</span></div>
+ <div class="link"><div class="lt"><b>OSCQuery</b>: the tree, then the values</div><div class="ar both"></div></div>
+
+ <!-- examples/python/fade_out.py: read() over HTTP, write() over UDP -->
+ <div class="b ex"><span class="p">A fade in Python</span><span class="n">python/fade_out.py</span><span class="d">nothing to install</span></div>
+ <div class="link"><div class="lt"><b>HTTP</b>: reads the fader</div><div class="ar left"></div>
+  <div class="lt"><b>OSC</b>: writes it</div><div class="ar"></div></div>
+
+ <!-- app/server.py: LiveServer, its two ports -->
+ <div class="live"><div class="c accent"><div class="t" style="margin:0">Ableton Live</div>
+  <div class="b key"><span class="p">LiveOSCQuery</span></div>
+  <div class="b row"><span class="p">7120</span><span class="d">HTTP, WebSocket</span></div>
+  <div class="b row"><span class="p">7121</span><span class="d">OSC over UDP</span></div></div></div>
+</div>
+
+</main></body></html>

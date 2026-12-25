@@ -12,11 +12,20 @@ the root of the repository:
 python3 tools/demo_set.py
 ```
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/overview-dark.png">
+  <img src="img/overview.png" width="880" alt="Four ways to talk to LiveOSCQuery, inside Ableton Live. The web mixer reads the first values over HTTP, then uses a WebSocket both ways. Three patches made with Max alone write over OSC to port 7121 and hear each change on ports 9001 to 9003. A patch with the ossia package finds Live by its name and reads the tree over OSCQuery. The Python script reads the fader over HTTP and writes it over OSC.">
+</picture>
+
 ## A mixer in a web page
 
 [`web/mixer.html`](web/mixer.html): faders, mute, solo, meters, play, stop and
 tempo, in one HTML file, with no library. It follows what you do in Live, and
 the tracks you add, move or delete.
+
+<img src="img/mixer.png" width="620" alt="The mixer page: play, stop and tempo at the top, then six tracks named Drums, Perc, Bass, Pad, Lead and Arp, each with its fader, meter, level in dB, mute and solo. Bass is muted.">
+
+Here on a simulated set of six tracks.
 
 ```bash
 python3 -m http.server 8000 --directory examples/web
@@ -41,6 +50,11 @@ patch sends `/oscquery/listen <address> <port>`, and `udpreceive` gets the
 value at once, then each change. A subscription lasts 60 seconds, so each patch
 asks again every 20. They need LiveOSCQuery 0.2.0.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/plain-osc-dark.png">
+  <img src="img/plain-osc.png" width="720" alt="A patch sends /oscquery/listen /tracks/1/volume 9001 to port 7121. LiveOSCQuery answers the value at once, -6, then each change, -4.5. The patch sends the same message again every 20 seconds: a subscription lasts 60 seconds.">
+</picture>
+
 - [`max/live_native_mixer.maxpat`](max/live_native_mixer.maxpat): tempo,
   volume and mute of four tracks, transport, scenes. The one to read first.
 - [`max/live_selected_device.maxpat`](max/live_selected_device.maxpat): eight
@@ -49,6 +63,20 @@ asks again every 20. They need LiveOSCQuery 0.2.0.
 - [`max/live_clip_notes.maxpat`](max/live_clip_notes.maxpat): transposes,
   reverses or replaces the notes of the MIDI clip shown in Live, in one undo
   step.
+
+The device you click in Live is the one the dials move:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/selected-device-dark.png">
+  <img src="img/selected-device.png" width="820" alt="In Live, you click the Reverb. In Max, eight dials take its parameters, with their names and the text Live shows: Predelay 2.50 ms, Input Freq 830 Hz. Turning a dial moves the parameter in Live.">
+</picture>
+
+The notes of a clip go to Max and back:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/clip-notes-dark.png">
+  <img src="img/clip-notes.png" width="820" alt="The notes of the clip shown in Live, read by Max, then the same clip after transpose 1: every note a semitone up. One Undo in Live takes it back.">
+</picture>
 
 Keep the two `.js` files beside their patches. For Live on another computer,
 change `127.0.0.1` in `udpsend`, and in `live_clip_notes.js`.

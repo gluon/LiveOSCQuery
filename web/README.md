@@ -83,4 +83,7 @@ against LiveOSCQuery on a fake set, over real sockets, with a track inserted,
 the device quit and started again, and an old answer that arrives after a
 newer value. Tried on 2026-12-25 in Chromium 159, and in Node with a libossia
 device (its sources of 2026-12-24, through the Java bindings): read, listened,
-written. Not tried in Safari, Firefox nor on a tablet.
+written. `check.html` in Safari 27.2 on macOS, 2026-12-25: 21 minutes, no
+fall, an answer in 21 ms at the median
+([../docs/checks/undo.md](../docs/checks/undo.md)). Not tried in Firefox nor
+on a tablet.

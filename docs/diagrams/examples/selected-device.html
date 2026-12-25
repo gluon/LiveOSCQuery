@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Eight dials on the selected device</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+#diagram { width: 924px; }
+.flow { display: grid; grid-template-columns: 250px 190px 1fr; align-items: center; }
+.dev { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.dev .b { margin: 0; text-align: center; padding: 12px 4px; font-size: 12px; }
+.dev .b.on { border: 1.8px solid var(--accent); color: var(--accent-ink); font-weight: 500; }
+.dials { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 6px; }
+.dial { text-align: center; font-size: 11px; }
+.dial svg { display: block; margin: 0 auto 3px; }
+.dial .v { display: block; color: var(--muted); }
+.link { gap: 9px; padding: 0 4px; }
+.link .lt + .ar { margin-top: -3px; }
+</style></head><body><main id="diagram">
+
+<div class="flow">
+ <!-- no module: Live's device view, the second device clicked -->
+ <div class="c accent"><div class="t">Ableton Live</div>
+  <div class="dev"><div class="b">EQ Eight</div><div class="b on">Reverb</div><div class="b">Utility</div></div></div>
+ <!-- examples/max/live_selected_device.js: track(), show_device(), parameter(), dial() -->
+ <div class="link">
+  <div class="lt"><b>you click a device</b></div><div class="ar"></div>
+  <div class="lt">names, positions, texts</div><div class="ar"></div>
+  <div class="lt"><b>you turn a dial</b></div><div class="ar left"></div></div>
+ <!-- examples/max/live_selected_device.maxpat: eight dials -->
+ <div class="c"><div class="t">Max<span class="sub">live_selected_device.maxpat</span></div><div class="dials" id="dials"></div></div>
+</div>
+<script>
+// parameters 1 to 3 as Live gave them on 2026-12-25 (docs/acceptance.md, 13.2); the others are drawn, without a name
+const P = [["Predelay", "2.50 ms", .3], ["In Lo Cut On", "Off", 0], ["", "", .55], ["Input Freq", "830 Hz", .5], ["", "", .7], ["", "", .2], ["", "", .45], ["", "", .6]];
+const at = (a, r) => [20 + r * Math.sin(a), 20 - r * Math.cos(a)];
+const arc = (a, b) => { const [x, y] = at(a, 15), [u, v] = at(b, 15); return `M${x} ${y}A15 15 0 ${b - a > Math.PI ? 1 : 0} 1 ${u} ${v}`; };
+document.getElementById("dials").innerHTML = P.map(([n, v, p]) => { const lo = -2.36, a = lo + 4.72 * p, [x, y] = at(a, 13);
+  return `<div class="dial"><svg width="40" height="36"><path d="${arc(lo, 2.36)}" fill="none" stroke="var(--line)" stroke-width="2.5"/><path d="${arc(lo, a)}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><path d="M20 20L${x} ${y}" stroke="var(--ink)" stroke-width="2"/></svg>${n || "&nbsp;"}<span class="v">${v || "&nbsp;"}</span></div>`; }).join("");
+</script>
+
+</main></body></html>
