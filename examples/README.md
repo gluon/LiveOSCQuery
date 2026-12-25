@@ -66,7 +66,9 @@ running. The [OSCQuery Inspector](https://github.com/gluon/oscq-inspector)
 shows every address of your set.
 
 `ossia.client` reads the whole tree when it connects: a very large set takes
-time, and a tree over 256 MiB is refused.
+time. A working build of the package (ossia-prism 2.1.0+prism.23, with Max
+9.2.1) refused a tree of 268.8 MB on 2026-12-21; the package from the Package
+Manager was not tried on a tree of that size.
 
 ## A fade in Python
 

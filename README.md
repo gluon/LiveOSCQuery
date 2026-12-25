@@ -664,8 +664,11 @@ round of polling 139,758 properties of that set took 9.1 s.
   JSON, the rest to send it. Those values are read again on purpose: a `GET`
   serves fresh values, never stale ones to save time. The OSCQuery Inspector
   and libossia's client now count the server's silence, not the whole read,
-  so 10 s no longer cuts them (not measured here); Max's ossia client refuses
-  a tree over 256 MiB.
+  so 10 s no longer cuts them (not measured here). On 2026-12-21, Max 9.2.1
+  with a working build of the `ossia` package, ossia-prism 2.1.0+prism.23,
+  found the device by name, then refused this tree: "the body is larger than
+  268435456 bytes" ([docs/checks/max.md](docs/checks/max.md)). The `ossia`
+  package of Max's Package Manager was not tried on a tree of this size.
 
 ## Tested versions
 
@@ -787,8 +790,8 @@ in Live.
 - TouchDesigner: not checked by hand. From another machine, only a Mac
   reading and writing a Live on Windows over HTTP and OSC is checked.
 - A large set: the whole tree of a set of 1.35 million leaves is read in
-  about 10 s, and Max's client refuses a tree over 256 MiB
-  ([Limits](#limits)).
+  about 10 s. A working build of Max's `ossia` package refused it; the
+  package of Max's Package Manager was not tried on it ([Limits](#limits)).
 - A recall keeping the tracks' automatic names: fixed in 0.1.1 for a write
   at the schema's `/tracks/N/name` too, tested outside Live and not yet seen
   in Live (it was seen for the return tracks).

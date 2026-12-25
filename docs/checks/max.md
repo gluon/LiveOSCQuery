@@ -178,4 +178,8 @@ served, 268,832,046 bytes for `/`.
 - Named a defect for 0.1.0 by Julien Bayle: the time and the size this
   client needs on a tree of 1.35 million leaves. The limit of 268,435,456
   bytes is the client's; the size is the device's.
+- Corrected 2026-12-25: the limit is that of the build tried,
+  ossia-prism 2.1.0+prism.23. The `ossia` sources upstream (libossia
+  `master`, `ba10073`) have no such limit. The `ossia` package of Max's
+  Package Manager was not tried on this set.
 

@@ -233,11 +233,12 @@ Decided by Julien Bayle, 2026-12-21, all four ([decisions.md](decisions.md)).
 - **The Inspector's 10 s request.** On that set it shows no tree, "no answer
   ... within the timeout", also after Retry, while `curl` gets the tree in
   under 18 s by the same address. The Inspector's side.
-- **Max on the large set.** Max's ossia client finds the device by name,
-  then refuses a tree over 268,435,456 bytes (256 MiB); this one is
+- **Max on the large set.** Tried with Max 9.2.1 and a working build of the
+  `ossia` package, ossia-prism 2.1.0+prism.23: its client finds the device by
+  name, then refuses a tree over 268,435,456 bytes (256 MiB); this one is
   268,832,046 bytes. It tried 37 times in 8 min 17 s, reading the whole tree
-  each time (session 3, step 2, [checks/max.md](checks/max.md)). The limit is
-  the libossia client's.
+  each time (session 3, step 2, [checks/max.md](checks/max.md)). The `ossia`
+  package of Max's Package Manager was not tried on a tree of this size.
 - **A preset recall over UDP loses values.** Of 4,835 values the Inspector
   captured and sent in about 5 s, 4,205 then 4,248 reached Live; track 1's
   mute and volume were among those lost, and the Mac counted 724 more UDP
