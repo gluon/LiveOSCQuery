@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hearing Live over plain OSC</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+/* two lanes, the patch and Live; time goes down */
+#diagram { width: 760px; }
+.seq { position: relative; display: grid; grid-template-columns: 190px 1fr 190px; row-gap: 13px; }
+.life { position: absolute; top: 60px; bottom: 0; width: 0; border-left: 1.4px dashed var(--line); }
+.who { text-align: center; padding: 8px 6px; margin: 0 !important; position: relative; z-index: 1; }
+.who .m { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.msg { grid-column: 1 / 4; padding: 0 95px; }
+.msg .lt { font-size: 12px; color: var(--muted); text-align: center; margin-bottom: 5px; }
+.msg .lt code { color: var(--ink); }
+.msg .ar { margin: 0 10px; }
+.num { display: inline-block; width: 16px; height: 16px; background: var(--accent);
+       color: var(--page); font-size: 10px; line-height: 16px; text-align: center; margin-right: 7px; }
+.foot { margin-top: 16px; }
+</style></head><body><main id="diagram">
+
+<div class="seq">
+ <div class="life" style="left:95px"></div><div class="life" style="right:95px"></div>
+ <!-- examples/max/live_native_mixer.maxpat: udpsend 127.0.0.1 7121, udpreceive 9001 -->
+ <div class="b who" style="grid-column:1"><span class="p">Your patch</span><span class="m">udpreceive 9001</span></div>
+ <!-- app/server.py: _udp_command, _udp_listen, _udp_first, _udp_expire -->
+ <div class="b who key" style="grid-column:3"><span class="p">LiveOSCQuery</span><span class="m">port 7121</span></div>
+
+ <div class="msg"><div class="lt"><span class="num">1</span><code>/oscquery/listen /tracks/1/volume 9001</code></div><div class="ar"></div></div>
+ <div class="msg"><div class="lt"><span class="num">2</span><code>/tracks/1/volume -6</code>&nbsp; the value, at once</div><div class="ar left accent"></div></div>
+ <div class="msg"><div class="lt"><span class="num">3</span><code>/tracks/1/volume -4.5</code>&nbsp; then each change</div><div class="ar left accent"></div></div>
+ <div class="msg"><div class="lt"><span class="num">4</span>the same <code>/oscquery/listen</code>, every 20 seconds</div><div class="ar"></div></div>
+</div>
+<!-- app/server.py: UDP_EXPIRY, 60 s -->
+<div class="note foot">A subscription lasts 60 seconds. A patch that stops asking stops hearing.</div>
+
+</main></body></html>
