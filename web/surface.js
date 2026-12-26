@@ -18,6 +18,7 @@ const make = (tag, className, text) => Object.assign(document.createElement(tag)
 // Served by the device itself, or by another server; surface.html?host=192.0.2.10:7120 for another device
 const HOST = deviceHost();
 const live = new OSCQuery(HOST, { linger: 5000 });
+$("tablet").hidden = !location.pathname.startsWith("/app/");   // the addresses for a tablet: served by the device only
 
 let timer;
 function say(text, stays = false) {

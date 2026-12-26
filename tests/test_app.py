@@ -87,52 +87,33 @@ class Served(unittest.TestCase):
                 self.assertEqual(headers["Content-Type"], webapp.kind(name), name)
                 self.assertIn(headers["Content-Type"].split(";")[0], ("text/javascript", "text/css"))
 
-    def test_each_mode_its_page_with_the_bar(self):
+    def test_app_slash_is_the_surface(self):
         s = device()
         with s.start():
-            for mode, path in webapp.PAGES.items():
-                status, headers, body = get(s, f"/app/{mode}")
-                text, page = body.decode(), read(path)
-                self.assertEqual((status, headers["Content-Type"]), (200, "text/html; charset=utf-8"), mode)
-                self.assertEqual(text.count('<nav id="modes"'), 1)
-                self.assertIn(f'<a href="{mode}" aria-current="page">', text)
-                self.assertEqual(re.findall(r'<a href="(\w+)"', text)[:5], [m for m, _ in webapp.MODES])
-                self.assertIn('<script type="module" src="app.js"></script>', text)
-                self.assertIn(page[page.index("<body>") + 7:], text)       # the page itself, whole
-                self.assertLess(text.index("</head>"), text.index('<nav id="modes"'))
-
-    def test_app_slash_opens_the_mode_used_last(self):
-        s = device()
-        with s.start():
-            status, _, body = get(s, "/app/")
-            self.assertEqual(status, 200)
-            self.assertIn(b'<script type="module" src="app.js"></script>', body)
+            status, headers, body = get(s, "/app/")
+            self.assertEqual((status, headers["Content-Type"]), (200, "text/html; charset=utf-8"))
+            self.assertEqual(body.decode(), read("web/surface.html"))
             self.assertEqual(get(s, "/app/index.html")[2], body)
-            self.assertEqual(get(s, "/app/grid.html")[0], 404)
+            for gone in ("/app/grid", "/app/mixer", "/app/device", "/app/surfaces", "/app/app.js", "/app/grid.js",
+                         "/app/surface.html"):
+                self.assertEqual(get(s, gone)[0], 404, gone)
 
-    @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
-    def test_the_memory_of_the_mode(self):
-        """web/app.js, run in Node with a browser's location and localStorage."""
-        code = """
-            const kept = new Map(), went = [];
-            const run = async (path, n) => {
-              globalThis.location = { pathname: path, search: "", replace: to => went.push(to) };
-              Object.defineProperty(globalThis, "localStorage", { configurable: true,      // Node 24 has one of its own
-                value: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) } });
-              await import(`data:text/javascript,${encodeURIComponent(process.argv[1])}//${n}`);    // a module, run each time
-            };
-            await run("/app/", 1);              // the first time
-            await run("/app/mixer", 2);
-            await run("/app/", 3);
-            await run("/app/tablet", 4);
-            await run("/app/", 5);
-            await run("/app/nothing", 6);
-            console.log(JSON.stringify(went));
-        """
-        done = subprocess.run(["node", "--input-type=module", "-e", code, read("web/app.js")],
-                              capture_output=True, text=True, timeout=30)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(json.loads(done.stdout), ["grid", "mixer", "tablet", "tablet"])
+    def test_the_surface_opens_tablet_from_its_bar(self):
+        """A link in the surface's top bar, shown when the device serves the page (under /app/)."""
+        page = read("web/surface.html")
+        header = page[page.index("<header>"):page.index("</header>")]
+        self.assertIn('<a id="tablet" href="tablet" hidden>Tablet</a>', header)
+        self.assertIn('$("tablet").hidden = !location.pathname.startsWith("/app/");', read("web/surface.js"))
+
+    def test_every_module_the_surface_imports_is_served(self):
+        served, waiting = set(), ["surface.js"]
+        while waiting:
+            name = waiting.pop()
+            served.add(name)
+            self.assertIn(name, webapp.FILES, name)
+            waiting += [m for m in re.findall(r'^import .+ from "\./([\w.]+)";$', read(webapp.FILES[name]), re.M) if m not in served]
+        self.assertIn("blocks.js", served)
+        self.assertEqual(sorted(n for n in webapp.FILES if n.endswith(".js")), sorted(served))
 
     def test_nothing_is_written_in_the_pages(self):
         """No script, style or handler in the HTML, nor HTML made from a value in the code:
@@ -257,9 +238,9 @@ class Address(unittest.TestCase):
                 name = re.search(rf'<a href="http://test-[a-z0-9-]+\.local:{s.http_port}/app/">', text)
                 self.assertLess(name.start(), ip)           # the name first
                 self.assertEqual(text.count("<svg"), 2)
-                self.assertIn('<a href="tablet" aria-current="page">', text)
+                self.assertIn('<a href="./">Back to the surface</a>', text)
                 self.assertIn(f"<span class=\"version\">{settings.VERSION}</span>", text)
-                self.assertEqual(re.findall(r"<script[^>]*>", text), ['<script type="module" src="app.js">'])
+                self.assertNotIn("<script", text)
                 self.assertNotIn("style=", text)
 
     def test_on_a_tablet_no_address(self):

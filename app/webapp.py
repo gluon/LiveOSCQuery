@@ -17,10 +17,10 @@ form sent elsewhere), X-Content-Type-Options: nosniff, and no
 Access-Control-Allow-Origin. The Origin and Host checks of app/server.py
 come first, as for every request.
 
-The app is one bar over pages: Grid, Mixer, Device, Surfaces (the pages of
-web/, PAGES, served at /app/grid and so on, with the bar put in by
-with_bar) and Tablet (/app/tablet, written here at each request). /app/
-opens the mode used last in the browser, Grid the first time (web/app.js).
+The app is the surface, web/surface.html, served at /app/ (PAGES): its
+pages hold the clips, the steps, the mixer and the device (web/blocks.js).
+The button Tablet in its top bar opens /app/tablet, written here at each
+request.
 
 Tablet, opened on this computer (localhost, 127.0.0.1, [::1]), shows the
 address to open on a tablet and its QR code, drawn by app/qr.py: by the name
@@ -49,33 +49,21 @@ BUDGET = 300 * 1024         # bytes of every file of the app together
 # the name it is served under, below /app/ -> its path in the script's folder
 FILES = {
     "app.css": "web/app.css",
-    "app.js": "web/app.js",
     "oscquery.js": "web/oscquery.js",
     "live.js": "web/live.js",
     "pads.js": "web/pads.js",
     "tile.js": "web/tile.js",
+    "blocks.js": "web/blocks.js",
     "browse.js": "web/browse.js",
     "layout.js": "web/layout.js",
-    "grid.css": "web/grid.css",
-    "grid.js": "web/grid.js",
-    "mixer.css": "web/mixer.css",
-    "mixer.js": "web/mixer.js",
-    "device.css": "web/device.css",
-    "device.js": "web/device.js",
     "surface.css": "web/surface.css",
     "surface.js": "web/surface.js",
 }
 
-# the pages of the modes, served with the bar of the app (with_bar): mode -> its path
+# the pages, as FILES: /app/ itself is the surface
 PAGES = {
-    "grid": "web/grid.html",
-    "mixer": "web/mixer.html",
-    "device": "web/device.html",
-    "surfaces": "web/surface.html",
+    "index.html": "web/surface.html",
 }
-
-# the bar at the top of every page, in its order; Tablet is the page of the addresses, written here
-MODES = (("grid", "Grid"), ("mixer", "Mixer"), ("device", "Device"), ("surfaces", "Surfaces"), ("tablet", "Tablet"))
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
@@ -103,33 +91,13 @@ def kind(name):
     return TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream")
 
 
-def bar(current):
-    """The bar of the app: a link to each mode, the one shown marked."""
-    links = "".join(f'<a href="{mode}"' + (' aria-current="page"' if mode == current else "") + f">{label}</a>"
-                    for mode, label in MODES)
-    return f'<nav id="modes" aria-label="Modes">{links}</nav>\n'
-
-
-def with_bar(text, mode):
-    """A page of web/ as the app serves it: its bar first in the body, the
-    app's style and app.js, which keeps the mode in use. ValueError if the
-    page has no <body> or no </head> to put them in."""
-    head, body = text.find("</head>"), text.find("<body>")
-    if head < 0 or body < head:
-        raise ValueError("no </head> and <body> in the page")
-    body += len("<body>\n") if text.startswith("<body>\n", body) else len("<body>")
-    return (text[:head] + '<link rel="stylesheet" href="app.css">\n<script type="module" src="app.js"></script>\n'
-            + text[head:body] + bar(mode) + text[body:])
-
-
 def _entry(data, name):
     return data, kind(name), '"' + hashlib.sha256(data).hexdigest()[:16] + '"'
 
 
 class Files:
-    """The app's files, in memory: name -> (bytes, Content-Type, ETag). The
-    pages of the modes are kept under their mode's name, with the bar, and
-    /app/ itself under "index.html"."""
+    """The app's files, in memory: name -> (bytes, Content-Type, ETag); /app/
+    itself is kept under "index.html"."""
 
     def __init__(self, folder, files=FILES, pages=PAGES, budget=BUDGET, log=print):
         self.files, self.missing, self.size = {}, [], 0
@@ -137,14 +105,11 @@ class Files:
             try:
                 with open(os.path.join(folder, *path.split("/")), "rb") as f:
                     data = f.read()
-                if name in pages:
-                    data = with_bar(data.decode("utf-8"), name).encode("utf-8")
-            except (OSError, ValueError, UnicodeDecodeError):
+            except OSError:
                 self.missing.append(path)
                 continue
             self.size += len(data)
-            self.files[name] = _entry(data, "page.html" if name in pages else name)
-        self.files["index.html"] = _entry(index_page().encode(), "index.html")
+            self.files[name] = _entry(data, name)
         if self.missing:
             log(f"app: {len(self.missing)} file(s) missing from the script's folder, not served: "
                 f"{', '.join(self.missing)}")
@@ -208,18 +173,13 @@ def address_urls(port, ips, name):
     return urls + [f"http://{ip}:{port}{PREFIX}/" for ip in ips]
 
 
-def page(title, version, body, mode=None):
+def page(title, version, body):
     e = html.escape
     return (f'<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
-            f'<title>{e(title)}</title>\n<link rel="stylesheet" href="app.css">\n'
-            f'<script type="module" src="app.js"></script>\n</head>\n<body class="sheet">\n{bar(mode)}<main>\n'
+            f'<title>{e(title)}</title>\n<link rel="stylesheet" href="app.css">\n</head>\n<body class="sheet">\n'
+            f'<nav><a href="./">Back to the surface</a></nav>\n<main>\n'
             f'<h1>{e(title)} <span class="version">{e(version)}</span></h1>\n{body}</main>\n</body>\n</html>\n')
-
-
-def index_page():
-    """/app/: app.js opens the mode used last in this browser, Grid the first time."""
-    return page("LiveOSCQuery", "", "<p>Opening.</p>\n")
 
 
 def tablet_page(title, version, urls, this_machine, here, port):
@@ -240,4 +200,4 @@ def tablet_page(title, version, urls, this_machine, here, port):
             body += (f'<figure>{qr.svg(url)}<figcaption><a href="{e(url)}">{e(url)}</a></figcaption></figure>\n')
         body += ('<p class="note">Anyone on this network with the address can control Live: '
                  'LiveOSCQuery asks no code.</p>\n')
-    return page(title, version, body, "tablet")
+    return page(title, version, body)
