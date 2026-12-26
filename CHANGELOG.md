@@ -34,6 +34,8 @@ Every notable change of LiveOSCQuery. Format:
   no `Access-Control-Allow-Origin`. The setting `"app": false` turns it off
   alone; with `"network": "this machine"` no tablet reaches it.
 - `HOST_INFO` carries the version of the script, `LIVEOSCQUERY_VERSION`.
+- `/live/scale_intervals` and a clip's `scale_intervals`: the scale chosen in
+  Live, a JSON array of half steps, followed. Up to now it answered 404.
 
 ### Changed
 

@@ -54,7 +54,9 @@ holds the GIL and Live with it, stays short.
 Beside Live's properties and functions, a class may have leaves of this
 project (Model._extras(), OWN_FUNCTIONS): a MIDI clip's notes as one JSON
 string, and add_note; a device parameter's value_text, as Live shows the
-value, and value_items, the names of a quantized parameter's values. An extra is read, written and followed through Live's own API by
+value, and value_items, the names of a quantized parameter's values; the
+song's and a clip's scale_intervals, a list of whole numbers in Live, as a
+JSON array. An extra is read, written and followed through Live's own API by
 functions of its own; one read only on demand (lazy) is published without
 its value, never read with the tree, and read when its own address is.
 
@@ -472,14 +474,21 @@ class Model:
 
         def value_items(node):
             return json.dumps([str(i) for i in node.obj.value_items], ensure_ascii=False)
+
+        def intervals(node):
+            return json.dumps([int(i) for i in node.obj.scale_intervals])
+        # Live 12's scale: a list of whole numbers, which no leaf of one type holds, as value_items
+        scale = Extra("scale_intervals", "Str", False, "scale_intervals", False,
+                      lambda obj: hasattr(obj, "scale_intervals"), intervals)
         return {
+            "Song.Song": [scale],
             "DeviceParameter.DeviceParameter": [
                 Extra("value_text", "Str", False, "value", True, lambda obj: True, value_text),
                 Extra("value_items", "Str", False, None, True, lambda obj: bool(getattr(obj, "is_quantized", False)),
                       value_items)],
             "Clip.Clip": [Extra(
                 "notes", "Str", True, "notes", True, lambda obj: bool(getattr(obj, "is_midi_clip", False)),
-                lambda node: notes.read(node.obj), notes_write)],
+                lambda node: notes.read(node.obj), notes_write), scale],
         }
 
     # -- finding -----------------------------------------------------------------

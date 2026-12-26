@@ -66,7 +66,8 @@ class Obj:
 
 class Song(Obj):
     def __init__(self):
-        super().__init__(None, _tempo=120.0, is_playing=False, undo_steps=0, _undo_open=0, journal=[])
+        super().__init__(None, _tempo=120.0, is_playing=False, undo_steps=0, _undo_open=0, journal=[],
+                         scale_intervals=(0, 2, 4, 5, 7, 9, 11))
         object.__setattr__(self, "view", SongView(self))
 
     @property
@@ -242,7 +243,7 @@ def spec(pitch, start_time, duration, velocity=100.0, mute=False, probability=1.
 class Clip(Obj):
     def __init__(self, slot, name, length, midi=True):
         super().__init__(slot, name=name, length=float(length), is_midi_clip=midi, is_audio_clip=not midi,
-                         _notes=[], _next_id=1)
+                         _notes=[], _next_id=1, scale_intervals=(0, 2, 4, 5, 7, 9, 11))
 
     def get_all_notes_extended(self):
         if not self.is_midi_clip:

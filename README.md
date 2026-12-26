@@ -385,6 +385,17 @@ address, never with the tree, and are read only.
 curl -s "http://127.0.0.1:7120/live/tracks/0/devices/0/parameters/3/value_text?VALUE"
 ```
 
+**The scale**: `/live/scale_intervals` is the scale chosen in Live, as half
+steps from the root in a JSON array, `[0, 2, 4, 5, 7, 9, 11]` for Major; a
+clip has its own, `<clip>/scale_intervals`. Read only, read with the tree,
+and followed: a client that listens to it receives the new scale at each
+change. With `root_note` and `scale_name`, a client needs no table of
+scales of its own.
+
+```bash
+curl -s "http://127.0.0.1:7120/live/scale_intervals?VALUE"
+```
+
 **The selection, and every reference to another object**, is the address
 of that object: `/live/view/selected_track` reads `/live/tracks/3`, an empty
 string when nothing is selected. `selected_scene`, `detail_clip`,
