@@ -37,14 +37,24 @@ Every notable change of LiveOSCQuery. Format:
 - The app under `/app/`, on the HTTP port: a fixed list of files read into
   memory when the script starts, no path from a client reaching the disk;
   `/app` redirects to `/app/`, and nothing of the tree may be under `/app`.
-  Opened on this computer, `http://localhost:7120/app/` shows the address to
-  open on a tablet and its QR code, drawn by the script. Every answer of the
+  Opened on this computer, `http://localhost:7120/app/tablet` shows the
+  addresses to open on a tablet and their QR codes, drawn by the script. Every answer of the
   app carries a `Content-Security-Policy` that allows its own files only, and
   no `Access-Control-Allow-Origin`. The setting `"app": false` turns it off
   alone; with `"network": "this machine"` no tablet reaches it.
 - `HOST_INFO` carries the version of the script, `LIVEOSCQUERY_VERSION`.
 - `/live/scale_intervals` and a clip's `scale_intervals`: the scale chosen in
   Live, a JSON array of half steps, followed. Up to now it answered 404.
+
+- `/live/surfaces`: the surfaces of `web/surface.html`, kept in the set with
+  `Song.set_data`, a JSON object as text, read only by a `GET` of the address;
+  each write is sent to the other clients. `web/surface.js` keeps the surfaces
+  there when the device has it, so that a surface made on the computer is on
+  the tablet, and in the browser otherwise. `tests/test_surfaces_in_set.py`.
+- The app is one app with a bar at the top of every page: Grid, Mixer, Device,
+  Surfaces and Tablet, at `/app/grid`, `/app/mixer`, `/app/device`,
+  `/app/surfaces` and `/app/tablet`. `/app/` opens Grid the first time, then
+  the mode used last in that browser. A surface is edited in Surfaces only.
 
 ### Changed
 
@@ -67,6 +77,20 @@ Every notable change of LiveOSCQuery. Format:
   origin, so a page under a foreign name that sends its own origin is still
   refused. Every HTTP answer carries `X-Content-Type-Options: nosniff`.
 
+- The address page is at `/app/tablet`, no longer at `/app/`. It gives the
+  device's `.local` name first, then this computer's addresses on the local
+  network; the addresses of virtual interfaces (VPN, virtual machines,
+  containers, link-local) are left out. On Windows, where the Python of Live
+  reads addresses without their interface's name, the address of the default
+  route is kept alone.
+- The grid, the mixer and the device page are files of `web/`, served by the
+  script in the app, with no script or style written in them, and the old
+  addresses under `examples/web/` lead there. The mixer is written on
+  `web/oscquery.js`; it no longer has the transport.
+- The grid and `examples/python/mutate_clip.py` take the scale from
+  `/live/scale_intervals`: neither holds a table of scales any more.
+  `mutate_clip.py` uses a minor scale when the scale is off.
+
 ### Fixed
 
 - `examples/web/mixer.html`: with a mouse, a fader could stop following in the
@@ -74,6 +98,12 @@ Every notable change of LiveOSCQuery. Format:
 - On Windows, a value sent over UDP after several clients had closed at once
   could be lost, with a line in the log: the send is done again as many times
   as needed, up to 16.
+- While the script started, a client that came between the opening of the
+  sockets and the first tree found no address, and a `LISTEN` it sent was
+  refused: its first value never came. The device now answers 503, with
+  `Retry-After: 1`, until the first tree is built; `web/oscquery.js` tries
+  again by itself. That was why `tests/test_fake_live.py` and
+  `tests/test_web_client.py` failed now and then. `tests/test_starting.py`.
 
 ## [0.2.0] - 2026-12-25
 

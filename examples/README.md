@@ -17,24 +17,27 @@ python3 tools/demo_set.py
   <img src="img/overview.png" width="880" alt="Four ways to talk to LiveOSCQuery, inside Ableton Live. The web mixer reads the first values over HTTP, then uses a WebSocket both ways. Three patches made with Max alone write over OSC to port 7121 and hear each change on ports 9001 to 9003. A patch with the ossia package finds Live by its name and reads the tree over OSCQuery. The Python script reads the fader over HTTP and writes it over OSC.">
 </picture>
 
-## A mixer in a web page
+## The web pages: in the app
 
-[`web/mixer.html`](web/mixer.html): faders, mute, solo, meters, play, stop and
-tempo, in one HTML file, with no library. It follows what you do in Live, and
-the tracks you add, move or delete.
+Since 0.3.0 the mixer, the device and the grid below are pages of the
+[app](../README.md#the-app) the script serves: on the computer that runs Live,
+open <http://localhost:7120/app/tablet> for the address to open on a tablet,
+and use the bar at the top to go from one page to the other. Nothing to serve.
 
-<img src="img/mixer.png" width="880" alt="The mixer page in a browser, on the left, beside the Live set it controls, on the right. The tracks Drums, Perc, Bass, Pad and Lead have the same names, colours and levels in both, and Lead is muted in both.">
-
-The page on the left, Live on the right, on the demonstration set.
+Their files are in [`web/`](../web/), and the old addresses,
+`examples/web/mixer.html`, `device.html` and `grid.html`, lead there. To
+change a page and try it without reloading the script, serve the repository
+from its root:
 
 ```bash
-python3 -m http.server 8000 --directory examples/web
+python3 -m http.server 8000
 ```
 
-- **On the computer that runs Live**, open <http://localhost:8000/mixer.html>.
+- **On the computer that runs Live**, open
+  <http://localhost:8000/web/mixer.html>, `device.html` or `grid.html`.
 - **On a tablet or a phone of the same network**, open
-  `http://<address of that computer>:8000/mixer.html`. Use its IP address, not
-  its name: LiveOSCQuery answers a page served from its own address, and
+  `http://<address of that computer>:8000/web/mixer.html`. Use its IP address,
+  not its name: LiveOSCQuery answers a page served from its own address, and
   refuses the others unless [`allowed_origins`](../README.md#settings) opens
   them.
 - **Not by a double-click on the file**: a browser gives such a page no
@@ -43,24 +46,23 @@ python3 -m http.server 8000 --directory examples/web
 While it runs, that command serves the folder to your whole network. Stop it
 with ctrl-C.
 
+## A mixer in a web page
+
+[`web/mixer.html`](../web/mixer.html), at `/app/mixer`: a fader, mute, solo
+and a meter for each track, in the colour of the track. It follows what you
+do in Live, and the tracks you add, move or delete.
+
+<img src="img/mixer.png" width="880" alt="The mixer page in a browser, on the left, beside the Live set it controls, on the right. The tracks Drums, Perc, Bass, Pad and Lead have the same names, colours and levels in both, and Lead is muted in both.">
+
+The page on the left, Live on the right, on the demonstration set (the page
+before 0.3.0, with its transport).
+
 ## The selected device in a web page
 
-[`web/device.html`](web/device.html): click a device in Live, and its
+[`web/device.html`](../web/device.html), at `/app/device`: click a device in Live, and its
 parameters are under your fingers, on a tablet, a phone or a second screen.
 Any device: Live's own, a plug-in, Max for Live. Each parameter has the name
 and the text Live shows, and the page takes the colour of the track.
-
-It uses [`web/oscquery.js`](../web/oscquery.js), so serve the whole repository,
-from its root:
-
-```bash
-python3 -m http.server 8000
-```
-
-Then open <http://localhost:8000/examples/web/device.html>, or, on a tablet or a
-phone of the same network,
-`http://<address of that computer>:8000/examples/web/device.html`. The three
-points above hold here too.
 
 - **Drag** a parameter up or down. Several fingers move several parameters.
 - **Tap twice** to put a parameter back to its default.
@@ -74,8 +76,8 @@ to have it on the page.
 
 ## The set on a grid of pads
 
-[`web/grid.html`](web/grid.html), served as the page above, at
-`/examples/web/grid.html`. For a tablet first, with several fingers.
+[`web/grid.html`](../web/grid.html), at `/app/grid`. For a tablet first, with
+several fingers.
 
 Above the pads, the device selected in Live, eight parameters at a time, fewer
 on a narrow screen: drag one up or down, tap twice for its default. The cell on the right goes to the

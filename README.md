@@ -12,8 +12,9 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
-Start from an [example](examples/README.md): a mixer in one web page, patches
-for Max, a fade in Python.
+On a tablet, open the [app](#the-app) the script serves: a grid of clips, a
+mixer, the selected device and surfaces of your own. Or start from an
+[example](examples/README.md): patches for Max, a fade in Python.
 
 By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.2.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
@@ -253,6 +254,40 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
   that property, and removed when the last one stops. A property Live cannot
   watch is read again at Live's tick instead. A write is applied on Live's
   own thread.
+
+## The app
+
+The script serves a control app for a tablet or this computer, on the HTTP
+port, under `/app/`: nothing to install on either side. On the computer that
+runs Live, open `http://localhost:7120/app/tablet`. It shows the address to
+open on a tablet, first by the device's name
+(`http://liveoscquery-<computer>.local:7120/app/`), then by this computer's
+addresses on the local network, each with its QR code; virtual interfaces (VPN,
+virtual machines, containers) are left out. Opened from another machine, that
+page names no address.
+
+A bar at the top of every page leads to the five modes:
+
+| Mode | Address | What |
+| :- | :- | :- |
+| Grid | `/app/grid` | launch clips and scenes, and draw the steps of the MIDI clip open in Live, under eight parameters of the device selected in Live |
+| Mixer | `/app/mixer` | volume, mute, solo, meters and the colour of each track |
+| Device | `/app/device` | the device selected in Live, as controls |
+| Surfaces | `/app/surfaces` | a surface composed from what the set holds; it is edited here only |
+| Tablet | `/app/tablet` | the addresses to open on a tablet, and their QR codes |
+
+`/app/` opens Grid the first time, then the mode used last in that browser.
+The surfaces are kept in the set, at `/live/surfaces`: a surface made on the
+computer is on the tablet that opens the same set, and a change on one is
+on the others at once. Live writes them in the file when it saves the set.
+With a script older than 0.3.0, a surface is kept in the browser.
+
+The files of the app are read into memory when the script starts, and no
+path from a client reaches the disk. Every answer of the app carries a
+`Content-Security-Policy` that allows its own files only: no script or style
+is written in a page, and a name read from the set (a track, a clip, a
+device) is shown as text. `"app": false` in the settings turns it off alone;
+with `"network": "this machine"`, no tablet reaches it.
 
 ## Settings
 

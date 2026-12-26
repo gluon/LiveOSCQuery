@@ -1,7 +1,18 @@
 # A control app for Live: scope
 
-Status: decided by Julien Bayle on 2026-12-25, but for the app's name. Nothing
-here is built; the app's code waits for step 1, the iPad test.
+Status: decided by Julien Bayle on 2026-12-25, but for the app's name.
+
+**What 0.3.0 serves.** One app under `/app/`, with a bar at the top of every
+page: Grid (`/app/grid`), Mixer (`/app/mixer`), Device (`/app/device`),
+Surfaces (`/app/surfaces`, where alone a surface is edited) and Tablet
+(`/app/tablet`, the addresses to open on a tablet and their QR codes, the
+`.local` name first, then the addresses of the local network, virtual
+interfaces left out). `/app/` opens Grid the first time, then the mode used
+last in that browser (`localStorage`). The pages are files of `web/`, with no
+script or style written in them; the surfaces are kept in the set, at
+`/live/surfaces`. Until the first tree is built, the device answers 503 with
+`Retry-After: 1`, the app included. The rest of this page is the scope as
+decided before the code.
 
 ## The goal
 
