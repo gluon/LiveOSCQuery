@@ -1,0 +1,421 @@
+// SPDX-FileCopyrightText: 2026 Julien Bayle
+// SPDX-License-Identifier: MIT
+
+/**
+ * A surface one makes: take what one wants from a set, place it, play it. It is
+ * saved at each change, and comes back with the set it was made for.
+ */
+import { OSCQuery } from "./oscquery.js";
+import { Tile } from "./tile.js";
+import { lookOf, parameterAt } from "./live.js";
+import { browse, colorOf } from "./browse.js";
+import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, namesIn, parse } from "./layout.js";
+
+const $ = id => document.getElementById(id);
+const make = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
+
+// Served by the device itself, or by another server; surface.html?host=192.0.2.10:7120 for another device
+const asked = new URLSearchParams(location.search).get("host");
+const HOST = asked ? (/:\d+$/.test(asked) ? asked : `${asked}:7120`)
+  : location.pathname.startsWith("/app/") ? location.host : `${location.hostname || "localhost"}:7120`;
+const live = new OSCQuery(HOST, { linger: 5000 });
+
+let timer;
+function say(text, stays = false) {
+  clearTimeout(timer);
+  $("message").textContent = text;
+  $("message").hidden = !text;
+  if (text && !stays) timer = setTimeout(() => { $("message").hidden = true; }, 4000);
+}
+
+// ---- What is saved: in this browser, for each surface, and which one goes with which set
+
+const store = {
+  read(key, otherwise) { try { return JSON.parse(localStorage.getItem(`liveoscquery.${key}`)) ?? otherwise; } catch { return otherwise; } },
+  write(key, value) {
+    try { localStorage.setItem(`liveoscquery.${key}`, JSON.stringify(value)); }
+    catch { say("This browser refuses to keep the surface: save it as a file.", true); }
+  },
+  remove(key) { try { localStorage.removeItem(`liveoscquery.${key}`); } catch { /* nothing was kept */ } },
+  get list() { return this.read("surfaces", []); },             // [{id, name}]
+  load(id) { try { return parse(JSON.stringify(this.read(`surface.${id}`))); } catch { return undefined; } },
+  save(surface) {
+    this.write(`surface.${surface.id}`, surface);
+    this.write("surfaces", [{ id: surface.id, name: surface.name }, ...this.list.filter(({ id }) => id !== surface.id)]);
+    this.write("sets", { ...this.read("sets", {}), [setName]: surface.id });
+  },
+  forget(id) {
+    this.remove(`surface.${id}`);
+    this.write("surfaces", this.list.filter(one => one.id !== id));
+  },
+};
+
+let setName = "", surface = blank("Surface"), page = 0, editing = false, chosen = null, history = [];
+
+/** One change to the surface: kept, shown, and undone by "Undo edit". */
+function change(what, { bindAgain = true } = {}) {
+  history.push(JSON.stringify(surface));
+  if (history.length > 100) history.shift();
+  what();
+  store.save(surface);
+  bindAgain ? draw() : header();
+}
+
+function open(next, { keep = true } = {}) {
+  surface = next;
+  page = 0;
+  chosen = null;
+  history = [];
+  strict = true;
+  if (keep) store.save(surface);
+  draw();
+}
+
+// ---- The page: each control where it is, bound to its address in the set as it is now
+
+let draws = 0, strict = true;               // strict: this set was just opened, see find() in layout.js
+const shown = new Map();                    // item -> {element, tile, key}: one that has not changed stays, under the finger that holds it
+
+function drop(item) {
+  const { element, tile } = shown.get(item);
+  tile?.remove();
+  element.remove();
+  shown.delete(item);
+}
+const clear = () => { for (const item of [...shown.keys()]) drop(item); };
+
+async function draw() {
+  const mine = ++draws, items = surface.pages[page].items, names = new Names(live), renamed = !strict;
+  header();
+  if (!live.connected) return;
+  const bound = await Promise.all(items.map(item => bind(item, names, renamed)));
+  if (mine !== draws) return;               // drawn again meanwhile
+  strict = false;
+  $("empty")?.remove();
+  for (const item of [...shown.keys()]) if (!items.includes(item)) drop(item);
+  let moved = false;
+  items.forEach((item, i) => {
+    const { at, look } = bound[i], key = JSON.stringify([at?.address, look, item.name, item.source]);
+    if (at && (at.address !== item.address || JSON.stringify(at.names) !== JSON.stringify(item.names))) {
+      Object.assign(item, at);
+      moved = true;
+    }
+    if (shown.has(item) && shown.get(item).key !== key) drop(item);
+    if (!shown.has(item)) {
+      const element = make("div", "item"), tile = at && new Tile(live, at.address, look);
+      element.item = item;
+      element.append(tile ? tile.element : make("div", "lost", item.name));
+      if (!tile) element.firstChild.append(make("small", "", `not in this set: ${item.source || item.address}`));
+      if (look?.color) element.style.setProperty("--color", look.color);
+      element.append(make("div", "size"));
+      $("page").append(element);
+      shown.set(item, { element, tile, key });
+    }
+    const { element } = shown.get(item);
+    element.classList.toggle("chosen", item === chosen);
+    placeOf(element, item);
+  });
+  if (moved) store.save(surface);           // the numbers of the set as it is now
+  if (!items.length) $("page").append(Object.assign(make("p", "", editing
+    ? "Add controls from the list, or press Grab from Live and click parameters in Live."
+    : "This page is empty. Press Edit to add controls."), { id: "empty" }));
+}
+
+async function bind(item, names, renamed) {
+  const at = await find(item, names, renamed).catch(() => undefined);
+  if (!at) return {};
+  const [parameter, color] = await Promise.all([parameterAt(live, at.address), item.color ?? colorOf(live, at.address)]);
+  const look = parameter ? await lookOf(live, parameter) : item.button ? { pulse: true, low: 0 } : {};
+  return { at, look: { ...look, name: item.name, source: item.source, color } };
+}
+
+function placeOf(element, { x, y, w, h }) {
+  element.style.gridArea = `${y + 1} / ${x + 1} / span ${h} / span ${w}`;
+}
+
+function header() {
+  $("title").textContent = surface.name;
+  $("undo").hidden = !editing;
+  $("undo").disabled = !history.length;
+  $("pages").replaceChildren(...surface.pages.map(({ name }, i) => {
+    const button = make("button", "", name);
+    button.ariaPressed = i === page;
+    button.onclick = () => { page = i; chosen = null; draw(); inspect(); };
+    return button;
+  }));
+  if (editing) {
+    const more = make("button", "", "+");
+    more.ariaLabel = "Add a page";
+    more.onclick = () => { change(() => { page = surface.pages.push({ name: String(surface.pages.length + 1), items: [] }) - 1; chosen = null; }); inspect(); };
+    $("pages").append(more);
+    if (surface.pages.length > 1 && !surface.pages[page].items.length) {
+      const less = make("button", "", "\u2212");
+      less.ariaLabel = "Remove this empty page";
+      less.onclick = () => change(() => { surface.pages.splice(page, 1); page = Math.max(0, page - 1); });
+      $("pages").append(less);
+    }
+  }
+  $("pages").hidden = !editing && surface.pages.length < 2;
+}
+
+// ---- Placing: drag a control to move it, its corner to size it
+
+$("page").addEventListener("pointerdown", event => {
+  if (!editing || event.button) return;
+  const element = event.target.closest(".item"), item = element?.item;
+  choose(item ?? null);
+  if (!item) return;
+  event.preventDefault();
+  const sizing = event.target.classList.contains("size"), box = $("page").getBoundingClientRect(), from = { ...item };
+  const items = surface.pages[page].items, cell = { w: (box.width + 4) / COLUMNS, h: (box.height + 4) / ROWS };
+  let to = from;
+  element.setPointerCapture(event.pointerId);
+  element.onpointermove = move => {
+    const dx = Math.round((move.clientX - event.clientX) / cell.w), dy = Math.round((move.clientY - event.clientY) / cell.h);
+    const next = sizing ? { ...from, w: Math.max(1, from.w + dx), h: Math.max(1, from.h + dy) } : { ...from, x: from.x + dx, y: from.y + dy };
+    if (!fits(items, next, item)) return;   // it stays at the last free place
+    element.classList.add("moving");
+    placeOf(element, to = next);
+  };
+  element.onlostpointercapture = () => {
+    element.onpointermove = element.onlostpointercapture = null;
+    element.classList.remove("moving");
+    const { x, y, w, h } = to;
+    if (x !== from.x || y !== from.y || w !== from.w || h !== from.h) change(() => Object.assign(item, { x, y, w, h }), { bindAgain: false });
+  };
+});
+
+addEventListener("keydown", event => {
+  if (!editing || !chosen || event.target.matches("input")) return;
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (event.key === "Delete" || event.key === "Backspace") remove();
+  else if (by) {
+    const next = { ...chosen, x: chosen.x + by[0], y: chosen.y + by[1] };
+    if (fits(surface.pages[page].items, next, chosen)) change(() => Object.assign(chosen, { x: next.x, y: next.y }));
+  } else return;
+  event.preventDefault();
+});
+
+// ---- The control that is chosen: its name, its colour
+
+const COLORS = ["#ff5a36", "#f2a33a", "#e8d44d", "#35c26b", "#3ab5c9", "#6b8cff", "#c77dff", "#f0efec"];
+
+function choose(item) {
+  if (item === chosen) return;
+  chosen = item;
+  for (const element of document.querySelectorAll(".item")) element.classList.toggle("chosen", element.item === chosen);
+  inspect();
+}
+
+function inspect() {
+  $("chosen").hidden = !chosen;
+  if (!chosen) return;
+  $("itemName").value = chosen.name;
+  $("itemAddress").textContent = chosen.address;
+  $("colors").replaceChildren(...[undefined, ...COLORS].map(color => {
+    const button = make("button", "", color ? "" : "Auto");
+    if (color) button.style.background = color;
+    button.ariaLabel = color ?? "the colour of the track";
+    button.ariaPressed = chosen.color === color;
+    button.onclick = () => { change(() => { if (color) chosen.color = color; else delete chosen.color; }); inspect(); };
+    return button;
+  }));
+}
+
+const remove = () => {
+  change(() => { surface.pages[page].items = surface.pages[page].items.filter(item => item !== chosen); chosen = null; });
+  inspect();
+};
+$("itemName").onchange = () => change(() => { chosen.name = $("itemName").value; });
+$("itemDelete").onclick = remove;
+$("itemCopy").onclick = () => {
+  const twin = structuredClone(chosen);
+  change(() => { page = add(surface, page, twin); chosen = surface.pages[page].items.at(-1); });
+  inspect();
+};
+
+// ---- Adding: from the list, or by touching parameters in Live
+
+const has = address => surface.pages.some(({ items }) => items.some(item => item.address === address));
+
+async function take(items) {
+  const names = new Names(live), ready = await Promise.all(items.map(async item => ({ ...item, names: await namesIn(item.address, names) })));
+  if (!ready.length) return;
+  change(() => { for (const item of ready) page = add(surface, page, item); });
+  mark();
+  say(ready.length === 1 ? `${ready[0].name} added` : `${ready.length} controls added`);
+}
+
+let trail = [];                             // the lists opened, from the first: [{label, entries}]
+
+async function enter(label, entries) {
+  const list = { label, entries: [] };
+  trail.push(list);
+  $("filter").value = "";
+  rows("reading");
+  try { list.entries = await entries(); } catch { say("Live did not answer."); }
+  if (trail.at(-1) === list) rows();
+}
+
+function rows(waiting = "") {
+  const { label, entries } = trail.at(-1) ?? { label: "", entries: [] }, wanted = $("filter").value.trim().toLowerCase();
+  $("back").hidden = trail.length < 2;
+  $("where").textContent = label;
+  const some = entries.filter(entry => entry.label.toLowerCase().includes(wanted));
+  const items = some.filter(({ item, open }) => item && !open).map(({ item }) => item);
+  $("all").hidden = items.length < 2;
+  $("all").textContent = `Add ${wanted ? "these" : "all"} (${items.length})`;
+  $("all").onclick = () => take(items.filter(({ address }) => !has(address)));
+  $("list").replaceChildren(...some.map(entry => {
+    const li = make("li"), main = make("button", "", entry.label);
+    if (entry.hint) main.append(make("small", "", `  ${entry.hint}`));
+    main.onclick = () => entry.open ? enter(entry.label, entry.open) : take([entry.item]);
+    li.append(main);
+    if (entry.open) main.append(make("small", "", "  \u25b6"));
+    if (entry.item) {
+      const plus = make("button", "", "+");
+      plus.ariaLabel = `Add ${entry.label}`;
+      plus.onclick = () => take([entry.item]);
+      li.address = entry.item.address;
+      li.append(plus);
+    }
+    return li;
+  }));
+  if (waiting || !some.length) $("list").append(make("li", "", waiting || (wanted ? "nothing here by that name" : "nothing here")));
+  mark();
+}
+
+function mark() {
+  for (const li of $("list").children) {
+    if (!li.address) continue;
+    const done = has(li.address);
+    li.classList.toggle("done", done);
+    li.lastChild.textContent = done ? "\u2713" : "+";
+  }
+}
+
+$("back").onclick = () => { trail.pop(); $("filter").value = ""; rows(); };
+$("filter").oninput = () => rows();
+$("filter").onkeydown = async event => {    // an address, typed or pasted
+  const address = $("filter").value.trim();
+  if (event.key !== "Enter" || !address.startsWith("/")) return;
+  const node = await live.node(address).catch(() => undefined);
+  if (node?.TYPE === undefined) return say(`${address} is not the address of a value.`);
+  const parts = address.split("/").filter(Boolean);
+  $("filter").value = "";
+  take([{ address, name: parts.at(-1) === "value" ? parts.at(-2) : parts.at(-1), source: parts.slice(0, -1).join(" "), w: 2, h: 1 }]);
+};
+
+let stopGrab;
+function grab(on) {
+  stopGrab?.();
+  stopGrab = undefined;
+  $("grab").ariaPressed = on;
+  if (!on) return;
+  let first = true;                         // the one that was already selected is not wanted
+  stopGrab = live.listen("/live/view/selected_parameter", async at => {
+    const skip = first;
+    first = false;
+    if (skip || !at || has(`${at}/value`)) return;
+    const names = new Names(live), found = await namesIn(at, names), parts = Object.entries(found).sort(([a], [b]) => a - b).map(([, name]) => name);
+    const name = found[at.split("/").length - 1] ? parts.pop() : await names.of(at) ?? "Parameter";
+    if (stopGrab) take([{ address: `${at}/value`, name, source: parts.join(", "), w: 2, h: 1 }]);
+  });
+  say("Click a parameter in Live: it comes here.", true);
+}
+$("grab").onclick = () => { grab($("grab").ariaPressed !== "true"); if (!stopGrab) say(""); };
+
+// ---- Surfaces: new, open, to and from a file
+
+function surfaces() {
+  $("surfaceName").value = surface.name;
+  $("saved").replaceChildren(...store.list.map(({ id, name }) => {
+    const li = make("li"), button = make("button", "", name);
+    button.ariaPressed = id === surface.id;
+    button.onclick = () => { const next = store.load(id); if (next) open(next); surfaces(); inspect(); };
+    li.append(button);
+    return li;
+  }));
+}
+$("surfaceName").onchange = () => { change(() => { surface.name = $("surfaceName").value || "Surface"; }, { bindAgain: false }); surfaces(); };
+$("surfaceNew").onclick = () => { open(blank("New surface")); surfaces(); inspect(); $("surfaceName").select(); };
+$("surfaceCopy").onclick = () => { open(copy(surface, `${surface.name} copy`)); surfaces(); inspect(); };
+let sure = 0;
+$("surfaceDelete").onclick = () => {        // twice, for it cannot be undone
+  if (performance.now() - sure > 3000) { sure = performance.now(); return say(`Press Delete again to delete ${surface.name}.`); }
+  sure = 0;
+  say("");
+  store.forget(surface.id);
+  open(store.list.map(({ id }) => store.load(id)).find(Boolean) ?? blank("Surface"));
+  surfaces();
+  inspect();
+};
+$("export").onclick = () => {
+  const link = make("a"), url = URL.createObjectURL(new Blob([JSON.stringify(surface, null, 1)], { type: "application/json" }));
+  link.href = url;
+  link.download = `${surface.name.replace(/[^\p{L}\p{N} ._-]/gu, "") || "surface"}.surface.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+$("import").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const [file] = $("file").files;
+  $("file").value = "";
+  if (!file) return;
+  try { open(parse(await file.text())); surfaces(); inspect(); say(`${surface.name} opened`); }
+  catch { say(`${file.name} is not a surface.`); }
+};
+
+// ---- Play or edit, and the connection
+
+function edit(on) {
+  editing = on;
+  document.body.classList.toggle("editing", on);
+  $("edit").ariaPressed = on;
+  $("edit").textContent = on ? "Play" : "Edit";
+  $("panel").hidden = !on;
+  $("grab").hidden = !on;
+  if (!on) { grab(false); say(""); }
+  chosen = null;
+  inspect();
+  draw();
+  if (on && !trail.length && live.connected) enter("Set", () => browse(live, new Names(live)));
+}
+$("edit").onclick = () => edit(!editing);
+$("undo").onclick = () => {
+  if (!history.length) return;
+  surface = JSON.parse(history.pop());
+  page = Math.min(page, surface.pages.length - 1);
+  chosen = null;
+  store.save(surface);
+  draw();
+  inspect();
+  mark();
+};
+for (const [tab, section] of [["tabAdd", "adding"], ["tabSurfaces", "surfaces"]]) $(tab).onclick = () => {
+  for (const [t, s] of [["tabAdd", "adding"], ["tabSurfaces", "surfaces"]]) { $(t).ariaPressed = t === tab; $(s).hidden = s !== section; }
+  surfaces();
+};
+
+live.addEventListener("open", async () => { // also when Live opens another set
+  say("");
+  setName = await live.get("/live/name").catch(() => "") || "";
+  const last = store.read("sets", {})[setName] ?? store.list[0]?.id, next = last && store.load(last);
+  strict = true;
+  trail = [];
+  if (next && next.id !== surface.id) open(next, { keep: false }); else draw();
+  if (editing) enter("Set", () => browse(live, new Names(live)));
+});
+const lost = () => { if (!live.connected) { draws++; clear(); $("empty")?.remove(); say(`Nothing answers on ${HOST}. Open Live, with LiveOSCQuery. ` +
+                                                                                         "This page connects by itself.", true); } };
+live.addEventListener("close", lost);
+setTimeout(lost, 3000);
+let again;
+live.addEventListener("change", () => {     // the set changed: each control goes on with what it was bound to
+  clearTimeout(again);
+  again = setTimeout(() => {
+    draw();
+    if (editing && trail.length) { trail = []; enter("Set", () => browse(live, new Names(live))); }
+  }, 300);
+});
+edit(false);

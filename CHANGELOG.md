@@ -19,6 +19,11 @@ Every notable change of LiveOSCQuery. Format:
   for a tablet, with `web/oscquery.js`.
 - `web/pads.js`: a grid of lit pads for touch screens, that knows nothing of
   what it controls.
+- On the WebSocket, `<path>?DESCRIPTION&FULL_PATH` is answered for a container
+  too: the names of hundreds of tracks and devices are read at once.
+- `web/surface.html`: a surface to compose from what a set holds, or any other
+  OSCQuery device. It is saved at each change, and finds its tracks, devices and
+  parameters again by name.
 - `web/tile.js`: any OSCQuery address as a control for touch screens, after
   what the device says of it. `web/live.js`: what the pages know of Live.
 - `examples/web/grid.html`: launch clips and scenes, and draw the steps of the

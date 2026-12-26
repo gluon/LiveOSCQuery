@@ -18,7 +18,7 @@ export class Tile {
 
   /**
    * look: what the page knows better than the device, all of it optional.
-   * name; low, high: its bounds; steps: true for whole numbers; choices: [{value, label}];
+   * name, and source: where it comes from, in small; low, high: its bounds; steps: true for whole numbers; choices: [{value, label}];
    * start: where two quick taps put it back; disabled; text: the address of the text to show;
    * begin, end: addresses called when a finger takes the value and when it leaves it.
    */
@@ -33,6 +33,11 @@ export class Tile {
       this[`_${part}`].className = part;
     }
     this._name.textContent = this._name.title = look.name ?? address;
+    if (look.source) {
+      const source = document.createElement("small");
+      source.textContent = source.title = look.source;
+      this._name.append(source);
+    }
     this.#start(look);
   }
 
@@ -77,7 +82,7 @@ export class Tile {
   #role(role) {
     this.element.role = role;
     this.element.tabIndex = 0;
-    this.element.ariaLabel = this._name.textContent;
+    this.element.ariaLabel = this.#look.name ?? this.#address;
   }
 
   #touch(call) {
@@ -88,7 +93,13 @@ export class Tile {
   #button() {
     this.#bare();
     this.#role("button");
-    this.#touch(() => this.#device.set(this.#address));
+    this._value.textContent = "\u25b6";
+    this.#touch(() => {
+      this.element.classList.remove("hit");
+      void this.element.offsetWidth;        // the flash starts again
+      this.element.classList.add("hit");
+      this.#device.set(this.#address);
+    });
   }
 
   #switch() {
@@ -107,7 +118,7 @@ export class Tile {
   #list() {
     const { choices, text } = this.#look, select = document.createElement("select");
     this.#bare();
-    select.ariaLabel = this._name.textContent;
+    select.ariaLabel = this.#look.name ?? this.#address;
     select.disabled = !!this.#look.disabled;
     select.append(...choices.map(({ label }) => new Option(label)));
     select.onchange = () => this.#write(choices[select.selectedIndex].value);
@@ -180,13 +191,18 @@ function style() {
     .tile > .fill { position: absolute; left: 0; right: 0; background: var(--color, #9b9a97); opacity: .32; }
     .tile > .mark { position: absolute; right: 0; width: 14px; height: 4px; margin-bottom: -2px; background: var(--color, #9b9a97); }
     .tile > .name, .tile > .value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tile > .name { color: #9b9a97; }
+    .tile > .name { flex: none; color: #9b9a97; }
+    .tile > .name > small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; opacity: .75; }
     .tile > .value { font-size: clamp(17px, 2.6vmin, 30px); font-weight: 600; font-variant-numeric: tabular-nums; min-height: 1.25em; }
     .tile.held > .name, .tile.on > .name { color: inherit; }
     .tile.on { background: var(--color, #9b9a97); color: #000; }
     .tile.choice { cursor: pointer; touch-action: manipulation; }
     .tile > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
     .tile:focus-visible, .tile.choice:focus-within { outline: 2px solid #f0efec; outline-offset: -2px; }
-    .tile.off { opacity: .4; }`);
+    .tile.off { opacity: .4; }
+    .tile { container-type: inline-size; }
+    @container (max-width: 110px) { .tile > .value { font-size: 14px; } }
+    .tile.hit { animation: tile-hit .3s ease-out; }
+    @keyframes tile-hit { from { background: var(--color, #f0efec); } }`);
   document.adoptedStyleSheets.push(sheet);
 }

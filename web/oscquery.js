@@ -20,6 +20,8 @@ export class OSCQuery extends EventTarget {
   #changed = new Set(); #changeTimer;       // the paths whose listeners are to be asked for again
   #reading = 0; #waiting = [];              // HTTP requests under way, and those that wait for one to end
   #asked = new Map(); #answers = true;      // questions on the WebSocket: address -> those who wait; whether the device answers
+  #batch = null; #batches = [];             // questions sent together, and those whose last answer is awaited
+  #containers = false;                      // whether the device answers for its containers there, the root first
   #linger; #written = new Map();            // what this client wrote in the last second: address -> {value, timer}
 
   /** What the device says of itself (HOST_INFO), once connected. */
@@ -66,6 +68,15 @@ export class OSCQuery extends EventTarget {
 
   /** The value of an address now: an array if it has several, undefined if it has none. */
   async get(address) { return single((await this.node(address, "VALUE"))?.VALUE); }
+
+  /**
+   * What the device says an address is, a text; undefined if there is no such address. LiveOSCQuery gives the name
+   * of the track, the device or the parameter, as it is now. Hundreds at once are quick, where the device answers
+   * for its containers on the WebSocket.
+   */
+  async description(address) {
+    return (await (this.#containers ? this.#ask(address, "DESCRIPTION") : this.node(address, "DESCRIPTION")))?.DESCRIPTION;
+  }
 
   /**
    * Calls `call(value, address)` with the value of now, then with each change,
@@ -141,12 +152,16 @@ export class OSCQuery extends EventTarget {
     socket.onopen = () => {
       opened = true;
       this.#answers = true;
+      socket.send("/?ACCESS&FULL_PATH");
       this.#types.clear();
       for (const address of this.#listeners.keys()) this.#subscribe(address);
       this.dispatchEvent(new Event("open"));
     };
     socket.onmessage = ({ data }) => typeof data === "string" ? this.#text(data) : this.#values(data);
     socket.onclose = () => {
+      this.#batches = [];
+      this.#batch = null;
+      this.#containers = false;
       for (const entry of this.#listeners.values()) entry.last = null;
       if (opened) this.dispatchEvent(new Event("close"));
       again();
@@ -175,11 +190,24 @@ export class OSCQuery extends EventTarget {
     const answer = await new Promise(done => {
       const waiting = this.#asked.get(address) ?? [], one = { attribute, done };
       this.#asked.set(address, [...waiting, one]);
-      one.timer = setTimeout(() => {
-        const left = (this.#asked.get(address) ?? []).filter(each => each !== one);
+      one.give = () => {                    // no answer: there is no such address, or the device answers none
+        clearTimeout(one.timer);
+        const all = this.#asked.get(address) ?? [], left = all.filter(each => each !== one);
+        if (left.length === all.length) return;
         if (left.length) this.#asked.set(address, left); else this.#asked.delete(address);
         done(undefined);
-      }, 500);
+      };
+      one.timer = setTimeout(one.give, 500);
+      if (this.#containers && !this.#batch) {       // the root is asked last: its answer says that no other one will come
+        const batch = this.#batch = [];
+        queueMicrotask(() => {
+          this.#batch = null;
+          if (!this.connected) return;
+          this.#batches.push(batch);
+          this.#socket.send("/?ACCESS&FULL_PATH");
+        });
+      }
+      this.#batch?.push(one);
       this.#socket.send(`${address.split("/").map(encodeURIComponent).join("/")}?${attribute}&FULL_PATH`);
     });
     if (answer && attribute in answer) { this.#answers = "yes"; return answer; }
@@ -227,6 +255,11 @@ export class OSCQuery extends EventTarget {
       if (waiting.length > 1) this.#asked.set(node.FULL_PATH, waiting.filter(each => each !== one));
       else this.#asked.delete(node.FULL_PATH);
       return one.done(node);
+    }
+    if (command === undefined && node?.FULL_PATH === "/") {
+      if (!this.#containers) { this.#containers = true; return; }
+      for (const one of this.#batches.shift() ?? []) one.give();
+      return;
     }
     if (!/^(PATH_|ATTRIBUTES_CHANGED)/.test(command)) return;
     const paths = (command === "PATH_RENAMED" ? [data?.OLD, data?.NEW] : [data?.FULL_PATH ?? data])

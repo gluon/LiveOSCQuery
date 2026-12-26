@@ -37,6 +37,7 @@ by another site: that keeps the sites you visit away from your set.
 | `device.connected`, `device.info` | whether it is, and what the device says of itself (`HOST_INFO`) |
 | `device.listen(address, (value, address) => …)` | the value of now, then each change. Returns the function that stops it. It can be called before the connection, and lasts through the next ones |
 | `await device.get(address)` | the value of now; an array if the address has several, `undefined` if it has none or does not exist |
+| `await device.description(address)` | what the device says it is: with LiveOSCQuery, the name of the track, the device or the parameter, as it is now. Hundreds at once are quick, on the WebSocket |
 | `await device.node(address)` | the description: `TYPE`, `RANGE`, `ACCESS`, `CONTENTS`… `node("/")` is the whole tree, which can be large; `node(address, "RANGE")` is one attribute |
 | `await device.set(address, value, …)` | writes, with the type the device states: `set("/tracks/1/mute", 1)` sends a bool. With no value, for an address that is only triggered. `false` if nothing was sent, the device being away |
 | `device.close()` | disconnects, for good |
@@ -67,6 +68,42 @@ before the event, so an address always gives the value of what it names now.
 - Written: `f d i h s S r T F I N`, and several values for an address of type
   `ff`. Read: these, plus `c t m b` and arrays.
 
+## A surface of one's own
+
+[`surface.html`](surface.html) is a page to compose: take what you want from a
+set, place it, play it. Serve the repository from its root, then open it:
+
+```bash
+python3 -m http.server 8000
+```
+
+<http://localhost:8000/web/surface.html>, or the same page at the address of
+that computer, on a tablet.
+
+- **Edit** opens the list of the set: tracks, devices, racks, clips, scenes,
+  transport. `+` adds one thing, **Add all** what the list shows, and the filter
+  narrows it. An address can be typed there too.
+- **Grab from Live**: each parameter you click in Live comes to the surface.
+- Drag a control to move it, its corner to size it. **Play** to use it.
+- It is saved at each change, in the browser, and comes back with the set it was
+  made for. **Surfaces** holds several, and writes one to a file to take it to
+  another machine: each browser keeps its own.
+
+A control keeps the names of the track, the device and the parameter it is bound
+to, not their numbers only. Tracks can be added, moved or renamed while the set
+is open, and the surface follows. In a set where a name is not found, the control
+says so and does nothing. Two tracks of the same name cannot be told apart: the
+nearest to the old place is taken.
+
+It works with any other OSCQuery device, `surface.html?host=192.0.2.10:9000`,
+from its tree.
+
+| File | |
+| :- | :- |
+| [`layout.js`](layout.js) | a surface as data: pages, places, and addresses found again by name |
+| [`browse.js`](browse.js) | what a device has to offer, one list at a time |
+| [`surface.js`](surface.js) | the page itself |
+
 ## An address as a control
 
 [`tile.js`](tile.js) makes of one address a value to drag, a switch, a list or
@@ -87,13 +124,13 @@ takes, whether it can be written. Any OSCQuery device.
 
 `new Tile(device, address, look)` gives an `element` to place, and `remove()`.
 `look` is what the page knows better than the device, all of it optional:
-`name`, `low` and `high`, `steps` (whole numbers), `choices`
+`name`, `source` (where it comes from, in small), `low` and `high`, `steps` (whole numbers), `choices`
 (`[{ value, label }]`), `start` (where two quick taps put it back), `disabled`,
 `text` (the address of the text to show) and `begin`, `end` (addresses called
 when a finger takes the value and when it leaves it). `--color`, in CSS, is its
 colour.
 
-[`live.js`](live.js) is the one file here that knows Ableton Live: the
+[`live.js`](live.js) holds what the pages know of Ableton Live: the
 parameters of a device as such looks, the pads of a Drum Rack, the scale of the
 set.
 

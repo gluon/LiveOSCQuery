@@ -20,14 +20,24 @@ export const noteName = pitch => "C C# D D# E F F# G G# A A# B".split(" ")[pitch
  */
 export async function parametersOf(live, address) {
   const node = await live.node(`${address}/parameters`);
-  return Object.entries(node?.CONTENTS ?? {}).sort(([a], [b]) => a - b).map(([n, parameter]) => {
-    const at = `${address}/parameters/${n}`, low = value(parameter, "min"), high = value(parameter, "max");
-    return { address: `${at}/value`, quantized: `${at}/value_items`, steps: value(parameter, "is_quantized"), look: {
-      name: value(parameter, "name"), low, high, start: value(parameter, "default_value"),
-      steps: value(parameter, "is_quantized"), disabled: value(parameter, "is_enabled") === false,
-      // begin and end: automation is written as by hand, and a move is one step to undo
-      text: `${at}/value_text`, begin: `${at}/begin_gesture`, end: `${at}/end_gesture` } };
-  });
+  return Object.entries(node?.CONTENTS ?? {}).sort(([a], [b]) => a - b)
+    .map(([n, parameter]) => described(`${address}/parameters/${n}`, parameter));
+}
+
+/** The parameter whose value is at `address`, alone, as parametersOf() gives them; undefined if it is not one. */
+export async function parameterAt(live, address) {
+  if (!address.endsWith("/value")) return undefined;
+  const at = address.slice(0, -"/value".length), node = await live.node(at).catch(() => undefined);
+  return value(node, "min") === undefined ? undefined : described(at, node);
+}
+
+function described(at, parameter) {
+  const low = value(parameter, "min"), high = value(parameter, "max"), steps = value(parameter, "is_quantized");
+  return { address: `${at}/value`, quantized: `${at}/value_items`, steps, look: {
+    name: value(parameter, "name"), low, high, start: value(parameter, "default_value"), steps,
+    disabled: value(parameter, "is_enabled") === false,
+    // begin and end: automation is written as by hand, and a move is one step to undo
+    text: `${at}/value_text`, begin: `${at}/begin_gesture`, end: `${at}/end_gesture` } };
 }
 
 /** The look of a parameter of parametersOf(), with the names of its values if it has some. */
