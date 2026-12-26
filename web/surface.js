@@ -131,6 +131,8 @@ async function bind(item, names, renamed) {
 
 function placeOf(element, { x, y, w, h }) {
   element.style.gridArea = `${y + 1} / ${x + 1} / span ${h} / span ${w}`;
+  element.classList.toggle("as-fader", h >= 2 * w);     // by its cells: the same in Play and in Edit, whose page is narrower
+  element.classList.toggle("as-dial", h < 2 * w);
 }
 
 function header() {
