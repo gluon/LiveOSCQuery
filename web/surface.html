@@ -19,6 +19,7 @@
   <nav id="pages" aria-label="Pages"></nav>
   <span id="title"></span>
   <button id="undo" hidden>Undo edit</button>
+  <span id="transport" hidden><button id="undoLive" aria-label="Undo in Live">Undo</button><span id="tempo"></span><button id="playLive" aria-pressed="false" aria-label="Play in Live">&#9654;</button></span>
 </header>
 <main id="main">
   <aside id="panel" hidden>
@@ -36,7 +37,11 @@
     </section>
     <section id="surfaces" hidden>
       <input id="surfaceName" aria-label="Name of the surface" maxlength="200">
-      <div class="row"><button id="surfaceNew">New</button><button id="surfaceCopy">Duplicate</button><button id="surfaceDelete">Delete</button></div>
+      <div class="row"><button id="surfaceCopy">Duplicate</button><button id="surfaceDelete">Delete</button></div>
+      <p class="label">New surface</p>
+      <div class="row" id="ready"><button data-kind="all">All</button><button data-kind="grid">Grid</button><button data-kind="mixer">Mixer</button><button data-kind="empty">Empty</button></div>
+      <p class="label">This page</p>
+      <input id="pageName" aria-label="Name of this page" maxlength="40">
       <div class="row"><button id="export">Save as a file</button><button id="import">Open a file</button></div>
       <input id="file" type="file" accept=".json,application/json" hidden>
       <ul id="saved"></ul>

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 // The tests of web/layout.js and web/browse.js, run by test_surface.py. Prints the addresses browse.js gives.
 import assert from "node:assert/strict";
-import { COLUMNS, ROWS, Names, add, blank, find, fits, namesIn, parse, spot } from "../web/layout.js";
-import { browse, colorOf } from "../web/browse.js";
+import { COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, namesIn, parse, ready, spot } from "../web/layout.js";
+import { browse, colorOf, everything } from "../web/browse.js";
 
 // a set as a client sees it: names and values by address
 const device = (name, ...parameters) => ({ name, parameters: parameters.map(p => ({ name: p, value: 0, min: 0, max: 1 })) });
@@ -42,6 +42,16 @@ assert.equal(read.id, surface.id);
 assert.deepEqual(parse(JSON.stringify(surface)), surface);
 for (const bad of ["", "[]", "{}", '{"format":2,"pages":[]}']) assert.throws(() => parse(bad));
 
+// the surfaces that are ready: each page holds what it is given, and a file gives them back
+for (const kind of ["all", "grid", "mixer", "empty"]) {
+  const made = ready(kind, "x");
+  for (const { items } of made.pages) for (const item of items) assert.ok(fits(items, item, item), kind);
+  assert.deepEqual(parse(JSON.stringify(made)), made);
+}
+assert.deepEqual(ready("all", "x").pages.map(({ name }) => name), ["Clips", "Steps", "Mixer", "Device"]);
+for (const kind of Object.keys(SIZES)) assert.equal(add(blank("x"), 0, block(kind)), 0, "fits an empty page");
+assert.equal(parse(JSON.stringify({ format: 1, pages: [{ items: [{ block: "constructor", x: 0, y: 0, w: 1, h: 1 }] }] })).pages[0].items.length, 0);
+
 // addresses that last
 const cutoff = "/live/tracks/1/devices/0/parameters/1/value", before = set(), names = await namesIn(cutoff, new Names(client(before)));
 assert.deepEqual(names, { 3: "Bass", 5: "Auto Filter", 7: "Frequency" });
@@ -58,8 +68,8 @@ assert.equal((await where(s => { s.tracks[1].name = "x"; s.tracks.push(track("Ba
 
 // what a set has to offer
 const live = client(set()), known = new Names(live), top = await browse(live, known), found = new Set();
-assert.deepEqual(top.map(e => e.label), ["Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
-const walk = async entries => { for (const e of entries) { if (e.item) found.add(e.item.address); if (e.open) await walk(await e.open()); } };
+assert.deepEqual(top.map(e => e.label), ["Clips", "Steps", "Device", "Mixer", "Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
+const walk = async entries => { for (const e of entries) { if (e.item && !e.item.block) found.add(e.item.address); if (e.open) await walk(await e.open()); } };
 await walk(top);
 for (const address of [cutoff, "/live/tracks/0/devices/0/chains/0/devices/0/parameters/1/value", "/live/tracks/0/clip_slots/0/fire", "/live/scenes/1/fire",
                        "/live/master_track/mixer_device/volume/value", "/live/return_tracks/0/mute"]) assert.ok(found.has(address), address);
@@ -72,5 +82,8 @@ const other = { async get() { return undefined; }, async description() { return 
   cutoff: { FULL_PATH: "/synth/cutoff", TYPE: "f", ACCESS: 3, DESCRIPTION: "Hz" }, hidden: { FULL_PATH: "/synth/hidden", TYPE: "f", ACCESS: 0 } } } } }; } };
 const [synth] = await browse(other, new Names(other));
 assert.deepEqual((await synth.open()).map(e => e.item?.address), ["/synth/cutoff", undefined]);
+
+assert.deepEqual((await everything(other)).map(({ address }) => address), ["/synth/cutoff"]);
+assert.equal(await everything(live), undefined, "Live has blocks");
 
 console.log(JSON.stringify([...found]));

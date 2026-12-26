@@ -80,14 +80,22 @@ python3 -m http.server 8000
 <http://localhost:8000/web/surface.html>, or the same page at the address of
 that computer, on a tablet.
 
+- The first time, it is ready to play on: pages for the **Clips**, the **Steps**
+  of the clip open in Live, the **Mixer** and the **Device** selected in Live.
+  They follow the set, whatever its size. Another OSCQuery device gets each of
+  its values.
 - **Play** and **Edit**, on the left, are the two modes. Edit opens the list of the set: tracks, devices, racks, clips, scenes,
   transport. `+` adds one thing, **Add all** what the list shows, and the filter
   narrows it. An address can be typed there too.
+- Clips, Steps, Device and Mixer are **blocks**, placed and sized as any other
+  control: each shows what fits, and has arrows to go to the rest. In Clips,
+  **Open** then a clip opens it in Live, and in Steps. An empty pad does what
+  Live's empty slot does, so it **records if the track is armed**.
 - **Grab from Live**: each parameter you click in Live comes to the surface.
 - Drag a control to move it, its corner to size it: a value is a dial, and a fader when it is at
   least twice as many cells high as wide.
 - It is saved at each change, in the browser, and comes back with the set it was
-  made for. **Surfaces** holds several, and writes one to a file to take it to
+  made for. **Surfaces** makes a new one, holds several, and writes one to a file to take it to
   another machine: each browser keeps its own.
 
 A control keeps the names of the track, the device and the parameter it is bound
@@ -103,6 +111,7 @@ from its tree.
 | :- | :- |
 | [`layout.js`](layout.js) | a surface as data: pages, places, and addresses found again by name |
 | [`browse.js`](browse.js) | what a device has to offer, one list at a time |
+| [`blocks.js`](blocks.js) | the clips, the steps, the device and the mixer of Live |
 | [`surface.js`](surface.js) | the page itself |
 
 ## An address as a control
