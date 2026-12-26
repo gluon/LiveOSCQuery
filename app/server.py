@@ -1126,7 +1126,7 @@ class LiveServer(OscQueryServer):
                 interfaces = ()
                 if not self.listen:
                     try:
-                        interfaces = [ip for ips in announce_mod.interfaces().values() for ip in ips]
+                        interfaces = webapp.lan_addresses()
                     except Exception:       # no ifaddr: no address to show
                         interfaces = ()
                 named = announce_mod.host_name(self.announced) if self.announced else None

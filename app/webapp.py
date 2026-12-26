@@ -19,8 +19,8 @@ come first, as for every request.
 
 /app/ itself is written here at each request. Opened on this computer
 (localhost, 127.0.0.1, [::1]), it shows the address to open on a tablet and
-its QR code, drawn by app/qr.py: by this machine's IP addresses, and by the
-name the device is announced under. When the settings keep the device to
+its QR code, drawn by app/qr.py: by the name the device is announced under
+first, then by this machine's addresses on the local network (lan_addresses). When the settings keep the device to
 this computer ("network": "this machine"), it says so and shows no address.
 Opened from another machine, it is the app's first page.
 
@@ -34,6 +34,7 @@ import hashlib
 import html
 import os
 import re
+import socket
 
 from . import qr
 
@@ -110,13 +111,57 @@ class Files:
         return self.files.get(name)
 
 
+# Interfaces a tablet does not reach this computer by: tunnels, bridges and
+# adapters of virtual machines, by their names on macOS (en0 is kept) and
+# their descriptions on Windows.
+VIRTUAL = re.compile(r"^(utun|ipsec|ppp|gif|stf|awdl|llw|anpi|bridge|vmenet|vnic|vboxnet|vmnet|feth|tap|tun|wg|zt|"
+                     r"docker|veth|virbr)\d*$|virtual|vmware|hyper-v|vethernet|parallels|tap-windows|wintun|wireguard|"
+                     r"tailscale|zerotier|vpn|loopback|bluetooth|host-only|npcap", re.I)
+
+
+def route_address():
+    """The address this computer reaches other networks by, None if it has no
+    route: a UDP socket connected sends nothing, the system only chooses."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))
+        return s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
+def lan_addresses(adapters=None, route=None):
+    """This computer's IPv4 addresses on its local network: loopback,
+    link-local and virtual interfaces (VIRTUAL) left out. Live's Python on
+    Windows names no interface (app/without_ctypes): of its addresses, the
+    one of the route is kept."""
+    if adapters is None:
+        import ifaddr
+        adapters = ifaddr.get_adapters()
+    found, unnamed = [], []
+    for adapter in adapters:
+        for ip in adapter.ips:
+            if not isinstance(ip.ip, str) or ip.ip.startswith(("127.", "169.254.")) or ip.ip in found:
+                continue
+            if adapter.nice_name == ip.ip:
+                unnamed.append(ip.ip)
+            elif not (VIRTUAL.search(adapter.name) or VIRTUAL.search(adapter.nice_name)):
+                found.append(ip.ip)
+    if unnamed:
+        route = route_address() if route is None else route
+        if route in unnamed and route not in found:
+            found.append(route)
+    return found
+
+
 def address_urls(port, ips, name):
-    """The addresses a tablet opens: by IP address first, which needs no name
-    to be found, then by the name announced."""
-    urls = [f"http://{ip}:{port}{PREFIX}/" for ip in ips]
-    if name:
-        urls.append(f"http://{name.rstrip('.')}:{port}{PREFIX}/")
-    return urls
+    """The addresses a tablet opens: by the name announced first, which stays
+    when the network gives the computer another address, then by IP address,
+    which needs no name to be found."""
+    urls = [f"http://{name.rstrip('.')}:{port}{PREFIX}/"] if name else []
+    return urls + [f"http://{ip}:{port}{PREFIX}/" for ip in ips]
 
 
 def page(title, version, body):

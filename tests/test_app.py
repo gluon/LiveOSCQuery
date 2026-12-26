@@ -177,15 +177,16 @@ class Tree(unittest.TestCase):
 class Address(unittest.TestCase):
     def test_on_this_computer_the_address_and_its_qr_code(self):
         s = device(listen="")
-        with s.start(), mock.patch("prism_oscquery.net.announce.interfaces", return_value={"en0": ["192.0.2.10"]}):
+        with s.start(), mock.patch("app.webapp.lan_addresses", return_value=["192.0.2.10"]):
             s.announced = "test"
             for host in ("localhost", f"127.0.0.1:{s.http_port}", "[::1]"):
                 status, headers, body = get(s, "/app/", Host=host)
                 text = body.decode()
                 self.assertEqual(status, 200)
                 self.assertEqual(headers["Cache-Control"], "no-store")
-                self.assertIn(f'<a href="http://192.0.2.10:{s.http_port}/app/">', text)
-                self.assertRegex(text, rf'<a href="http://test-[a-z0-9-]+\.local:{s.http_port}/app/">')
+                ip = text.index(f'<a href="http://192.0.2.10:{s.http_port}/app/">')
+                name = re.search(rf'<a href="http://test-[a-z0-9-]+\.local:{s.http_port}/app/">', text)
+                self.assertLess(name.start(), ip)           # the name first
                 self.assertEqual(text.count("<svg"), 2)
                 self.assertIn(f"<span class=\"version\">{settings.VERSION}</span>", text)
                 self.assertNotIn("<script", text)
@@ -193,7 +194,7 @@ class Address(unittest.TestCase):
 
     def test_on_a_tablet_the_first_page_without_the_address(self):
         s = device(listen="")
-        with s.start(), mock.patch("prism_oscquery.net.announce.interfaces", return_value={"en0": ["192.0.2.10"]}):
+        with s.start(), mock.patch("app.webapp.lan_addresses", return_value=["192.0.2.10"]):
             status, _, body = get(s, "/app/", Host=f"192.0.2.10:{s.http_port}")
             self.assertEqual(status, 200)
             self.assertNotIn(b"<svg", body)
@@ -213,6 +214,43 @@ class Address(unittest.TestCase):
                 body = get(s, "/app/", Host=host)[2].decode()
                 self.assertNotIn("<img", body)
                 self.assertIn("&lt;img src=x onerror=alert(1)&gt;", body)
+
+
+class Adapter:
+    def __init__(self, name, nice_name, *ips):
+        self.name, self.nice_name = name, nice_name
+        self.ips = [mock.Mock(ip=ip, network_prefix=24) for ip in ips]
+
+
+class LanAddresses(unittest.TestCase):
+    def test_a_mac_its_network_only(self):
+        adapters = [Adapter("lo0", "lo0", "127.0.0.1", ("::1", 0, 0)), Adapter("en0", "en0", "192.0.2.10", "169.254.3.4"),
+                    Adapter("utun5", "utun5", "198.51.100.65"), Adapter("bridge100", "bridge100", "10.211.55.2"),
+                    Adapter("bridge101", "bridge101", "10.37.129.2"), Adapter("en7", "en7", "203.0.113.4")]
+        self.assertEqual(webapp.lan_addresses(adapters, route="198.51.100.65"), ["192.0.2.10", "203.0.113.4"])
+
+    def test_windows_by_the_descriptions(self):
+        adapters = [Adapter("{1}", "Intel(R) Wi-Fi 6 AX201 160MHz", "192.0.2.10"),
+                    Adapter("{2}", "Hyper-V Virtual Ethernet Adapter", "172.28.16.1"),
+                    Adapter("{3}", "VMware Virtual Ethernet Adapter for VMnet8", "192.168.56.1"),
+                    Adapter("{4}", "VirtualBox Host-Only Ethernet Adapter", "192.168.57.1"),
+                    Adapter("{5}", "WireGuard Tunnel", "10.6.0.2"),
+                    Adapter("{6}", "Realtek PCIe GbE Family Controller", "198.51.100.7")]
+        self.assertEqual(webapp.lan_addresses(adapters), ["192.0.2.10", "198.51.100.7"])
+
+    def test_live_on_windows_names_nothing_the_route_s_address_is_kept(self):
+        from app.without_ctypes import ifaddr
+        unnamed = [ifaddr.Adapter(ip, ip, [ifaddr.IP(ip, 32, ip)]) for ip in ("127.0.0.1", "172.28.16.1", "192.0.2.10")]
+        self.assertEqual(webapp.lan_addresses(unnamed, route="192.0.2.10"), ["192.0.2.10"])
+        self.assertEqual(webapp.lan_addresses(unnamed, route="203.0.113.9"), [])
+
+    def test_the_route_is_asked_to_the_system_without_sending(self):
+        with mock.patch("socket.socket") as made:
+            made.return_value.getsockname.return_value = ("192.0.2.10", 50000)
+            self.assertEqual(webapp.route_address(), "192.0.2.10")
+            made.return_value.send.assert_not_called()
+            made.return_value.sendto.assert_not_called()
+            made.return_value.close.assert_called_once()
 
 
 class Off(unittest.TestCase):
