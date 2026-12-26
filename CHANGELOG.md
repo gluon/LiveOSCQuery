@@ -11,7 +11,8 @@ Every notable change of LiveOSCQuery. Format:
 - `web/oscquery.js`, an OSCQuery client for browsers in one file, with no
   dependency: it listens, reads and writes with the types the device states,
   connects again by itself, and follows an address when tracks are added or
-  moved. In the repository, not in the release archive.
+  moved. First values are read on the WebSocket, many at once. In the
+  repository, not in the release archive.
 - `web/check.html`: a page that watches the connection from a tablet to Live.
 - `docs/web-app.md`: the scope of a control app served by the script.
 - `examples/web/device.html`: the device selected in Live as a page of controls

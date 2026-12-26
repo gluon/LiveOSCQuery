@@ -130,8 +130,11 @@ try {
   });
 
   await test("an answer older than a change that came meanwhile is dropped", async () => {
-    const { fetch } = globalThis, heard = [];
+    const { fetch } = globalThis, { send } = WebSocket.prototype, heard = [];
     let release;
+    WebSocket.prototype.send = function (data) {      // the question on the WebSocket is lost: it is asked over HTTP
+      if (!String(data).startsWith("/tracks/2/mute?")) send.call(this, data);
+    };
     globalThis.fetch = async (...args) => {
       const answer = await fetch(...args);
       if (String(args[0]).includes("/tracks/2/mute")) await new Promise(done => { release = done; });
@@ -145,7 +148,72 @@ try {
     release();
     await sleep(100);
     globalThis.fetch = fetch;
+    WebSocket.prototype.send = send;
     assert.deepEqual(heard, [true]);
+  });
+
+  await test("first values come on the WebSocket, with no HTTP request, and what has none there over HTTP", async () => {
+    const c = client(), { fetch } = globalThis, asked = [], heard = new Map(), text = "/live/tracks/0/devices/0/parameters/1/value_text";
+    await c.ready;
+    globalThis.fetch = (...args) => { asked.push(String(args[0])); return fetch(...args); };
+    const names = ["/live/tempo", "/live/tracks/0/name", "/live/tracks/1/name", "/tracks/1/mute", VOLUME];
+    for (const address of [...names, text, "/no/such/address"]) c.listen(address, v => heard.set(address, v));
+    await until("the values", () => heard.size === names.length + 1);
+    await until("the address that is not there asked too", () => asked.length === 2);
+    globalThis.fetch = fetch;
+    assert.ok(asked.some(url => url.includes(text)) && asked.some(url => url.includes("/no/such/address")), asked.join(" "));
+    assert.equal(heard.get("/live/tracks/0/name"), inLive("result = song.tracks[0].name"));
+    assert.equal(heard.get(VOLUME), inLive("result = song.tracks[0].mixer_device.volume.value"));
+    c.close();
+  });
+
+  await test("a device that answers nothing on the WebSocket is read over HTTP, and asked no more", async () => {
+    const c = client(), { send } = WebSocket.prototype, asked = [], heard = [];
+    await c.ready;
+    WebSocket.prototype.send = function (data) {
+      if (String(data).startsWith("/")) asked.push(data); else send.call(this, data);
+    };
+    c.listen("/live/tempo", v => heard.push(v));
+    await until("the value", () => heard.length === 1);
+    c.listen("/live/tracks/0/name", v => heard.push(v));
+    await until("the next value", () => heard.length === 2, 0.4);
+    WebSocket.prototype.send = send;
+    assert.equal(asked.length, 1);
+    c.close();
+  });
+
+  await test("with linger, an address shown again has its value at once, one's own write included", async () => {
+    const c = new OSCQuery(`127.0.0.1:${http}`, { retry: 200, linger: 600 }), heard = [];
+    devices.push(c);
+    await c.ready;
+    const stop = c.listen("/live/tempo", v => heard.push(v));
+    await until("the value", () => heard.length === 1);
+    stop();
+    inLive("song.tempo = 97.0\nresult = 1");
+    await sleep(200);
+    assert.equal(heard.length, 1, "stopped");
+    const again = c.listen("/live/tempo", v => heard.push(v));
+    await Promise.resolve();
+    assert.equal(heard.at(-1), 97);
+    await c.set("/live/tempo", 101);
+    c.listen("/live/tempo", v => heard.push(["other", v]));
+    await until("its own write", () => String(heard.at(-1)) === "other,101");
+    again();
+    c.close();
+  });
+
+  await test("an address listened to right after one's own write has that write", async () => {
+    const c = client();
+    await c.ready;
+    for (const bpm of [80, 90, 100]) {
+      const heard = [];
+      await c.set("/live/tempo", bpm);
+      const stop = c.listen("/live/tempo", v => heard.push(v));
+      await until(`${bpm}`, () => heard.at(-1) === bpm);
+      stop();
+      await sleep(50);
+    }
+    c.close();
   });
 
   await test("a track inserted: the listener of an address follows what it now names", async () => {

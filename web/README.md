@@ -32,7 +32,7 @@ by another site: that keeps the sites you visit away from your set.
 
 | | |
 | :- | :- |
-| `new OSCQuery("192.0.2.10:7120")` | connects, and connects again by itself, every 2 s until the device answers. With no address: the host that serves the page. `{ retry: 500 }` as second argument changes the delay, in ms |
+| `new OSCQuery("192.0.2.10:7120")` | connects, and connects again by itself, every 2 s until the device answers. With no address: the host that serves the page. `{ retry: 500 }` as second argument changes the delay, in ms. `{ linger: 20000 }` goes on listening to an address for that time once the page has stopped, so that it has its value at once when shown again |
 | `await device.ready` | once connected |
 | `device.connected`, `device.info` | whether it is, and what the device says of itself (`HOST_INFO`) |
 | `device.listen(address, (value, address) => …)` | the value of now, then each change. Returns the function that stops it. It can be called before the connection, and lasts through the next ones |
@@ -57,6 +57,9 @@ before the event, so an address always gives the value of what it names now.
 - **A fader sends many writes.** One per image is enough: keep the last value
   and write it in a `requestAnimationFrame`, as
   [the web mixer](../examples/web/mixer.html) does.
+- **First values are asked on the WebSocket** (`<address>?VALUE&FULL_PATH`), which
+  is much faster than HTTP when there are many. A device that does not answer
+  there is read over HTTP.
 - **A page served over `https` cannot reach a device**, which speaks plain
   `http`: browsers refuse it. Serve the page over `http` on your network.
 - Two functions are exported for other uses: `encode(address, type, values)`

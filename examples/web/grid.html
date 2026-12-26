@@ -63,7 +63,7 @@ const [{ OSCQuery }, { Pads }] = await Promise.all([import("../../web/oscquery.j
 
 // The computer that runs Live: the one that serves this page, or grid.html?host=192.0.2.10
 const HOST = new URLSearchParams(location.search).get("host") || location.hostname || "localhost";
-const live = OSCQuery && new OSCQuery(`${HOST}:7120`);
+const live = OSCQuery && new OSCQuery(`${HOST}:7120`, { linger: 20000 });    // from one view to the other and back, at once
 const OPENED = "/live/view/detail_clip";    // the clip open in Live
 const hex = rgb => "#" + (rgb & 0xffffff).toString(16).padStart(6, "0");
 
@@ -90,13 +90,17 @@ function arrows(now) {                      // {left, right, up, down}: what eac
 
 const clips = {
   track: 0, scene: 0,                       // the first ones shown
+  known: new Map(),                         // which tracks and scenes there are, until Live changes them
   async build() {
     const mine = clear(), { width, height } = document.body.getBoundingClientRect();
     const columns = Math.max(3, Math.min(8, Math.floor((width - 100) / 88))), rows = Math.max(3, Math.min(8, Math.floor((height - 116) / 60)));
     $("main").className = "clips";
     $("title").textContent = "";
     $("open").hidden = false;
-    const exists = address => live.get(`${address}/name`).then(name => name !== undefined, () => false);
+    const exists = address => {
+      if (!this.known.has(address)) this.known.set(address, live.get(`${address}/name`).then(name => name !== undefined, () => false));
+      return this.known.get(address);
+    };
     const count = (kind, first, n) => Promise.all(Array.from({ length: n + 1 }, (_, i) => exists(`/live/${kind}/${first + i}`)));
     const [tracks, scenes] = await Promise.all([count("tracks", this.track, columns), count("scenes", this.scene, rows)]);
     if (mine !== builds) return;
@@ -219,8 +223,13 @@ const steps = {
     listen(OPENED, address => { if (address !== clip) this.build(address); });
     if (clip !== this.clip) Object.assign(this, { clip, page: 0, low: null });
     const read = name => live.get(`${clip}/${name}`).catch(() => undefined);
-    const [midi, start, end, scaled, root, scale, text] = clip ? await Promise.all([read("is_midi_clip"), read("loop_start"), read("loop_end"),
-      ...["scale_mode", "root_note", "scale_name"].map(name => live.get(`/live/${name}`).catch(() => undefined)), read("notes")]) : [];
+    const first = address => new Promise(done => {      // its first value; the listeners below rebuild all if it changes
+      listen(address, done);
+      setTimeout(done, 1000);
+    });
+    const [midi, start, end, scaled, root, scale, text] = clip ? await Promise.all([
+      ...["is_midi_clip", "loop_start", "loop_end"].map(name => first(`${clip}/${name}`)),
+      ...["scale_mode", "root_note", "scale_name"].map(name => first(`/live/${name}`)), read("notes")]) : [];
     if (mine !== builds) return;
     $("title").textContent = "";
     if (!midi) {
@@ -232,7 +241,7 @@ const steps = {
     const columns = width < 760 ? 8 : 16, rows = Math.max(5, Math.min(12, Math.floor((height - 116) / 52)));
     const pages = Math.max(1, Math.ceil((end - start) / STEP / columns - 1e-6));
     this.page = Math.min(this.page, pages - 1);
-    const first = start + this.page * columns * STEP, s = { notes: parse(text), color: "#808080", now: -1, at: 0 };
+    const origin = start + this.page * columns * STEP, s = { notes: parse(text), color: "#808080", now: -1, at: 0 };
     const inside = scaled && SCALES[scale];
     const pitches = Array.from({ length: 128 }, (_, p) => p)      // the scale of the set, and what the clip plays outside it
       .filter(p => !inside || inside.includes((p - root + 120) % 12) || s.notes.some(n => n.pitch === p));
@@ -256,11 +265,11 @@ const steps = {
                                                      text: `${NAMES[pitch(y) % 12]}${Math.floor(pitch(y) / 12) - 2}` });
 
     const cell = (x, y) => {                // the notes that start in a pad
-      const from = first + x * STEP, p = pitch(y);
+      const from = origin + x * STEP, p = pitch(y);
       return s.notes.filter(n => n.pitch === p && n.start_time >= from - 1e-3 && n.start_time < from + STEP - 1e-3);
     };
     const paint = x => {
-      const from = first + x * STEP, off = from > end - 1e-3;
+      const from = origin + x * STEP, off = from > end - 1e-3;
       for (let y = 0; y < rows; y++) {
         const here = cell(x, y)[0], p = pitch(y), now = x === s.now;
         const held = !here && s.notes.some(n => n.pitch === p && n.start_time < from && n.start_time + n.duration > from + 1e-3);
@@ -295,7 +304,7 @@ const steps = {
     listen(`${clip}/name`, name => { $("title").textContent = name; });
     listen(`${clip}/playing_position`, position => {
       s.at = position - start;
-      const now = position > 0 || $("play").ariaPressed === "true" ? Math.floor((position - first) / STEP + 1e-3) : -1, before = s.now;
+      const now = position > 0 || $("play").ariaPressed === "true" ? Math.floor((position - origin) / STEP + 1e-3) : -1, before = s.now;
       paintFoot();
       if (now === before) return;
       s.now = now;
@@ -311,7 +320,7 @@ const steps = {
       const here = cell(x, y);
       if (begins) adding = !here.length;
       if (adding === !!here.length) return;
-      if (adding) s.notes.push({ pitch: pitch(y), start_time: first + x * STEP, duration: STEP, velocity: 100 });
+      if (adding) s.notes.push({ pitch: pitch(y), start_time: origin + x * STEP, duration: STEP, velocity: 100 });
       else s.notes = s.notes.filter(n => !here.includes(n));
       paintAll();
       write();
@@ -349,13 +358,15 @@ if (live) {
     $("tempo").textContent = bpm.toFixed(2);
     document.documentElement.style.setProperty("--beat", `${60 / bpm}s`);
   });
-  live.addEventListener("open", () => show(view ?? clips));     // also when Live starts again, with another set perhaps
+  live.addEventListener("open", () => { clips.known.clear(); show(view ?? clips); });     // also when Live starts again, with another set perhaps
   const lost = () => { if (!live.connected) { clear(); say(`LiveOSCQuery does not answer on ${HOST}, port 7120. Open Live, with LiveOSCQuery ` +
                                                            "chosen as a control surface. This page connects by itself."); } };
   live.addEventListener("close", lost);
   setTimeout(lost, 3000);
   live.addEventListener("change", ({ detail }) => {   // tracks or scenes added, removed or moved
-    if (view === clips && detail.some(path => /^\/(live(\/(tracks|scenes)(\/\d+)?)?)?$/.test(path))) clips.build();
+    if (!detail.some(path => /^\/(live(\/(tracks|scenes)(\/\d+)?)?)?$/.test(path))) return;
+    clips.known.clear();
+    if (view === clips) clips.build();
   });
   let size = "", timer;
   new ResizeObserver(([{ contentRect: r }]) => {
