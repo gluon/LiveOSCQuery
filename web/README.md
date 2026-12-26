@@ -78,8 +78,10 @@ it and try it, serve the repository from its root, then open it:
 python3 -m http.server 8000
 ```
 
-<http://localhost:8000/web/surface.html>, or the same page at the address of
-that computer, on a tablet.
+<http://localhost:8000/web/surface.html>, or, on a tablet or a phone of the same
+network, `http://<address of that computer>:8000/web/surface.html`.
+
+<img src="../docs/img/app.png" width="800" alt="The surface on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Tablet.">
 
 - The first time, it is ready to play on: pages for the **Clips**, the **Steps**
   of the clip open in Live, the **Mixer** and the **Device** selected in Live.
@@ -88,6 +90,9 @@ that computer, on a tablet.
 - **Play** and **Edit**, on the left, are the two modes. Edit opens the list of the set: tracks, devices, racks, clips, scenes,
   transport. `+` adds one thing, **Add all** what the list shows, and the filter
   narrows it. An address can be typed there too.
+
+<img src="img/surface-edit.png" width="800" alt="The surface in Edit: on the left, a panel with Add and Surfaces, a filter, the four blocks, the transport and the tracks of the set, each with a plus. On the right, the page Device on its grid, with a corner to size it.">
+
 - Clips, Steps, Device and Mixer are **blocks**, placed and sized as any other
   control: each shows what fits, and has arrows to go to the rest. In Clips,
   **Open** then a clip opens it in Live, and in Steps. An empty pad does what
@@ -104,6 +109,11 @@ that computer, on a tablet.
   0.3.0, another device), each browser keeps its own, and the surface comes back
   with the set it was made for. **Surfaces** makes a new one, holds several, and writes one to a
   file to take it to another machine.
+
+On a phone, the same surface shows fewer tracks at once, and the arrows go to the
+others:
+
+<img src="../docs/img/app-phone.png" width="720" alt="Three pages on a phone held upright: Clips with three tracks and their scenes, Mixer with five tracks, Device with dials two by two.">
 
 A control keeps the names of the track, the device and the parameter it is bound
 to, not their numbers only. Tracks can be added, moved or renamed while the set

@@ -12,10 +12,9 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
-On a tablet, open the [app](#the-app) the script serves: clips, steps, mixer
-and device, on pages you arrange. Or start from an
-[example](examples/README.md): a mixer in one web page, patches for Max, a
-fade in Python.
+On a tablet or a phone, open the [app](#the-app) the script serves: clips,
+steps, mixer and device, on pages you arrange. Or start from an
+[example](examples/README.md): web pages, patches for Max, Python scripts.
 
 By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.2.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
@@ -265,6 +264,12 @@ the clips and scenes, the steps of the MIDI clip open in Live, the mixer and
 the device selected in Live, as blocks, beside any control taken from the
 set. **Edit** changes them: add, move, size, take away.
 
+<img src="docs/img/app.png" width="800" alt="The app on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Tablet.">
+
+It fits a phone too:
+
+<img src="docs/img/app-phone.png" width="720" alt="Three pages on a phone held upright: Clips with three tracks and their scenes, Mixer with five tracks, Device with dials two by two.">
+
 The button **Tablet**, in the bar at the top, opens `/app/tablet`. On the
 computer that runs Live, it shows the address to open on a tablet, first by
 the device's name (`http://liveoscquery-<computer>.local:7120/app/`), then by
@@ -479,10 +484,11 @@ curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
 ## Connecting to it
 
 [`examples/`](examples/README.md), in the repository, holds small programs to
-open and change: a mixer in one web page, patches for Max, and a fade in
-Python with nothing to install. To write a web page of your own,
-[`web/oscquery.js`](web/README.md) is an OSCQuery client in one file, with no
-dependency.
+open and change: a mixer, the selected device and a grid of clips and steps in
+web pages, patches for Max, a fade and a clip that changes by itself in Python.
+
+To write a web page of your own, [`web/oscquery.js`](web/README.md) is an
+OSCQuery client in one file, with no dependency.
 
 ### The OSCQuery Inspector
 

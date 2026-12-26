@@ -17,6 +17,16 @@ python3 tools/demo_set.py
   <img src="img/overview.png" width="880" alt="Four ways to talk to LiveOSCQuery, inside Ableton Live. The web mixer reads the first values over HTTP, then uses a WebSocket both ways. Three patches made with Max alone write over OSC to port 7121 and hear each change on ports 9001 to 9003. A patch with the ossia package finds Live by its name and reads the tree over OSCQuery. The Python script reads the fader over HTTP and writes it over OSC.">
 </picture>
 
+| | |
+| :- | :- |
+| [A mixer](#a-mixer-in-a-web-page) | web page |
+| [The selected device](#the-selected-device-in-a-web-page) | web page |
+| [Clips and steps, on a grid of pads](#the-set-on-a-grid-of-pads) | web page |
+| [Mixer, selected device, clip notes](#patches-for-max-nothing-to-install) | Max, nothing to install |
+| [Tempo, track 1, scenes](#a-patch-for-max-with-the-ossia-package) | Max, with the ossia package |
+| [A fade](#a-fade-in-python) | Python |
+| [A clip that changes by itself](#a-clip-that-changes-by-itself-in-python) | Python |
+
 ## A mixer in a web page
 
 [`web/mixer.html`](web/mixer.html): faders, mute, solo, meters, play, stop and
@@ -49,6 +59,8 @@ with ctrl-C.
 parameters are under your fingers, on a tablet, a phone or a second screen.
 Any device: Live's own, a plug-in, Max for Live. Each parameter has the name
 and the text Live shows, and the page takes the colour of the track.
+
+<img src="img/device.png" width="800" alt="The device page on an Auto Filter of the track Drums: dials for Frequency at 1.45 kHz, Resonance at 25 %, the envelope and the LFO, and LFO Sync lit as a switch. The bar holds the devices of the track, an on/off and Hold.">
 
 It uses [`web/oscquery.js`](../web/oscquery.js), so serve the whole repository,
 from its root:
@@ -85,6 +97,8 @@ next ones, and **Device**, in the bar, hides them.
 that fills each clip as it plays, the scenes on the right, and under each track
 its stop pad with its level.
 
+<img src="img/grid-clips.png" width="800" alt="The page on Clips: eight tracks in their colours, one clip a pad with its name, the five that play are brighter with a bar that fills, the scenes from Intro to Drop 2 on the right, a stop pad under each track.">
+
 - A touch launches a clip; a pad blinks until Live starts it.
 - An empty pad does what Live's empty slot does: it stops the track, or
   **records if the track is armed**.
@@ -94,12 +108,17 @@ its stop pad with its level.
 row, brighter when louder. A touch adds or takes away a note, a finger that
 slides goes on, and the column being played is lit.
 
+<img src="img/grid-steps.png" width="800" alt="The page on Steps, with a drum clip: one row for each pad of the Drum Rack, from Kick to Ride, a column for each sixteenth, louder notes brighter, and one column lit where the clip plays. Above, eight parameters of the Auto Filter.">
+
 - On a track with a Drum Rack, the rows are its pads, with their names.
   Elsewhere they follow the scale of the set when it is on in Live's control
   bar.
 - The bottom row is the parts of the clip; the arrows change part and octave.
 - Notes drawn in Live, or by [`mutate_clip.py`](python/mutate_clip.py), show
   at once. Each touch is one Undo.
+
+The [app](../README.md#the-app) the script serves has the same clips and steps,
+with the mixer and the device, as blocks to place as you want.
 
 The grid is [`web/pads.js`](../web/README.md#a-grid-of-pads) and the parameters
 [`web/tile.js`](../web/README.md#an-address-as-a-control). Neither knows
