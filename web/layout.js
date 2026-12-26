@@ -7,6 +7,8 @@
  *
  *     {format: 1, id, name, pages: [{name, items: [{address, names, name, source, color, button, x, y, w, h}]}]}
  *
+ * An item with `block` in place of `address` is a part of Live, see blocks.js.
+ *
  * `names` is what makes a surface last. An address counts: /live/tracks/3 is
  * another track once one is added before it. So each control also keeps the
  * name of every numbered thing its address goes through, and finds them again
@@ -19,6 +21,19 @@ const id = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.to
 
 export const blank = name => ({ format: 1, id: id(), name, pages: [{ name: "1", items: [] }] });
 export const copy = (surface, name) => ({ ...structuredClone(surface), id: id(), name });
+
+/** The blocks, and the size each is given when it is added. */
+export const SIZES = { clips: { w: 12, h: 6 }, steps: { w: 12, h: 6 }, device: { w: 12, h: 2 }, mixer: { w: 12, h: 8 } };
+const NAMES = { clips: "Clips", steps: "Steps", device: "Device", mixer: "Mixer" };
+export const block = (kind, place = {}) => ({ block: kind, name: NAMES[kind], ...SIZES[kind], x: 0, y: 0, ...place });
+
+/** Surfaces ready to play on, whatever the set: "grid", "mixer", "all", or "empty". */
+export function ready(kind, name) {
+  const page = (name, ...items) => ({ name, items }), under = kind => page(NAMES[kind], block("device"), block(kind, { y: 2 }));
+  const pages = { grid: [under("clips"), under("steps")], mixer: [page("Mixer", block("mixer"))], empty: [page("1")] };
+  pages.all = [...pages.grid, ...pages.mixer, page("Device", block("device", { h: 8 }))];
+  return { ...blank(name), pages: pages[kind] };
+}
 
 /** Whether `place` ({x, y, w, h}) is inside the page and on none of `items`, `but` apart. */
 export const fits = (items, { x, y, w, h }, but) => x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= COLUMNS && y + h <= ROWS &&
@@ -53,7 +68,12 @@ export function parse(text) {
     const items = [];
     for (const o of Array.isArray(page?.items) ? page.items : []) {
       const place = { x: o?.x, y: o?.y, w: o?.w, h: o?.h };
-      if (!text_(o?.address, 2000)?.startsWith("/") || !Object.values(place).every(Number.isInteger) || !fits(items, place)) continue;
+      if (!Object.values(place).every(Number.isInteger) || !fits(items, place)) continue;
+      if (Object.hasOwn(SIZES, o.block)) {
+        items.push({ block: o.block, name: text_(o.name) || NAMES[o.block], ...place });
+        continue;
+      }
+      if (!text_(o.address, 2000)?.startsWith("/")) continue;
       const item = { address: text_(o.address, 2000), names: {}, name: text_(o.name) ?? "", source: text_(o.source) ?? "", ...place };
       for (const [at, name] of Object.entries(o.names ?? {})) if (/^\d+$/.test(at) && typeof name === "string") item.names[at] = name.slice(0, 200);
       if (/^#[0-9a-f]{6}$/i.test(o.color)) item.color = o.color;

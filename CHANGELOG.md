@@ -23,7 +23,8 @@ Every notable change of LiveOSCQuery. Format:
   too: the names of hundreds of tracks and devices are read at once.
 - `web/surface.html`: a surface to compose from what a set holds, or any other
   OSCQuery device. It is saved at each change, and finds its tracks, devices and
-  parameters again by name.
+  parameters again by name. It begins with everything there: the clips, the steps
+  of the open clip, the mixer and the selected device, as blocks to place and size.
 - `web/tile.js`: any OSCQuery address as a control for touch screens, after
   what the device says of it: a dial, a fader where its place is tall, a switch,
   a list or a button. `web/live.js`: what the pages know of Live.

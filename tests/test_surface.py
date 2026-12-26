@@ -47,7 +47,7 @@ class Surface(unittest.TestCase):
         page = read("surface.html")
         self.assertEqual(re.findall(r"<script[^>]*>", page), ['<script type="module" src="surface.js">'])
         self.assertNotRegex(page, r"<style|\sstyle=|\son\w+=")
-        for name in ("surface.js", "browse.js", "layout.js", "tile.js", "live.js"):
+        for name in ("surface.js", "blocks.js", "browse.js", "layout.js", "pads.js", "tile.js", "live.js"):
             self.assertNotRegex(read(name), r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(")
 
     def test_the_page_has_what_its_code_names(self):
