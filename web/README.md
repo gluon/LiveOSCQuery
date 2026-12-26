@@ -84,7 +84,8 @@ that computer, on a tablet.
   transport. `+` adds one thing, **Add all** what the list shows, and the filter
   narrows it. An address can be typed there too.
 - **Grab from Live**: each parameter you click in Live comes to the surface.
-- Drag a control to move it, its corner to size it.
+- Drag a control to move it, its corner to size it: a value is a dial, and a fader when it is at
+  least twice as many cells high as wide.
 - It is saved at each change, in the browser, and comes back with the set it was
   made for. **Surfaces** holds several, and writes one to a file to take it to
   another machine: each browser keeps its own.
@@ -123,6 +124,10 @@ takes, whether it can be written. Any OSCQuery device.
 ```
 
 `new Tile(device, address, look)` gives an `element` to place, and `remove()`.
+A value is a dial where its place is square or wide, and a fader where it is
+tall; the class `as-dial` or `as-fader` on its parent chooses. Both are dragged
+up and down.
+
 `look` is what the page knows better than the device, all of it optional:
 `name`, `source` (where it comes from, in small), `low` and `high`, `steps` (whole numbers), `choices`
 (`[{ value, label }]`), `start` (where two quick taps put it back), `disabled`,
