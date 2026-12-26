@@ -195,7 +195,7 @@ class MutateClip(unittest.TestCase):
 
     def setUp(self):
         song = fake_set.song()
-        song.__dict__.update(_tempo=self.TEMPO, scale_mode=True, root_note=2, scale_name="Dorian")
+        song.__dict__.update(_tempo=self.TEMPO, scale_mode=True, root_note=2, scale_name="Dorian", scale_intervals=(0, 2, 3, 5, 7, 9, 10))
         self.clip = song.view.detail_clip
         self.clip.__dict__.update(loop_start=0.0, loop_end=4.0, looping=True, is_playing=True, playing_position=0.0)
         self.writes, began = [], time.monotonic()

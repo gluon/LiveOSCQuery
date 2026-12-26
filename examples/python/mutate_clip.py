@@ -30,13 +30,7 @@ STEP = 0.25                 # a sixteenth, in beats
 AHEAD = 0.2                 # seconds: a change is written that long before the loop starts again
 LARGEST = 9000              # bytes: the most one datagram holds on macOS, less its address
 LETTERS = "C C# D D# E F F# G G# A A# B".split()
-SCALES = {
-    "Major": (0, 2, 4, 5, 7, 9, 11), "Minor": (0, 2, 3, 5, 7, 8, 10), "Dorian": (0, 2, 3, 5, 7, 9, 10),
-    "Mixolydian": (0, 2, 4, 5, 7, 9, 10), "Lydian": (0, 2, 4, 6, 7, 9, 11), "Phrygian": (0, 1, 3, 5, 7, 8, 10),
-    "Locrian": (0, 1, 3, 5, 6, 8, 10), "Whole Tone": (0, 2, 4, 6, 8, 10), "Minor Blues": (0, 3, 5, 6, 7, 10),
-    "Minor Pentatonic": (0, 3, 5, 7, 10), "Major Pentatonic": (0, 2, 4, 7, 9),
-    "Harmonic Minor": (0, 2, 3, 5, 7, 8, 11), "Melodic Minor": (0, 2, 3, 5, 7, 9, 11),
-}
+MINOR = (0, 2, 3, 5, 7, 8, 10)      # when the scale of the set is off
 
 
 def note_name(pitch):
@@ -141,14 +135,12 @@ def drawing(pattern):
 
 def pitches_of(live, low):
     """Two octaves of the scale of the set, from the first root at or above `low`."""
-    root, name = 0, "Minor"
+    root, name, steps = 0, "Minor", MINOR
     if live.read("/live/scale_mode"):
         root, name = live.read("/live/root_note"), live.read("/live/scale_name")
-        if name not in SCALES:
-            print(f"the scale {name} is not in this program: Minor is used")
-            name = "Minor"
+        steps = json.loads(live.read("/live/scale_intervals") or "[]") or MINOR
     first = low + (root - low) % 12
-    return [p for p in (first + o * 12 + i for o in (0, 1) for i in SCALES[name]) if p <= 127], f"{LETTERS[root]} {name}"
+    return [p for p in (first + o * 12 + i for o in (0, 1) for i in steps) if p <= 127], f"{LETTERS[root]} {name}"
 
 
 def wait_for_the_end(live, clip):
