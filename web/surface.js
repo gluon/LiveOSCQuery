@@ -8,8 +8,9 @@
 import { OSCQuery } from "./oscquery.js";
 import { Tile } from "./tile.js";
 import { deviceHost, lookOf, parameterAt } from "./live.js";
-import { browse, colorOf } from "./browse.js";
-import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, namesIn, parse } from "./layout.js";
+import { BLOCKS } from "./blocks.js";
+import { browse, colorOf, everything } from "./browse.js";
+import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, namesIn, parse, ready } from "./layout.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
@@ -102,7 +103,7 @@ function heard(text) {
   surfaces();
 }
 
-let setName = "", surface = blank("Surface"), page = 0, editing = false, chosen = null, history = [];
+let isLive = false, setName = "", surface = blank("Surface"), page = 0, editing = false, chosen = null, history = [];
 
 /** One change to the surface: kept, shown, and undone by "Undo edit". */
 function change(what, { bindAgain = true } = {}) {
@@ -148,13 +149,13 @@ async function draw() {
   let moved = false;
   items.forEach((item, i) => {
     const { at, look } = bound[i], key = JSON.stringify([at?.address, look, item.name, item.source]);
-    if (at && (at.address !== item.address || JSON.stringify(at.names) !== JSON.stringify(item.names))) {
+    if (at && !item.block && (at.address !== item.address || JSON.stringify(at.names) !== JSON.stringify(item.names))) {
       Object.assign(item, at);
       moved = true;
     }
     if (shown.has(item) && shown.get(item).key !== key) drop(item);
     if (!shown.has(item)) {
-      const element = make("div", "item"), tile = at && new Tile(live, at.address, look);
+      const element = make("div", "item"), tile = item.block ? new BLOCKS[item.block](live) : at && new Tile(live, at.address, look);
       element.item = item;
       element.append(tile ? tile.element : make("div", "lost", item.name));
       if (!tile) element.firstChild.append(make("small", "", `not in this set: ${item.source || item.address}`));
@@ -174,6 +175,7 @@ async function draw() {
 }
 
 async function bind(item, names, renamed) {
+  if (item.block) return { at: { address: item.block } };
   const at = await find(item, names, renamed).catch(() => undefined);
   if (!at) return {};
   const [parameter, color] = await Promise.all([parameterAt(live, at.address), item.color ?? colorOf(live, at.address)]);
@@ -194,7 +196,7 @@ function header() {
   $("pages").replaceChildren(...surface.pages.map(({ name }, i) => {
     const button = make("button", "", name);
     button.ariaPressed = i === page;
-    button.onclick = () => { page = i; chosen = null; draw(); inspect(); };
+    button.onclick = () => { page = i; chosen = null; draw(); inspect(); surfaces(); };
     return button;
   }));
   if (editing) {
@@ -265,7 +267,8 @@ function inspect() {
   $("chosen").hidden = !chosen;
   if (!chosen) return;
   $("itemName").value = chosen.name;
-  $("itemAddress").textContent = chosen.address;
+  $("itemAddress").textContent = chosen.address ?? "a part of Live";
+  $("colors").hidden = !!chosen.block;
   $("colors").replaceChildren(...[undefined, ...COLORS].map(color => {
     const button = make("button", "", color ? "" : "Auto");
     if (color) button.style.background = color;
@@ -292,12 +295,15 @@ $("itemCopy").onclick = () => {
 
 const has = address => surface.pages.some(({ items }) => items.some(item => item.address === address));
 
+const lasting = (items, names = new Names(live)) => Promise.all(items.map(async item =>
+  item.block ? { ...item } : { ...item, names: await namesIn(item.address, names) }));
+
 async function take(items) {
-  const names = new Names(live), ready = await Promise.all(items.map(async item => ({ ...item, names: await namesIn(item.address, names) })));
-  if (!ready.length) return;
-  change(() => { for (const item of ready) page = add(surface, page, item); });
+  const taken = await lasting(items);
+  if (!taken.length) return;
+  change(() => { for (const item of taken) page = add(surface, page, item); });
   mark();
-  say(ready.length === 1 ? `${ready[0].name} added` : `${ready.length} controls added`);
+  say(taken.length === 1 ? `${taken[0].name} added` : `${taken.length} controls added`);
 }
 
 let trail = [];                             // the lists opened, from the first: [{label, entries}]
@@ -316,7 +322,7 @@ function rows(waiting = "") {
   $("back").hidden = trail.length < 2;
   $("where").textContent = label;
   const some = entries.filter(entry => entry.label.toLowerCase().includes(wanted));
-  const items = some.filter(({ item, open }) => item && !open).map(({ item }) => item);
+  const items = some.filter(({ item, open }) => item && !item.block && !open).map(({ item }) => item);
   $("all").hidden = items.length < 2;
   $("all").textContent = `Add ${wanted ? "these" : "all"} (${items.length})`;
   $("all").onclick = () => take(items.filter(({ address }) => !has(address)));
@@ -330,7 +336,7 @@ function rows(waiting = "") {
       const plus = make("button", "", "+");
       plus.ariaLabel = `Add ${entry.label}`;
       plus.onclick = () => take([entry.item]);
-      li.address = entry.item.address;
+      li.address = entry.item.address;      // none for a block, that can be there twice
       li.append(plus);
     }
     return li;
@@ -384,6 +390,7 @@ $("grab").onclick = () => { grab($("grab").ariaPressed !== "true"); if (!stopGra
 function surfaces() {
   $("surfaceName").value = surface.name;
   $("kept").textContent = inSet ? "Kept in the Live set, for every browser that opens it." : "Kept in this browser.";
+  $("pageName").value = surface.pages[page].name;
   const list = store.list;
   if (!list.some(({ id }) => id === surface.id)) list.unshift({ id: surface.id, name: surface.name });   // not kept yet
   $("saved").replaceChildren(...list.map(({ id, name }) => {
@@ -395,7 +402,24 @@ function surfaces() {
   }));
 }
 $("surfaceName").onchange = () => { change(() => { surface.name = $("surfaceName").value || "Surface"; }, { bindAgain: false }); surfaces(); };
-$("surfaceNew").onclick = () => { open(blank("New surface")); surfaces(); inspect(); $("surfaceName").select(); };
+$("pageName").onchange = () => { change(() => { surface.pages[page].name = $("pageName").value || String(page + 1); }, { bindAgain: false }); surfaces(); };
+$("ready").onclick = async ({ target }) => {
+  const { kind } = target.dataset;
+  if (!kind) return;
+  open(await start(kind, kind === "empty" ? "New surface" : target.textContent));
+  surfaces();
+  inspect();
+};
+
+/** A surface to begin with: ready made for Live; for another device, "all" is each of its values. */
+async function start(kind, name) {
+  const items = kind === "all" ? await everything(live) : undefined;
+  if (!items) return ready(kind, name);
+  const next = blank(name);
+  let at = 0;
+  for (const item of await lasting(items)) at = add(next, at, item);
+  return next;
+}
 $("surfaceCopy").onclick = () => { open(copy(surface, `${surface.name} copy`)); surfaces(); inspect(); };
 let sure = 0;
 $("surfaceDelete").onclick = () => {        // twice, for it cannot be undone
@@ -403,7 +427,7 @@ $("surfaceDelete").onclick = () => {        // twice, for it cannot be undone
   sure = 0;
   say("");
   store.forget(surface.id);
-  open(store.list.map(({ id }) => store.load(id)).find(Boolean) ?? blank("Surface"));
+  open(store.list.map(({ id }) => store.load(id)).find(Boolean) ?? ready(isLive ? "all" : "empty", "Surface"));
   surfaces();
   inspect();
 };
@@ -469,11 +493,23 @@ live.addEventListener("open", async () => { // also when Live opens another set
   const last = local.read("sets", {})[setName] ?? store.list[0]?.id;
   // a surface made for this set before it kept any: shown, and kept in the set at its first change
   const next = last && (store.load(last) ?? (inSet && !inSet.surfaces.length ? stored(last) : undefined));
+  isLive = await live.get("/live/tempo").catch(() => undefined) !== undefined;
+  $("transport").hidden = !isLive;
   strict = true;
   trail = [];
-  if (next && next.id !== surface.id) open(next, { keep: false }); else draw();
+  if (next && next.id !== surface.id) open(next, { keep: false });
+  else if (!next && !surface.pages.some(({ items }) => items.length)) open(await start("all", isLive ? "Live" : "Surface"));   // the first time: everything
+  else draw();
   if (editing) enter("Set", () => browse(live, new Names(live)));
 });
+live.listen("/live/is_playing", on => { $("playLive").ariaPressed = on; });
+live.listen("/live/tempo", bpm => { $("tempo").textContent = bpm.toFixed(2); });
+$("undoLive").onclick = () => live.set("/live/undo");
+$("playLive").onclick = () => {
+  const on = $("playLive").ariaPressed !== "true";
+  $("playLive").ariaPressed = on;           // no echo comes back for one's own write
+  live.set(on ? "/live/start_playing" : "/live/stop_playing");
+};
 const lost = () => { if (!live.connected) { draws++; clear(); $("empty")?.remove(); say(`Nothing answers on ${HOST}. Open Live, with LiveOSCQuery. ` +
                                                                                          "This page connects by itself.", true); } };
 live.addEventListener("close", lost);

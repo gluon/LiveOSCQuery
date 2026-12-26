@@ -10,6 +10,7 @@
  * with `open` for what holds more, and `item` for what a surface can show.
  * Ableton Live is shown as Live shows it, any other OSCQuery device by its tree.
  */
+import { SIZES, block } from "./layout.js";
 import { hex, parametersOf } from "./live.js";
 
 const get = (live, address) => live.get(address).catch(() => undefined);
@@ -19,6 +20,19 @@ const named = (name, kind, n) => name && name !== kind ? name : `${kind} ${n + 1
 
 export async function browse(live, names) {
   return await get(live, "/live/tempo") === undefined ? tree(live, "/") : set(live, names);
+}
+
+/** Every value of another device, as controls: what a first surface holds. Undefined for Live, which has blocks. */
+export async function everything(live, most = 480) {
+  if (await get(live, "/live/tempo") !== undefined) return undefined;
+  const found = [], walk = async entries => {
+    for (const { item, open } of entries) {
+      if (found.length >= most) return;
+      if (item) found.push(item); else if (open) await walk(open());
+    }
+  };
+  await walk(await tree(live, "/"));
+  return found;
 }
 
 /** The colour of the track an address of Live goes through; undefined without one. */
@@ -32,6 +46,7 @@ async function set(live, names) {
   const [tracks, returns, scenes] = await Promise.all(["tracks", "return_tracks", "scenes"].map(kind => names.in(`/live/${kind}`)));
   const leaf = (address, name, more) => ({ label: name, item: { address: `/live/${address}`, name, source: "", w: 2, h: 1, ...more } });
   return [
+    ...Object.keys(SIZES).map(kind => block(kind)).map(item => ({ label: item.name, hint: "block", item })),
     { label: "Transport", open: () => [
       leaf("is_playing", "Play"), leaf("tempo", "Tempo"), leaf("metronome", "Metronome"), leaf("tap_tempo", "Tap tempo"),
       leaf("stop_all_clips", "Stop all clips"), leaf("undo", "Undo"), leaf("redo", "Redo"), leaf("session_record", "Session record"),
