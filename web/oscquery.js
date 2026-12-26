@@ -22,6 +22,7 @@ export class OSCQuery extends EventTarget {
   #asked = new Map(); #answers = true;      // questions on the WebSocket: address -> those who wait; whether the device answers
   #batch = null; #batches = [];             // questions sent together, and those whose last answer is awaited
   #containers = false;                      // whether the device answers for its containers there, the root first
+  #root; #rooted = () => {};                // resolves once that is known: at the root's answer, or after 200 ms
   #linger; #written = new Map();            // what this client wrote in the last second: address -> {value, timer}
 
   /** What the device says of itself (HOST_INFO), once connected. */
@@ -75,6 +76,7 @@ export class OSCQuery extends EventTarget {
    * for its containers on the WebSocket.
    */
   async description(address) {
+    if (this.connected) await this.#root;
     return (await (this.#containers ? this.#ask(address, "DESCRIPTION") : this.node(address, "DESCRIPTION")))?.DESCRIPTION;
   }
 
@@ -152,6 +154,7 @@ export class OSCQuery extends EventTarget {
     socket.onopen = () => {
       opened = true;
       this.#answers = true;
+      this.#root = new Promise(done => { this.#rooted = done; setTimeout(done, 200); });
       socket.send("/?ACCESS&FULL_PATH");
       this.#types.clear();
       for (const address of this.#listeners.keys()) this.#subscribe(address);
@@ -159,6 +162,7 @@ export class OSCQuery extends EventTarget {
     };
     socket.onmessage = ({ data }) => typeof data === "string" ? this.#text(data) : this.#values(data);
     socket.onclose = () => {
+      this.#rooted();
       this.#batches = [];
       this.#batch = null;
       this.#containers = false;
@@ -190,14 +194,14 @@ export class OSCQuery extends EventTarget {
     const answer = await new Promise(done => {
       const waiting = this.#asked.get(address) ?? [], one = { attribute, done };
       this.#asked.set(address, [...waiting, one]);
-      one.give = () => {                    // no answer: there is no such address, or the device answers none
+      one.give = nothing => {               // null: the device has no answer; undefined: none came in time
         clearTimeout(one.timer);
         const all = this.#asked.get(address) ?? [], left = all.filter(each => each !== one);
         if (left.length === all.length) return;
         if (left.length) this.#asked.set(address, left); else this.#asked.delete(address);
-        done(undefined);
+        done(nothing);
       };
-      one.timer = setTimeout(one.give, 500);
+      one.timer = setTimeout(() => one.give(), 500);
       if (this.#containers && !this.#batch) {       // the root is asked last: its answer says that no other one will come
         const batch = this.#batch = [];
         queueMicrotask(() => {
@@ -211,6 +215,7 @@ export class OSCQuery extends EventTarget {
       this.#socket.send(`${address.split("/").map(encodeURIComponent).join("/")}?${attribute}&FULL_PATH`);
     });
     if (answer && attribute in answer) { this.#answers = "yes"; return answer; }
+    if (answer === null && attribute === "DESCRIPTION") return undefined;     // no such address: HTTP would say 404
     const node = await this.node(address, attribute);
     if (!answer && node && attribute in node && this.#answers !== "yes") this.#answers = false;
     return node;
@@ -257,8 +262,8 @@ export class OSCQuery extends EventTarget {
       return one.done(node);
     }
     if (command === undefined && node?.FULL_PATH === "/") {
-      if (!this.#containers) { this.#containers = true; return; }
-      for (const one of this.#batches.shift() ?? []) one.give();
+      if (!this.#containers) { this.#containers = true; this.#rooted(); return; }
+      for (const one of this.#batches.shift() ?? []) one.give(null);
       return;
     }
     if (!/^(PATH_|ATTRIBUTES_CHANGED)/.test(command)) return;
