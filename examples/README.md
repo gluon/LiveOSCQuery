@@ -43,6 +43,35 @@ python3 -m http.server 8000 --directory examples/web
 While it runs, that command serves the folder to your whole network. Stop it
 with ctrl-C.
 
+## The selected device in a web page
+
+[`web/device.html`](web/device.html): click a device in Live, and its
+parameters are under your fingers, on a tablet, a phone or a second screen.
+Any device: Live's own, a plug-in, Max for Live. Each parameter has the name
+and the text Live shows, and the page takes the colour of the track.
+
+It uses [`web/oscquery.js`](../web/oscquery.js), so serve the whole repository,
+from its root:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000/examples/web/device.html>, or, on a tablet or a
+phone of the same network,
+`http://<address of that computer>:8000/examples/web/device.html`. The three
+points above hold here too.
+
+- **Drag** a parameter up or down. Several fingers move several parameters.
+- **Tap twice** to put a parameter back to its default.
+- **Tap** an on/off to switch it, a list to choose from it.
+- **Hold** keeps the device on the page while you click elsewhere in Live.
+- The arrows change track, the names beside them change device, in Live too.
+
+A device with more parameters than the screen holds gets pages. In a rack, the
+names are those of the track's own devices: click one inside a chain in Live
+to have it on the page.
+
 ## Patches for Max, nothing to install
 
 These use Max's own objects only. `udpsend` writes to Live; to hear Live, a

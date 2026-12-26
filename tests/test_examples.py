@@ -23,6 +23,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from device import Device  # noqa: E402
 from test_schema import ROOT, Set  # noqa: E402
 
 from app.main import App  # noqa: E402
@@ -181,6 +182,43 @@ class Examples(unittest.TestCase):
                 script = next(t for t in texts if t.startswith("js ")).split()
                 self.assertTrue(os.path.isfile(os.path.join(EXAMPLES, "max", script[1])))
                 self.assertIn(f"udpreceive {script[2]}", texts)
+
+
+class SelectedDevice(unittest.TestCase):
+    """web/device.html, on the set of tools/fake_set.py, which has a selection:
+    each address it writes in its code answers, with what it does with it."""
+
+    def test_the_addresses_of_the_page_are_served(self):
+        with open(os.path.join(EXAMPLES, "web", "device.html"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertTrue(os.path.isfile(os.path.join(EXAMPLES, "web", *re.search(r'import\("(.+?)"\)', page).group(1).split("/"))))
+        with open(os.path.join(ROOT, "app", "lom_table.json"), encoding="utf-8") as f:
+            classes = json.load(f)["classes"]
+        for leaf in ("default_value", "is_enabled"):        # nor these, that the page can do without
+            self.assertIn(leaf, classes["DeviceParameter.DeviceParameter"]["properties"])
+        d = Device()
+        track = d.value("/live/view/selected_track")
+        device = d.value(track + "/view/selected_device")
+        places = {"track": track, "address": device, "power.address": device + "/parameters/0"}
+        for where, rest in sorted(set(re.findall(r"`\$\{(track|power\.address)\}(/[\w/]+)`", page))):
+            with self.subTest(where + rest):
+                if rest == "/color":                        # the fake set's tracks have none
+                    self.assertIn("color", classes["Track.Track"]["properties"])
+                elif rest == "/devices":
+                    self.assertIn("0", d.get(track + rest)["CONTENTS"])
+                else:
+                    self.assertIn("VALUE", d.get(places[where] + rest + "?VALUE"))
+        parameter = device + "/parameters/1"
+        leaves = set(re.findall(r"`\$\{address\}/(\w+)`", page)) - {"parameters"}
+        self.assertEqual(leaves, {"value", "value_text", "value_items", "begin_gesture", "end_gesture"})
+        node = d.get(parameter)["CONTENTS"]
+        for leaf in ("name", "min", "max", "is_quantized", "value", "value_text"):
+            with self.subTest(leaf):
+                self.assertIn(leaf, node)
+        for leaf in ("begin_gesture", "end_gesture"):
+            self.assertEqual(node[leaf]["TYPE"], "I")
+        self.assertEqual(json.loads(d.value(device + "/parameters/2/value_items")), ["Low", "High", "Band", "Notch"])
+        self.assertEqual(d.get("/live/view/select_device")["TYPE"], "s")
 
 
 class TextInMessageBoxes(unittest.TestCase):

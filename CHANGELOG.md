@@ -14,6 +14,8 @@ Every notable change of LiveOSCQuery. Format:
   moved. In the repository, not in the release archive.
 - `web/check.html`: a page that watches the connection from a tablet to Live.
 - `docs/web-app.md`: the scope of a control app served by the script.
+- `examples/web/device.html`: the device selected in Live as a page of controls
+  for a tablet, with `web/oscquery.js`.
 - `examples/README.md`: a diagram of what each example sends, how a patch hears
   Live over plain OSC, and pictures of the mixer and of two Max patches.
 
