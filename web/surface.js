@@ -26,27 +26,81 @@ function say(text, stays = false) {
   if (text && !stays) timer = setTimeout(() => { $("message").hidden = true; }, 4000);
 }
 
-// ---- What is saved: in this browser, for each surface, and which one goes with which set
+// ---- What is saved: in the set, where the device keeps surfaces (/live/surfaces, LiveOSCQuery 0.3.0),
+// so that they go from one browser to another with it; else in this browser. Which one goes with which
+// set is this browser's
 
-const store = {
+const SET = "/live/surfaces";
+const local = {
   read(key, otherwise) { try { return JSON.parse(localStorage.getItem(`liveoscquery.${key}`)) ?? otherwise; } catch { return otherwise; } },
   write(key, value) {
     try { localStorage.setItem(`liveoscquery.${key}`, JSON.stringify(value)); }
     catch { say("This browser refuses to keep the surface: save it as a file.", true); }
   },
   remove(key) { try { localStorage.removeItem(`liveoscquery.${key}`); } catch { /* nothing was kept */ } },
-  get list() { return this.read("surfaces", []); },             // [{id, name}]
-  load(id) { try { return parse(JSON.stringify(this.read(`surface.${id}`))); } catch { return undefined; } },
+};
+let inSet = null, written = "";             // the set's surfaces, {format, surfaces}, null when kept here; what was last sent
+
+/** The set's surfaces from the text of /live/surfaces: only what is a surface is kept. */
+function fromText(text) {
+  let from = {};
+  try { from = text ? JSON.parse(text) : {}; } catch { /* none */ }
+  const surfaces = (Array.isArray(from?.surfaces) ? from.surfaces : []).slice(0, 100).map(one => {
+    try { return parse(JSON.stringify(one)); } catch { return undefined; }
+  });
+  return { format: 1, surfaces: surfaces.filter(Boolean) };
+}
+
+function send() {
+  written = JSON.stringify(inSet);
+  live.set(SET, written);
+}
+
+const store = {
+  get list() { return inSet ? inSet.surfaces.map(({ id, name }) => ({ id, name })) : local.read("surfaces", []); },   // [{id, name}]
+  load(id) {
+    const found = inSet ? inSet.surfaces.find(one => one.id === id) : local.read(`surface.${id}`);
+    try { return found && parse(JSON.stringify(found)); } catch { return undefined; }
+  },
   save(surface) {
-    this.write(`surface.${surface.id}`, surface);
-    this.write("surfaces", [{ id: surface.id, name: surface.name }, ...this.list.filter(({ id }) => id !== surface.id)]);
-    this.write("sets", { ...this.read("sets", {}), [setName]: surface.id });
+    local.write("sets", { ...local.read("sets", {}), [setName]: surface.id });
+    if (inSet) {
+      inSet.surfaces = [structuredClone(surface), ...inSet.surfaces.filter(({ id }) => id !== surface.id)];
+      return send();
+    }
+    local.write(`surface.${surface.id}`, surface);
+    local.write("surfaces", [{ id: surface.id, name: surface.name }, ...this.list.filter(({ id }) => id !== surface.id)]);
   },
   forget(id) {
-    this.remove(`surface.${id}`);
-    this.write("surfaces", this.list.filter(one => one.id !== id));
+    if (inSet) {
+      inSet.surfaces = inSet.surfaces.filter(one => one.id !== id);
+      return send();
+    }
+    local.remove(`surface.${id}`);
+    local.write("surfaces", this.list.filter(one => one.id !== id));
   },
 };
+
+/** A surface kept in this browser. */
+function stored(id) {
+  try { return parse(JSON.stringify(local.read(`surface.${id}`))); } catch { return undefined; }
+}
+
+/** Another browser changed the set's surfaces: the one shown here follows, unless it is being moved. */
+function heard(text) {
+  if (text === written || !inSet) return;
+  written = text;
+  inSet = fromText(text);
+  const now = store.load(surface.id);
+  if (now && JSON.stringify(now) !== JSON.stringify(surface) && !document.querySelector(".moving")) {
+    surface = now;
+    page = Math.min(page, surface.pages.length - 1);
+    chosen = null;
+    draw();
+    inspect();
+  }
+  surfaces();
+}
 
 let setName = "", surface = blank("Surface"), page = 0, editing = false, chosen = null, history = [];
 
@@ -327,7 +381,10 @@ $("grab").onclick = () => { grab($("grab").ariaPressed !== "true"); if (!stopGra
 
 function surfaces() {
   $("surfaceName").value = surface.name;
-  $("saved").replaceChildren(...store.list.map(({ id, name }) => {
+  $("kept").textContent = inSet ? "Kept in the Live set, for every browser that opens it." : "Kept in this browser.";
+  const list = store.list;
+  if (!list.some(({ id }) => id === surface.id)) list.unshift({ id: surface.id, name: surface.name });   // not kept yet
+  $("saved").replaceChildren(...list.map(({ id, name }) => {
     const li = make("li"), button = make("button", "", name);
     button.ariaPressed = id === surface.id;
     button.onclick = () => { const next = store.load(id); if (next) open(next); surfaces(); inspect(); };
@@ -396,10 +453,20 @@ for (const [tab, section] of [["tabAdd", "adding"], ["tabSurfaces", "surfaces"]]
   surfaces();
 };
 
+let stopSet;
 live.addEventListener("open", async () => { // also when Live opens another set
   say("");
   setName = await live.get("/live/name").catch(() => "") || "";
-  const last = store.read("sets", {})[setName] ?? store.list[0]?.id, next = last && store.load(last);
+  stopSet?.();
+  stopSet = inSet = null;
+  if (await live.node(SET).catch(() => undefined)) {
+    written = await live.get(SET).catch(() => "") ?? "";
+    inSet = fromText(written);
+    stopSet = live.listen(SET, heard);
+  }
+  const last = local.read("sets", {})[setName] ?? store.list[0]?.id;
+  // a surface made for this set before it kept any: shown, and kept in the set at its first change
+  const next = last && (store.load(last) ?? (inSet && !inSet.surfaces.length ? stored(last) : undefined));
   strict = true;
   trail = [];
   if (next && next.id !== surface.id) open(next, { keep: false }); else draw();

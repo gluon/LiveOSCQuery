@@ -56,7 +56,8 @@ project (Model._extras(), OWN_FUNCTIONS): a MIDI clip's notes as one JSON
 string, and add_note; a device parameter's value_text, as Live shows the
 value, and value_items, the names of a quantized parameter's values; the
 song's and a clip's scale_intervals, a list of whole numbers in Live, as a
-JSON array. An extra is read, written and followed through Live's own API by
+JSON array; the song's surfaces, the surfaces of web/surface.html kept in
+the set with Song.set_data, a JSON text read and written. An extra is read, written and followed through Live's own API by
 functions of its own; one read only on demand (lazy) is published without
 its value, never read with the tree, and read when its own address is.
 
@@ -264,6 +265,23 @@ class Func:
         if own is not None:
             return own[5](self.node, args)
         return getattr(self.node.obj, self.name)(*args)
+
+
+SURFACES_KEY = "liveoscquery.surfaces"     # the key of Song.set_data
+SURFACES_MOST = 512 * 1024                  # characters
+
+
+def surfaces_text(value):
+    """What /live/surfaces stores: the JSON text of an object, or "" for
+    none. Anything else is refused (ValueError), and the set keeps what it
+    had."""
+    if not isinstance(value, str):
+        raise ValueError("the surfaces are a JSON text")
+    if len(value) > SURFACES_MOST:
+        raise ValueError(f"the surfaces are longer than {SURFACES_MOST} characters")
+    if value and not isinstance(json.loads(value), dict):
+        raise ValueError("the surfaces are not a JSON object")
+    return value
 
 
 class Extra:
@@ -480,8 +498,18 @@ class Model:
         # Live 12's scale: a list of whole numbers, which no leaf of one type holds, as value_items
         scale = Extra("scale_intervals", "Str", False, "scale_intervals", False,
                       lambda obj: hasattr(obj, "scale_intervals"), intervals)
+
+        def surfaces_read(node):
+            stored = node.obj.get_data(SURFACES_KEY, "")
+            return stored if isinstance(stored, str) else ""
+
+        def surfaces_write(node, value):
+            node.obj.set_data(SURFACES_KEY, surfaces_text(value))
+        # no listener tells a set_data: polled while a client listens, read only when asked for
+        surfaces = Extra("surfaces", "Str", True, None, True, lambda obj: hasattr(obj, "set_data"),
+                         surfaces_read, surfaces_write)
         return {
-            "Song.Song": [scale],
+            "Song.Song": [scale, surfaces],
             "DeviceParameter.DeviceParameter": [
                 Extra("value_text", "Str", False, "value", True, lambda obj: True, value_text),
                 Extra("value_items", "Str", False, None, True, lambda obj: bool(getattr(obj, "is_quantized", False)),

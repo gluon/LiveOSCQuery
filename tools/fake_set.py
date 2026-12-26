@@ -67,7 +67,7 @@ class Obj:
 class Song(Obj):
     def __init__(self):
         super().__init__(None, _tempo=120.0, is_playing=False, undo_steps=0, _undo_open=0, journal=[],
-                         scale_intervals=(0, 2, 4, 5, 7, 9, 11))
+                         scale_intervals=(0, 2, 4, 5, 7, 9, 11), data={})
         object.__setattr__(self, "view", SongView(self))
 
     @property
@@ -95,6 +95,12 @@ class Song(Obj):
 
     def undo(self):
         self.journal.append("undo")
+
+    def get_data(self, key, default):
+        return self.data.get(key, default)
+
+    def set_data(self, key, value):
+        self.data[key] = value
 
 
 class SongView(Obj):
