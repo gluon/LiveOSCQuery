@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // The tests of web/layout.js and web/browse.js, run by test_surface.py. Prints the addresses browse.js gives.
 import assert from "node:assert/strict";
-import { COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, namesIn, parse, ready, spot } from "../web/layout.js";
+import { COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, fromSet, namesIn, parse, ready, spot } from "../web/layout.js";
 import { browse, colorOf, everything } from "../web/browse.js";
 
 // a set as a client sees it: names and values by address
@@ -50,6 +50,19 @@ for (const kind of ["all", "grid", "mixer", "empty"]) {
 }
 assert.deepEqual(ready("all", "x").pages.map(({ name }) => name), ["Clips", "Steps", "Mixer", "Device"]);
 for (const kind of Object.keys(SIZES)) assert.equal(add(blank("x"), 0, block(kind)), 0, "fits an empty page");
+
+// the set keeps the whole surface, blocks included (/live/surfaces), and nothing but surfaces
+{
+  const all = ready("all", "Live"), mine = blank("Mine");
+  add(mine, 0, { ...one, w: 2, h: 1 });
+  add(mine, 0, block("mixer"));
+  const kept = fromSet(JSON.stringify({ format: 1, surfaces: [all, mine, 7, { pages: "no" }, null] }));
+  assert.deepEqual(kept, { format: 1, surfaces: [all, mine] });
+  assert.equal(kept.surfaces[0].pages.flatMap(({ items }) => items).filter(item => item.block).length, 6);
+  assert.deepEqual(fromSet(""), { format: 1, surfaces: [] });
+  assert.deepEqual(fromSet("not json"), { format: 1, surfaces: [] });
+  assert.equal(fromSet(JSON.stringify({ surfaces: Array(150).fill(mine) })).surfaces.length, 100);
+}
 assert.equal(parse(JSON.stringify({ format: 1, pages: [{ items: [{ block: "constructor", x: 0, y: 0, w: 1, h: 1 }] }] })).pages[0].items.length, 0);
 
 // addresses that last

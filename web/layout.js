@@ -35,6 +35,17 @@ export function ready(kind, name) {
   return { ...blank(name), pages: pages[kind] };
 }
 
+/** The surfaces a set keeps, from the text of /live/surfaces, {format: 1, surfaces: [...]}: whole, blocks
+ * included, as parse() reads each; what is not a surface is left out, and 100 at most are kept. */
+export function fromSet(text) {
+  let from = {};
+  try { from = text ? JSON.parse(text) : {}; } catch { /* none */ }
+  const surfaces = (Array.isArray(from?.surfaces) ? from.surfaces : []).slice(0, 100).map(one => {
+    try { return parse(JSON.stringify(one)); } catch { return undefined; }
+  });
+  return { format: 1, surfaces: surfaces.filter(Boolean) };
+}
+
 /** Whether `place` ({x, y, w, h}) is inside the page and on none of `items`, `but` apart. */
 export const fits = (items, { x, y, w, h }, but) => x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= COLUMNS && y + h <= ROWS &&
   !items.some(o => o !== but && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h);

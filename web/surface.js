@@ -10,7 +10,7 @@ import { Tile } from "./tile.js";
 import { deviceHost, lookOf, parameterAt } from "./live.js";
 import { BLOCKS } from "./blocks.js";
 import { browse, colorOf, everything } from "./browse.js";
-import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, namesIn, parse, ready } from "./layout.js";
+import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, fromSet, namesIn, parse, ready } from "./layout.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
@@ -41,16 +41,6 @@ const local = {
   remove(key) { try { localStorage.removeItem(`liveoscquery.${key}`); } catch { /* nothing was kept */ } },
 };
 let inSet = null, written = "";             // the set's surfaces, {format, surfaces}, null when kept here; what was last sent
-
-/** The set's surfaces from the text of /live/surfaces: only what is a surface is kept. */
-function fromText(text) {
-  let from = {};
-  try { from = text ? JSON.parse(text) : {}; } catch { /* none */ }
-  const surfaces = (Array.isArray(from?.surfaces) ? from.surfaces : []).slice(0, 100).map(one => {
-    try { return parse(JSON.stringify(one)); } catch { return undefined; }
-  });
-  return { format: 1, surfaces: surfaces.filter(Boolean) };
-}
 
 function send() {
   written = JSON.stringify(inSet);
@@ -91,7 +81,7 @@ function stored(id) {
 function heard(text) {
   if (text === written || !inSet) return;
   written = text;
-  inSet = fromText(text);
+  inSet = fromSet(text);
   const now = store.load(surface.id);
   if (now && JSON.stringify(now) !== JSON.stringify(surface) && !document.querySelector(".moving")) {
     surface = now;
@@ -487,7 +477,7 @@ live.addEventListener("open", async () => { // also when Live opens another set
   stopSet = inSet = null;
   if (await live.node(SET).catch(() => undefined)) {
     written = await live.get(SET).catch(() => "") ?? "";
-    inSet = fromText(written);
+    inSet = fromSet(written);
     stopSet = live.listen(SET, heard);
   }
   const last = local.read("sets", {})[setName] ?? store.list[0]?.id;
