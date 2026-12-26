@@ -128,11 +128,11 @@ class Examples(unittest.TestCase):
         self.assertIn("there is no track 9", done.stderr)
 
     def test_the_addresses_of_the_page_are_served(self):
-        with open(os.path.join(EXAMPLES, "web", "mixer.html"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "web", "mixer.js"), encoding="utf-8") as f:
             page = f.read()
-        places = {"track": "/tracks/1", "live": "/live/tracks/0"}
+        places = {"track": "/tracks/1", "at": "/live/tracks/0"}
         found = set(re.findall(r'"(/transport/\w+)"', page))
-        found |= {places[where] + rest for where, rest in re.findall(r"`\$\{(track|live)\}(/[\w/]+)`", page)}
+        found |= {places[where] + rest for where, rest in re.findall(r"`\$\{(track|at)\}(/[\w/]+)`", page)}
         self.assertGreaterEqual(len(found), 10)
         for address in sorted(found):
             with self.subTest(address):
@@ -290,11 +290,11 @@ class MutateClip(unittest.TestCase):
 
 
 class SelectedDevice(unittest.TestCase):
-    """web/device.html and web/live.js, on the set of tools/fake_set.py, which has a
+    """web/device.js and web/live.js, on the set of tools/fake_set.py, which has a
     selection: each address they name answers, with what they do with it."""
 
     def test_the_addresses_of_the_page_are_served(self):
-        with open(os.path.join(EXAMPLES, "web", "device.html"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "web", "device.js"), encoding="utf-8") as f:
             page = f.read()
         with open(os.path.join(ROOT, "web", "live.js"), encoding="utf-8") as f:
             code = f.read()
@@ -330,7 +330,7 @@ class SelectedDevice(unittest.TestCase):
 
 
 class GridPage(unittest.TestCase):
-    """web/grid.html: every address it names is one of Live's, read or called as it does."""
+    """web/grid.js: every address it names is one of Live's, read or called as it does."""
 
     OWNERS = (("${track}/view/", "Track.Track.View"), ("/clip/", "Clip.Clip"), ("${slot}/", "ClipSlot.ClipSlot"), ("${at}/", "ClipSlot.ClipSlot"),
               ("${clip}/", "Clip.Clip"), ("${track}/", "Track.Track"), ("/live/scenes/", "Scene.Scene"),
@@ -339,14 +339,22 @@ class GridPage(unittest.TestCase):
     CONTAINERS = {"clip_slots", "clip", "tracks", "scenes"}
 
     def test_the_files_of_the_pages_are_there(self):
-        for name in ("device.html", "grid.html"):
-            with open(os.path.join(EXAMPLES, "web", name), encoding="utf-8") as f:
-                modules = re.search(r"Promise\.all\((\[.+?\])\.map\(name => import\(`\.\./\.\./web/\$\{name\}\.js`", f.read()).group(1)
-            for module in json.loads(modules):
-                self.assertTrue(os.path.isfile(os.path.join(ROOT, "web", module + ".js")), module)
+        for name in ("device", "grid", "mixer", "surface"):
+            with open(os.path.join(ROOT, "web", name + ".html"), encoding="utf-8") as f:
+                self.assertIn(f'<script type="module" src="{name}.js"></script>', f.read())
+            with open(os.path.join(ROOT, "web", name + ".js"), encoding="utf-8") as f:
+                modules = re.findall(r'^import .+ from "\./([\w.]+)";$', f.read(), re.M)
+            self.assertIn("oscquery.js", modules)
+            for module in modules:
+                self.assertTrue(os.path.isfile(os.path.join(ROOT, "web", module)), module)
+
+    def test_the_old_addresses_send_to_the_pages(self):
+        for name in ("device", "grid", "mixer"):
+            with open(os.path.join(EXAMPLES, "web", name + ".html"), encoding="utf-8") as f:
+                self.assertIn(f'<meta http-equiv="refresh" content="0; url=../../web/{name}.html">', f.read())
 
     def test_every_address_is_in_live(self):
-        with open(os.path.join(EXAMPLES, "web", "grid.html"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "web", "grid.js"), encoding="utf-8") as f:
             page = f.read()
         with open(os.path.join(ROOT, "app", "lom_table.json"), encoding="utf-8") as f:
             classes = json.load(f)["classes"]

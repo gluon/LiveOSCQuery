@@ -6,6 +6,17 @@
  * the parameters of a device, the pads of a Drum Rack, the scale of the set.
  */
 
+/**
+ * The device a page talks to, host and port: `?host=` in the page's address
+ * (port 7120 if it names none), else the server of the page when LiveOSCQuery
+ * serves it (under /app/), else port 7120 of the computer that serves it.
+ */
+export function deviceHost(where = location) {
+  const asked = new URLSearchParams(where.search).get("host");
+  if (asked) return /:\d+$/.test(asked) ? asked : `${asked}:7120`;
+  return where.pathname.startsWith("/app/") ? where.host : `${where.hostname || "localhost"}:7120`;
+}
+
 const value = (node, name) => node?.CONTENTS?.[name]?.VALUE?.[0];
 
 /** "#rrggbb" for a colour of Live, an integer. */

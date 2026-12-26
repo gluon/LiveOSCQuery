@@ -1120,20 +1120,18 @@ class LiveServer(OscQueryServer):
         if path == webapp.PREFIX:
             where = webapp.PREFIX + "/" + ("?" + query if query else "")
             return self._app_response(301, b"", "", host, [("Location", where)])
-        name = path[len(webapp.PREFIX) + 1:]
-        if name in ("", "index.html"):
-            if host_name(host or "") in webapp.LOCAL:
-                interfaces = ()
-                if not self.listen:
-                    try:
-                        interfaces = webapp.lan_addresses()
-                    except Exception:       # no ifaddr: no address to show
-                        interfaces = ()
-                named = announce_mod.host_name(self.announced) if self.announced else None
-                urls = webapp.address_urls(self.http_port, interfaces, named)
-                body = webapp.address_page(self.name, VERSION, urls, bool(self.listen))
-            else:
-                body = webapp.first_page(self.name, VERSION)
+        name = path[len(webapp.PREFIX) + 1:] or "index.html"
+        if name == "tablet":
+            here = host_name(host or "") in webapp.LOCAL
+            interfaces = ()
+            if here and not self.listen:
+                try:
+                    interfaces = webapp.lan_addresses()
+                except Exception:           # no ifaddr: no address to show
+                    interfaces = ()
+            named = announce_mod.host_name(self.announced) if self.announced else None
+            urls = webapp.address_urls(self.http_port, interfaces, named) if here else []
+            body = webapp.tablet_page(self.name, VERSION, urls, bool(self.listen), here, self.http_port)
             return self._app_response(200, body.encode(), webapp.kind("index.html"), host,
                                       [("Cache-Control", "no-store")])
         found = self.app.get(name)

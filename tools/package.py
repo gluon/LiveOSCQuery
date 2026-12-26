@@ -48,12 +48,16 @@ KEEP = [
 
 
 def app_files():
-    """The files of the app, as app/webapp.py lists them in FILES: read, not imported."""
+    """The files of the app, as app/webapp.py lists them in FILES and PAGES: read, not imported."""
     tree = ast.parse(open(os.path.join(ROOT, "app", "webapp.py"), encoding="utf-8").read())
+    found = {}
     for node in tree.body:
-        if isinstance(node, ast.Assign) and [t.id for t in node.targets if isinstance(t, ast.Name)] == ["FILES"]:
-            return list(ast.literal_eval(node.value).values())
-    raise SystemExit("app/webapp.py has no FILES")
+        names = [t.id for t in node.targets if isinstance(t, ast.Name)] if isinstance(node, ast.Assign) else []
+        if names in (["FILES"], ["PAGES"]):
+            found[names[0]] = list(ast.literal_eval(node.value).values())
+    if set(found) != {"FILES", "PAGES"}:
+        raise SystemExit("app/webapp.py has no FILES or no PAGES")
+    return found["FILES"] + found["PAGES"]
 
 
 KEEP += [re.escape(path) for path in app_files()]

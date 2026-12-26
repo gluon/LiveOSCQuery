@@ -7,7 +7,7 @@
  */
 import { OSCQuery } from "./oscquery.js";
 import { Tile } from "./tile.js";
-import { lookOf, parameterAt } from "./live.js";
+import { deviceHost, lookOf, parameterAt } from "./live.js";
 import { browse, colorOf } from "./browse.js";
 import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, namesIn, parse } from "./layout.js";
 
@@ -15,9 +15,7 @@ const $ = id => document.getElementById(id);
 const make = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
 
 // Served by the device itself, or by another server; surface.html?host=192.0.2.10:7120 for another device
-const asked = new URLSearchParams(location.search).get("host");
-const HOST = asked ? (/:\d+$/.test(asked) ? asked : `${asked}:7120`)
-  : location.pathname.startsWith("/app/") ? location.host : `${location.hostname || "localhost"}:7120`;
+const HOST = deviceHost();
 const live = new OSCQuery(HOST, { linger: 5000 });
 
 let timer;

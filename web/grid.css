@@ -1,0 +1,25 @@
+/* SPDX-FileCopyrightText: 2026 Julien Bayle
+   SPDX-License-Identifier: MIT */
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: #0a0a0b; color: #f0efec;
+       font: 14px/1.2 system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+header { display: flex; gap: 4px; padding: 4px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+header button { flex: none; min-height: 48px; min-width: 48px; padding: 0 14px; border: 0; border-radius: 0; background: #1d1d21; color: inherit;
+                font: inherit; font-size: 15px; cursor: pointer; touch-action: manipulation; }
+header button[aria-pressed=true] { background: #f0efec; color: #000; }
+#play[aria-pressed=true] { background: #35c26b; }
+header button:disabled { color: #45454b; cursor: default; }
+:focus-visible { outline: 2px solid #f0efec; outline-offset: -2px; }
+#title { flex: 1; min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#tempo { padding: 0 8px; font-variant-numeric: tabular-nums; }
+#strip { flex: none; height: 92px; display: grid; gap: 4px; padding: 0 4px 4px; grid-template: minmax(0, 1fr) / repeat(var(--tiles, 8), minmax(0, 1fr)) clamp(64px, 9vw, 110px); }
+#strip .value { font-size: 18px; }
+#bank { grid-column: -2; grid-row: 1; padding: 6px 8px; border: 0; border-radius: 0; background: #1d1d21; color: inherit; font: inherit; text-align: left;
+        overflow: hidden; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; }
+main { flex: 1; min-height: 0; display: grid; gap: 4px; padding: 0 4px 4px; }
+.clips { grid-template: "pads side" minmax(0, 1fr) "foot corner" 56px / minmax(0, 1fr) clamp(56px, 9vw, 110px); }
+.steps { grid-template: "side pads" minmax(0, 1fr) "corner foot" 56px / 72px minmax(0, 1fr); }
+#pads { grid-area: pads; } #side { grid-area: side; } #foot { grid-area: foot; } #corner { grid-area: corner; }
+#message { margin: auto; padding: 24px; max-width: 34em; font-size: 20px; color: #9b9a97; text-align: center; }
+[hidden] { display: none !important; }

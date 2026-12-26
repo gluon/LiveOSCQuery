@@ -14,9 +14,12 @@ its QR code. The setting "app": false turns it off alone.
 
 import builtins
 import http.client
+import json
 import os
 import queue
 import re
+import shutil
+import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -57,6 +60,11 @@ def get(s, path, **headers):
     return r.status, dict(r.getheaders()), body
 
 
+def read(path):
+    with open(os.path.join(ROOT, *path.split("/")), encoding="utf-8") as f:
+        return f.read()
+
+
 def source(name):
     with open(os.path.join(ROOT, *webapp.FILES[name].split("/")), "rb") as f:
         return f.read()
@@ -76,7 +84,67 @@ class Served(unittest.TestCase):
             for name in webapp.FILES:
                 status, headers, body = get(s, f"/app/{name}")
                 self.assertEqual((status, body), (200, source(name)), name)
-                self.assertEqual(headers["Content-Type"], "text/javascript; charset=utf-8")
+                self.assertEqual(headers["Content-Type"], webapp.kind(name), name)
+                self.assertIn(headers["Content-Type"].split(";")[0], ("text/javascript", "text/css"))
+
+    def test_each_mode_its_page_with_the_bar(self):
+        s = device()
+        with s.start():
+            for mode, path in webapp.PAGES.items():
+                status, headers, body = get(s, f"/app/{mode}")
+                text, page = body.decode(), read(path)
+                self.assertEqual((status, headers["Content-Type"]), (200, "text/html; charset=utf-8"), mode)
+                self.assertEqual(text.count('<nav id="modes"'), 1)
+                self.assertIn(f'<a href="{mode}" aria-current="page">', text)
+                self.assertEqual(re.findall(r'<a href="(\w+)"', text)[:5], [m for m, _ in webapp.MODES])
+                self.assertIn('<script type="module" src="app.js"></script>', text)
+                self.assertIn(page[page.index("<body>") + 7:], text)       # the page itself, whole
+                self.assertLess(text.index("</head>"), text.index('<nav id="modes"'))
+
+    def test_app_slash_opens_the_mode_used_last(self):
+        s = device()
+        with s.start():
+            status, _, body = get(s, "/app/")
+            self.assertEqual(status, 200)
+            self.assertIn(b'<script type="module" src="app.js"></script>', body)
+            self.assertEqual(get(s, "/app/index.html")[2], body)
+            self.assertEqual(get(s, "/app/grid.html")[0], 404)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
+    def test_the_memory_of_the_mode(self):
+        """web/app.js, run in Node with a browser's location and localStorage."""
+        code = """
+            const kept = new Map(), went = [];
+            const run = async (path, n) => {
+              globalThis.location = { pathname: path, search: "", replace: to => went.push(to) };
+              Object.defineProperty(globalThis, "localStorage", { configurable: true,      // Node 24 has one of its own
+                value: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) } });
+              await import(`data:text/javascript,${encodeURIComponent(process.argv[1])}//${n}`);    // a module, run each time
+            };
+            await run("/app/", 1);              // the first time
+            await run("/app/mixer", 2);
+            await run("/app/", 3);
+            await run("/app/tablet", 4);
+            await run("/app/", 5);
+            await run("/app/nothing", 6);
+            console.log(JSON.stringify(went));
+        """
+        done = subprocess.run(["node", "--input-type=module", "-e", code, read("web/app.js")],
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), ["grid", "mixer", "tablet", "tablet"])
+
+    def test_nothing_is_written_in_the_pages(self):
+        """No script, style or handler in the HTML, nor HTML made from a value in the code:
+        the Content-Security-Policy refuses the first, a name in a set must stay text."""
+        for path in webapp.PAGES.values():
+            page = read(path)
+            self.assertEqual(len(re.findall(r"<script[^>]*>", page)), 1, path)
+            self.assertRegex(page, r'<script type="module" src="\w+\.js"></script>')
+            self.assertNotRegex(page, r"<style|\sstyle=|\son\w+=", path)
+        for name, path in webapp.FILES.items():
+            if name.endswith(".js"):
+                self.assertNotRegex(read(path), r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function", path)
 
     def test_the_security_headers_on_every_answer_of_the_app(self):
         s = device()
@@ -137,7 +205,7 @@ class Disk(unittest.TestCase):
             return real(path, *args, **kwargs)
         with mock.patch("builtins.open", watch):
             webapp.Files(ROOT)
-        self.assertEqual(sorted(opened), sorted(webapp.FILES.values()))
+        self.assertEqual(sorted(opened), sorted([*webapp.FILES.values(), *webapp.PAGES.values()]))
 
     def test_a_missing_file_is_logged_and_not_served(self):
         said = []
@@ -154,8 +222,9 @@ class Disk(unittest.TestCase):
         self.assertTrue(said and "over the budget of 10" in said[0])
 
     def test_the_release_holds_the_files_of_the_list(self):
-        with mock.patch.object(package, "git", return_value="\0".join(webapp.FILES.values()) + "\0web/check.html"):
-            self.assertEqual(sorted(package.files()), sorted(webapp.FILES.values()))
+        listed = [*webapp.FILES.values(), *webapp.PAGES.values()]
+        with mock.patch.object(package, "git", return_value="\0".join(listed) + "\0web/check.html\0web/README.md"):
+            self.assertEqual(sorted(package.files()), sorted(listed))
 
 
 class Tree(unittest.TestCase):
@@ -180,7 +249,7 @@ class Address(unittest.TestCase):
         with s.start(), mock.patch("app.webapp.lan_addresses", return_value=["192.0.2.10"]):
             s.announced = "test"
             for host in ("localhost", f"127.0.0.1:{s.http_port}", "[::1]"):
-                status, headers, body = get(s, "/app/", Host=host)
+                status, headers, body = get(s, "/app/tablet", Host=host)
                 text = body.decode()
                 self.assertEqual(status, 200)
                 self.assertEqual(headers["Cache-Control"], "no-store")
@@ -188,22 +257,24 @@ class Address(unittest.TestCase):
                 name = re.search(rf'<a href="http://test-[a-z0-9-]+\.local:{s.http_port}/app/">', text)
                 self.assertLess(name.start(), ip)           # the name first
                 self.assertEqual(text.count("<svg"), 2)
+                self.assertIn('<a href="tablet" aria-current="page">', text)
                 self.assertIn(f"<span class=\"version\">{settings.VERSION}</span>", text)
-                self.assertNotIn("<script", text)
+                self.assertEqual(re.findall(r"<script[^>]*>", text), ['<script type="module" src="app.js">'])
                 self.assertNotIn("style=", text)
 
-    def test_on_a_tablet_the_first_page_without_the_address(self):
+    def test_on_a_tablet_no_address(self):
         s = device(listen="")
         with s.start(), mock.patch("app.webapp.lan_addresses", return_value=["192.0.2.10"]):
-            status, _, body = get(s, "/app/", Host=f"192.0.2.10:{s.http_port}")
+            status, _, body = get(s, "/app/tablet", Host=f"192.0.2.10:{s.http_port}")
             self.assertEqual(status, 200)
             self.assertNotIn(b"<svg", body)
             self.assertNotIn(b"192.0.2.10", body)
+            self.assertIn(f"http://localhost:{s.http_port}/app/tablet".encode(), body)
 
     def test_network_this_machine_shows_no_address(self):
         s = device(listen="localhost")
         with s.start():
-            body = get(s, "/app/", Host="localhost")[2].decode()
+            body = get(s, "/app/tablet", Host="localhost")[2].decode()
             self.assertIn('"network": "this machine"', body.replace("&quot;", '"'))
             self.assertNotIn("<svg", body)
 
@@ -211,7 +282,7 @@ class Address(unittest.TestCase):
         s = device(name='<img src=x onerror=alert(1)>')
         with s.start():
             for host in ("localhost", "192.0.2.10"):
-                body = get(s, "/app/", Host=host)[2].decode()
+                body = get(s, "/app/tablet", Host=host)[2].decode()
                 self.assertNotIn("<img", body)
                 self.assertIn("&lt;img src=x onerror=alert(1)&gt;", body)
 
