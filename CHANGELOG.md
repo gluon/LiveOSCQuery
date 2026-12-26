@@ -86,7 +86,7 @@ Every notable change of LiveOSCQuery. Format:
 - The grid, the mixer and the device page are files of `web/`, served by the
   script in the app, with no script or style written in them, and the old
   addresses under `examples/web/` lead there. The mixer is written on
-  `web/oscquery.js`; it no longer has the transport.
+  `web/oscquery.js`.
 - The grid and `examples/python/mutate_clip.py` take the scale from
   `/live/scale_intervals`: neither holds a table of scales any more.
   `mutate_clip.py` uses a minor scale when the scale is off.

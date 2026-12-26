@@ -271,7 +271,7 @@ A bar at the top of every page leads to the five modes:
 | Mode | Address | What |
 | :- | :- | :- |
 | Grid | `/app/grid` | launch clips and scenes, and draw the steps of the MIDI clip open in Live, under eight parameters of the device selected in Live |
-| Mixer | `/app/mixer` | volume, mute, solo, meters and the colour of each track |
+| Mixer | `/app/mixer` | volume, mute, solo, meters and the colour of each track; play, stop and tempo |
 | Device | `/app/device` | the device selected in Live, as controls |
 | Surfaces | `/app/surfaces` | a surface composed from what the set holds; it is edited here only |
 | Tablet | `/app/tablet` | the addresses to open on a tablet, and their QR codes |

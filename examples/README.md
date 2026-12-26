@@ -49,13 +49,13 @@ with ctrl-C.
 ## A mixer in a web page
 
 [`web/mixer.html`](../web/mixer.html), at `/app/mixer`: a fader, mute, solo
-and a meter for each track, in the colour of the track. It follows what you
-do in Live, and the tracks you add, move or delete.
+and a meter for each track, in the colour of the track, and play, stop and
+tempo. It follows what you do in Live, and the tracks you add, move or delete.
 
 <img src="img/mixer.png" width="880" alt="The mixer page in a browser, on the left, beside the Live set it controls, on the right. The tracks Drums, Perc, Bass, Pad and Lead have the same names, colours and levels in both, and Lead is muted in both.">
 
 The page on the left, Live on the right, on the demonstration set (the page
-before 0.3.0, with its transport).
+before 0.3.0).
 
 ## The selected device in a web page
 
