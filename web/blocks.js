@@ -269,7 +269,7 @@ class Steps extends PadBlock {
     });
     const [midi, start, end, scaled, root, scale, text, drums] = clip ? await Promise.all([
       ...["is_midi_clip", "loop_start", "loop_end"].map(name => first(`${clip}/${name}`)),
-      ...["scale_mode", "root_note", "scale_name"].map(name => first(`/live/${name}`)), read("notes"), this.#drumsOf(clip)]) : [];
+      ...["scale_mode", "root_note", "scale_intervals"].map(name => first(`/live/${name}`)), read("notes"), this.#drumsOf(clip)]) : [];
     if (mine !== this.builds) return;
     this.element.classList.toggle("none", !midi);
     this.title.textContent = "Steps";
@@ -353,7 +353,7 @@ class Steps extends PadBlock {
       if (now >= 0 && now < columns) paint(now);
     });
     for (const [name, value] of [["loop_start", start], ["loop_end", end]]) this.listen(`${clip}/${name}`, v => { if (v !== value) this.build(clip); });
-    for (const [name, value] of [["scale_mode", scaled], ["root_note", root], ["scale_name", scale]])
+    for (const [name, value] of [["scale_mode", scaled], ["root_note", root], ["scale_intervals", scale]])
       this.listen(`/live/${name}`, v => { if (v !== value) this.build(clip); });
     let adding = true;
     this.press.pads = (x, y, begins) => {   // a finger that slides goes on as it began: it adds, or it takes away
