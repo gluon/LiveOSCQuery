@@ -11,12 +11,22 @@ the address the device is served at too, and any other origin is answered
 403, on HTTP and on the WebSocket, with a line in the log. Every test of
 Refused fails on 0.1.1.
 
+Since 0.3.0 the device serves its app under /app/, through the same check:
+a foreign origin gets none of its files (Refused, which fails without the
+check). One rule is added: an origin that is the very host and port of the
+request's Host header is answered, once that Host is, so that the app
+opened by the device's .local name loads its files and opens its WebSocket
+(Answered.test_the_app_by_the_device_s_name, which fails without the rule).
+The rule takes nothing else: another port, https, another name
+(Refused.test_the_host_s_own_origin_and_nothing_near_it).
+
     .venv/bin/python -m unittest discover tests
 """
 
 import http.client
 import os
 import queue
+import socket
 import sys
 import unittest
 
@@ -33,7 +43,7 @@ from websockets.sync.client import connect  # noqa: E402
 from prism_oscquery.net.host import log  # noqa: E402
 
 import app.server  # noqa: E402
-from app import settings  # noqa: E402
+from app import settings, webapp  # noqa: E402
 from app.server import LiveServer  # noqa: E402
 
 FOREIGN = "https://evil.example"
@@ -42,15 +52,18 @@ FOREIGN = "https://evil.example"
 def device(**options):
     leaves = [("/live/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0, None)]
     s = LiveServer("test", queue.SimpleQueue(), http_port=0, osc_port=0, listen="localhost", announce=False,
-                   **options)
+                   app=webapp.Files(ROOT), **options)
     s._apply_tree({"generation": 1, "removed": [], "renamed": [], "added": ["/live"], "leaves": leaves,
                    "descriptions": {"/live": "Song"}, "changed": "/"})
     return s
 
 
-def get(s, path, origin=None):
+def get(s, path, origin=None, host=None):
     c = http.client.HTTPConnection("127.0.0.1", s.http_port, timeout=10)
-    c.request("GET", path, headers={"Origin": origin} if origin else {})
+    headers = {"Origin": origin} if origin else {}
+    if host:
+        headers["Host"] = host
+    c.request("GET", path, headers=headers)
     r = c.getresponse()
     body = r.read()
     c.close()
@@ -66,7 +79,42 @@ def ws_status(s, origin=None):
         return e.response.status_code
 
 
+def ws_named(s, host, origin):
+    """ws_status() for a WebSocket sent to `host` (its Host header) with this Origin."""
+    sock = socket.create_connection(("127.0.0.1", s.http_port), timeout=10)
+    try:
+        with connect(f"ws://{host}/", sock=sock, origin=origin, compression=None, open_timeout=10,
+                     close_timeout=0.1):
+            return 101
+    except InvalidStatus as e:
+        return e.response.status_code
+    finally:
+        sock.close()
+
+
 class Refused(unittest.TestCase):
+    def test_a_foreign_origin_gets_none_of_the_app(self):
+        s = device()
+        script = open(os.path.join(ROOT, "web", "oscquery.js"), "rb").read()
+        with s.start():
+            for path in ("/app/", "/app/oscquery.js", "/app/app.css", "/app"):
+                status, headers, body = get(s, path, FOREIGN)
+                self.assertEqual(status, 403, path)
+                self.assertNotIn("Access-Control-Allow-Origin", headers, path)
+                self.assertNotIn(b"export", body)
+            self.assertEqual(get(s, "/app/oscquery.js")[2], script, "the same file to a native client")
+
+    def test_the_host_s_own_origin_and_nothing_near_it(self):
+        s = device()
+        with s.start():
+            port = s.http_port
+            host = f"studio.local:{port}"
+            for origin in (f"http://studio.local:{port + 1}", f"https://studio.local:{port}",
+                           f"http://other.local:{port}", "http://studio.local", f"http://studio.local.:{port}x",
+                           f"http://studio.local:{port}/app/", "null"):
+                self.assertEqual(get(s, "/app/oscquery.js", origin, host)[0], 403, origin)
+                self.assertEqual(ws_named(s, host, origin), 403, origin)
+
     def test_a_foreign_origin_gets_403_over_http_with_a_line_in_the_log(self):
         s = device()
         with s.start(), self.assertLogs(log, "WARNING") as said:
@@ -113,6 +161,20 @@ class Answered(unittest.TestCase):
             self.assertEqual((status, body), (200, b'{"VALUE": [120.0]}'))
             self.assertEqual(ws_status(s), 101)
 
+    def test_the_app_by_the_device_s_name(self):
+        """The app opened at http://studio.local:<port>/app/: its module scripts and its
+        WebSocket carry that origin, the Host header that name."""
+        s = device()
+        with s.start():
+            port = s.http_port
+            for host, origin in ((f"studio.local:{port}", f"http://studio.local:{port}"),
+                                 (f"Studio.Local:{port}", f"http://studio.local:{port}"),
+                                 ("studio.local", "http://studio.local"),
+                                 ("studio.local:80", "http://studio.local")):
+                for path in ("/app/oscquery.js", "/app/", "/live/tempo?VALUE"):
+                    self.assertEqual(get(s, path, origin, host)[0], 200, (host, path))
+                self.assertEqual(ws_named(s, host, origin), 101, host)
+
     def test_this_computer_s_pages_are_answered(self):
         s = device()
         with s.start():
@@ -133,6 +195,11 @@ class Rule(unittest.TestCase):
         self.assertFalse(allowed(["http://localhost", "http://localhost"], "127.0.0.1"))
         self.assertTrue(allowed(None, None))
         self.assertTrue(allowed([], "127.0.0.1"))
+        self.assertTrue(allowed(["http://studio.local:7120"], "192.168.1.5", (), "studio.local:7120"))
+        self.assertTrue(allowed(["http://studio.local"], "192.168.1.5", (), "Studio.Local."))
+        self.assertFalse(allowed(["http://studio.local:7120"], "192.168.1.5"), "no Host given: no rule")
+        self.assertFalse(allowed(["http://studio.local:7121"], "192.168.1.5", (), "studio.local:7120"))
+        self.assertFalse(allowed(["https://studio.local:7120"], "192.168.1.5", (), "studio.local:7120"))
 
     def test_the_setting_takes_a_list_of_origins(self):
         self.assertEqual(settings.DEFAULTS.get("allowed_origins"), [])

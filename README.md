@@ -270,7 +270,8 @@ script's folder, so that installing a new release keeps them:
   "osc_port": 7121,
   "network": "all",
   "track_guid": true,
-  "allowed_origins": []
+  "allowed_origins": [],
+  "app": true
 }
 ```
 
@@ -282,13 +283,16 @@ script's folder, so that installing a new release keeps them:
 | `network` | `all` | `"all"`: any machine on the network connects and finds the device by name. `"this machine"`: only clients on this Mac |
 | `track_guid` | `true` | `true`: a track's identity, `/tracks/<n>/guid`, is stored in the set the first time a client reads it by its own address (`GET /tracks/<n>/guid?VALUE`); reading the tree or a `LISTEN` stores nothing. Live saves it only with a change it counts: a guid alone is lost at close. `/tracks/<n>/guid_from_file` reads `true` when the guid was read from the saved set. `false`: nothing is stored, and neither address is served |
 | `allowed_origins` | `[]` | web pages that may connect besides this computer's, each as its origin: `"https://example.org"`, `"http://studio.local:8080"` (a scheme, a host, a port at most). Each one's host is also a name a client may reach the device by (the `Host` header) |
+| `app` | `true` | `true`: the app is served at `http://<this computer>:7120/app/`. `false`: `/app/` answers 404, and the rest is served as before |
 
 **Web pages.** A native client (Max, TouchDesigner, the OSCQuery Inspector, a
 Python script) sends no origin and is always answered. A web page's browser
 sends the page's origin; the device answers it over HTTP and the WebSocket
 only if it is a page of this computer (`localhost`, `127.0.0.1`, `[::1]`),
-a page served at the device's own IP address, or one of `allowed_origins`.
-Any other origin, `null` included, is answered 403, and the first refusal of
+a page served at the device's own IP address, or one of `allowed_origins`,
+or a page whose origin is the very name and port the request was sent to,
+once that name is answered (below): the app opened at
+`http://liveoscquery-<computer>.local:7120/app/`. Any other origin, `null` included, is answered 403, and the first refusal of
 each origin in a minute is a line in Live's log: `origin refused: <origin>`.
 
 The device also checks the name a request was sent to, the `Host` header,

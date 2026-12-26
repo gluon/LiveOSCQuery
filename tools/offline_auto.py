@@ -129,7 +129,7 @@ OUT = os.path.join(ROOT, "bench", "out")
 STATE = os.path.join(OUT, "offline-auto-state.json")
 PORTS = (7120, 7121, 7220, 7221)
 GUID = re.compile(r"^[0-9a-f]{32}$")
-LISTED = ["CHANGELOG.md", "LICENSE.md", "README.md", "THIRD-PARTY.md", "__init__.py", "app", "docs", "vendor"]
+LISTED = ["CHANGELOG.md", "LICENSE.md", "README.md", "THIRD-PARTY.md", "__init__.py", "app", "docs", "vendor", "web"]
 
 
 def lock_field(name):

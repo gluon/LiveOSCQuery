@@ -14,7 +14,8 @@ the folder with a new release keeps them:
       "osc_port": 7121,
       "network": "all",
       "track_guid": true,
-      "allowed_origins": []
+      "allowed_origins": [],
+      "app": true
     }
 
 Every key may be left out; a key left out keeps its default. "network" is
@@ -28,7 +29,9 @@ sends its origin, and those of this computer (localhost, 127.0.0.1, [::1])
 and of the address the device is served at are always allowed, any other
 refused (app/server.py). Each one's host is also a name a request may be
 sent to (the Host header), besides IP addresses, localhost, names in .local
-and this machine's name. The file is read when
+and this machine's name. "app": true, the default, serves the app under
+/app/ on the HTTP port (app/webapp.py); false turns it off alone, the tree
+and every client served as before. The file is read when
 the script starts: at Live's start, when LiveOSCQuery is selected again in
 Live's settings, or at a reload. A file that cannot be read, a key that is not
 known and a value that is not valid are each logged, and the default is used:
@@ -63,7 +66,7 @@ def settings_path(system=None, environ=None):
 PATH = settings_path()
 
 DEFAULTS = {"name": "LiveOSCQuery", "http_port": 7120, "osc_port": 7121, "network": "all", "track_guid": True,
-            "allowed_origins": []}
+            "allowed_origins": [], "app": True}
 
 NETWORK = {"all": "", "this machine": "localhost"}     # the value, and the core's `listen`
 
@@ -98,12 +101,13 @@ def _origins(value):
 
 
 CHECKS = {"name": _name, "http_port": _port, "osc_port": _port, "network": _network, "track_guid": _flag,
-          "allowed_origins": _origins}
+          "allowed_origins": _origins, "app": _flag}
 
 WHY = {"name": "a name of 1 to 63 bytes, without a dot", "http_port": "a whole number from 1024 to 65535",
        "osc_port": "a whole number from 1024 to 65535", "network": '"all" or "this machine"',
        "track_guid": "true or false",
-       "allowed_origins": 'a list of origins such as "https://example.org", each a scheme, a host and a port at most'}
+       "allowed_origins": 'a list of origins such as "https://example.org", each a scheme, a host and a port at most',
+       "app": "true or false"}
 
 
 def shown(path):
@@ -151,4 +155,5 @@ def options(settings):
     """The keyword arguments of App for these settings."""
     return {"name": settings["name"], "http_port": settings["http_port"],
             "osc_port": settings["osc_port"], "listen": NETWORK[settings["network"]],
-            "track_guid": settings["track_guid"], "allowed_origins": tuple(settings["allowed_origins"])}
+            "track_guid": settings["track_guid"], "allowed_origins": tuple(settings["allowed_origins"]),
+            "app": settings["app"]}

@@ -41,8 +41,10 @@ class Selection(unittest.TestCase):
 
     def test_nothing_of_development_is_in(self):
         tops = {p.split("/")[0] for p in self.files}
-        self.assertEqual(tops, {"__init__.py", "app", "vendor", "docs", "LICENSE.md", "THIRD-PARTY.md",
+        self.assertEqual(tops, {"__init__.py", "app", "vendor", "docs", "web", "LICENSE.md", "THIRD-PARTY.md",
                                 "README.md", "CHANGELOG.md"})
+        self.assertEqual([p for p in self.files if p.startswith("web/")], sorted(package.app_files()),
+                         "of web/, the app's files only: not check.html, not README.md")
         docs = [p for p in self.files if p.startswith("docs/")]
         self.assertTrue(docs and all(p.startswith("docs/img/") and p.endswith(".png") for p in docs), docs)
         core = {p.split("/")[2] for p in self.files if p.startswith("vendor/prism-oscquery/")}

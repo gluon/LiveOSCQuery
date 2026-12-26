@@ -8,7 +8,8 @@
 
 The archive unpacks to one folder, LiveOSCQuery/, to put in Live's Remote
 Scripts folder. It holds what Live needs at run time (the entry point, app/,
-the vendored packages) plus LICENSE.md, THIRD-PARTY.md, README.md, CHANGELOG.md, the
+the vendored packages, the files of the app that app/webapp.py lists in
+FILES) plus LICENSE.md, THIRD-PARTY.md, README.md, CHANGELOG.md, the
 images the README shows (docs/img/*.png) and the vendored licences: no bench/, tools/,
 tests/, development documents, diagram sources or command files.
 Its files are those committed at HEAD, so the archive is the commit: a file
@@ -19,6 +20,7 @@ archive, byte for byte: entries sorted, dated at the commit, fixed modes.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import os
 import re
@@ -43,6 +45,18 @@ KEEP = [
     r"vendor/prism-oscquery/src/.+",
     r"vendor/prism-oscquery/(LICENSE|LICENSES/.+|REUSE\.toml)",
 ]
+
+
+def app_files():
+    """The files of the app, as app/webapp.py lists them in FILES: read, not imported."""
+    tree = ast.parse(open(os.path.join(ROOT, "app", "webapp.py"), encoding="utf-8").read())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and [t.id for t in node.targets if isinstance(t, ast.Name)] == ["FILES"]:
+            return list(ast.literal_eval(node.value).values())
+    raise SystemExit("app/webapp.py has no FILES")
+
+
+KEEP += [re.escape(path) for path in app_files()]
 NEVER = [r"(^|/)__pycache__/", r"\.pyc$", r"(^|/)\.DS_Store$", r"(^|/)\.gitignore$"]
 
 

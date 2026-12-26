@@ -34,12 +34,21 @@ This subclass adds what the core does not do, without changing it:
   answered only from this computer's pages, from the address the device is
   served at, or from an origin the settings open (allowed_origins); any
   other, "null" included, is answered 403, on HTTP as on the WebSocket, and
-  logged. Native clients send no Origin and are served as before.
+  logged. Native clients send no Origin and are served as before. An origin
+  that is the very host and port of the request's Host header is answered
+  too, once that Host is (below): the app opened by the device's .local
+  name, http://liveoscquery-studio.local:7120/app/, loads its files and opens
+  its WebSocket. A foreign name still fails at Host.
 - The Host header is checked too, on HTTP as on the WebSocket: a page
   served under a domain name that leads to this computer sends no Origin
   with a GET of its own origin, but its Host is that name. Answered: no
   Host, an IP address, localhost, a name in .local, this machine's name, the
-  hosts of allowed_origins; any other is answered 403 and logged.
+  hosts of allowed_origins; any other is answered 403 and logged. Host is
+  checked before Origin.
+- The app (app/webapp.py) is answered under /app/, after both checks and
+  before the tree; /app and every address below it are left out of the tree.
+  Every HTTP answer carries X-Content-Type-Options: nosniff.
+- HOST_INFO carries the version of the script, LIVEOSCQUERY_VERSION.
 - A client with no WebSocket subscribes over UDP: /oscquery/listen (address,
   port) on the OSC port, renewed within UDP_EXPIRY seconds, and the values
   come in OSC to the sender's IP address on that port. Each destination is a
@@ -87,6 +96,7 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from prism_oscquery.net import OscQueryServer
+from prism_oscquery.net import announce as announce_mod
 from prism_oscquery.net.host import flat, log
 from prism_oscquery.osc import IMPULSE, OscError, decode_packet, encode_bundle, encode_message
 from prism_oscquery.params import ParSpec
@@ -96,7 +106,9 @@ from websockets.datastructures import Headers
 from websockets.http11 import Response
 from prism_oscquery.tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
 
+from . import webapp
 from .schema import GUID
+from .settings import VERSION
 
 READ_TIMEOUT = 1.0          # seconds an HTTP query waits for Live's values, per 20,000 of them
 READ_LIMIT = 15.0           # at most; the core no longer cuts a reply at 10 s (http_idle_timeout)
@@ -135,12 +147,15 @@ def _ip(text):
     return ip.ipv4_mapped or ip if ip.version == 6 else ip
 
 
-def origin_allowed(origins, served, allowed=()):
+def origin_allowed(origins, served, allowed=(), host=None):
     """Whether a request carrying these Origin headers is answered. None or
     no header: a native client, answered. One origin: answered if its host
     is localhost, 127.0.0.1 or [::1], or the IP address the request reached
-    (`served`), or if it is one of `allowed`. The host is compared, never the
-    Host header: a domain name that points to 127.0.0.1 does not pass."""
+    (`served`), or if it is one of `allowed`; or if it is http:// and the very
+    host and port of `host`, the request's Host header, which the caller has
+    accepted (host_allowed()) before. Otherwise the origin's host is
+    compared, never the Host header: a domain name that points to 127.0.0.1
+    does not pass."""
     if not origins:
         return True
     if len(origins) > 1:
@@ -150,10 +165,13 @@ def origin_allowed(origins, served, allowed=()):
         return False
     if origin in allowed:
         return True
-    host = urlsplit(origin).hostname
-    if host in LOCAL_HOSTS:
+    parts = urlsplit(origin)
+    if host is not None and parts.scheme == "http" and host_and_port(host) == (parts.hostname.rstrip("."),
+                                                                                  parts.port or 80):
         return True
-    ip, here = _ip(host), _ip(served or "")
+    if parts.hostname in LOCAL_HOSTS:
+        return True
+    ip, here = _ip(parts.hostname), _ip(served or "")
     return ip is not None and ip == here
 
 
@@ -171,6 +189,27 @@ def host_name(value):
         if not port.isdigit():
             return None
     return text.rstrip(".") or None
+
+
+def host_and_port(value):
+    """(host, port) of a Host header, as host_name() gives the host, the
+    port 80 when it names none; None if it is not one."""
+    host = host_name(value)
+    if host is None:
+        return None
+    text = value.strip()
+    if text.startswith("["):
+        port = text[text.find("]") + 2:]
+    else:
+        port = text.partition(":")[2] if text.count(":") == 1 else ""
+    return host, int(port) if port.isdigit() else 80
+
+
+def sealed(response):
+    """An HTTP answer with X-Content-Type-Options: nosniff, whoever wrote it."""
+    if response is not None and "X-Content-Type-Options" not in response.headers:
+        response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def machine_names():
@@ -463,6 +502,13 @@ class CountingServer(Server):
             return []
         return super()._receive(kept[0] if len(kept) == 1 else encode_bundle(kept), origin, udp, now)
 
+    def host_info(self):
+        """The core's, and the version of this script, for a client that
+        must know which one it talks to (an app older or newer than it)."""
+        info = super().host_info()
+        info["LIVEOSCQUERY_VERSION"] = VERSION
+        return info
+
     def extensions(self):
         """The core's, and UDP_LISTEN: this project's, as the core's own are its own."""
         found = super().extensions()
@@ -591,9 +637,10 @@ class LiveServer(OscQueryServer):
         ("read", addresses, ticket, generation)    ticket.answer(values, numbers) on Live's thread
     """
 
-    def __init__(self, name, to_live, allowed_origins=(), **options):
+    def __init__(self, name, to_live, allowed_origins=(), app=None, **options):
         super().__init__(name, **options)
         self.to_live = to_live
+        self.app = app              # webapp.Files, or None: the app is not served
         self.allowed_origins = frozenset(filter(None, map(normal_origin, allowed_origins)))
         self.allowed_hosts = frozenset(urlsplit(o).hostname.rstrip(".") for o in self.allowed_origins)
         self._refused = {}          # (kind, value) -> [requests refused since its last log line, time of that line]
@@ -785,6 +832,11 @@ class LiveServer(OscQueryServer):
         start = time.perf_counter()
         table = self.core.leaves
         leaves, values = {}, {}
+        if any(_under(a, webapp.PREFIX) for a in batch["added"]) or \
+                any(_under(leaf[0], webapp.PREFIX) for leaf in batch["leaves"]):
+            log.warning("the tree has addresses under %s, which is the app's: left out", webapp.PREFIX)
+            batch = dict(batch, added=[a for a in batch["added"] if not _under(a, webapp.PREFIX)],
+                         leaves=[leaf for leaf in batch["leaves"] if not _under(leaf[0], webapp.PREFIX)])
         for address, kind, readonly, function, size, lo, hi, description, value, allowed, *rest in batch["leaves"]:
             number = leaves[address] = table.number(kind, readonly, function, size, lo, hi, description, allowed,
                                                     rest[0] if rest else "", len(rest) > 1 and rest[1])
@@ -1003,14 +1055,22 @@ class LiveServer(OscQueryServer):
     # -- HTTP ------------------------------------------------------------------
 
     async def _http(self, connection, request):
-        origins = _headers(request.headers, "Origin")
-        if not origin_allowed(origins, _served(connection), self.allowed_origins):
-            return self._refuse(connection, request, "origin", origins)
+        return sealed(await self._checked(connection, request))
+
+    async def _checked(self, connection, request):
         hosts = _headers(request.headers, "Host")
         if not host_allowed(hosts, self.allowed_hosts):
             return self._refuse(connection, request, "host", hosts)
+        host = next((h for h in hosts if h.strip()), None)
+        origins = _headers(request.headers, "Origin")
+        if not origin_allowed(origins, _served(connection), self.allowed_origins, host):
+            return self._refuse(connection, request, "origin", origins)
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return None
+        uri, _, query = request.path.partition("#")[0].partition("?")
+        path = unquote(uri)
+        if path == webapp.PREFIX or path.startswith(webapp.PREFIX + "/"):
+            return self._app_answer(request, path, query, host)
         self.answering += 1
         try:
             return await self._answer(connection, request)
@@ -1039,6 +1099,48 @@ class LiveServer(OscQueryServer):
         body = f"403 Forbidden: this {kind} is not allowed\n".encode()
         return Response(403, "Forbidden", Headers([("Content-Length", str(len(body))), ("Connection", "close"),
                                                    ("Content-Type", "text/plain")]), body)
+
+    def _app_answer(self, request, path, query, host):
+        """The app's answer to `path`, /app or below it, in memory only."""
+        if self.app is None:
+            return self._app_response(404, b"404 Not Found: the app is turned off in settings.json\n",
+                                      "text/plain; charset=utf-8", host)
+        if path == webapp.PREFIX:
+            where = webapp.PREFIX + "/" + ("?" + query if query else "")
+            return self._app_response(301, b"", "", host, [("Location", where)])
+        name = path[len(webapp.PREFIX) + 1:]
+        if name in ("", "index.html"):
+            if host_name(host or "") in webapp.LOCAL:
+                interfaces = ()
+                if not self.listen:
+                    try:
+                        interfaces = [ip for ips in announce_mod.interfaces().values() for ip in ips]
+                    except Exception:       # no ifaddr: no address to show
+                        interfaces = ()
+                named = announce_mod.host_name(self.announced) if self.announced else None
+                urls = webapp.address_urls(self.http_port, interfaces, named)
+                body = webapp.address_page(self.name, VERSION, urls, bool(self.listen))
+            else:
+                body = webapp.first_page(self.name, VERSION)
+            return self._app_response(200, body.encode(), webapp.kind("index.html"), host,
+                                      [("Cache-Control", "no-store")])
+        found = self.app.get(name)
+        if found is None:
+            return self._app_response(404, b"404 Not Found\n", "text/plain; charset=utf-8", host)
+        data, kind, tag = found
+        if request.headers.get("If-None-Match") == tag:
+            return self._app_response(304, b"", "", host, [("ETag", tag), ("Cache-Control", "no-cache")])
+        return self._app_response(200, data, kind, host, [("ETag", tag), ("Cache-Control", "no-cache")])
+
+    @staticmethod
+    def _app_response(code, body, kind, host, more=()):
+        reasons = {200: "OK", 301: "Moved Permanently", 304: "Not Modified", 404: "Not Found"}
+        headers = Headers([("Content-Length", str(len(body))), ("Connection", "close"),
+                           ("Content-Security-Policy", webapp.policy(host)), ("X-Content-Type-Options", "nosniff"),
+                           ("Referrer-Policy", "no-referrer")] + list(more))
+        if kind:
+            headers["Content-Type"] = kind
+        return Response(code, reasons[code], headers, body)
 
     async def _answer(self, connection, request):
         # an answer is cut only after http_idle_timeout seconds in which its reader took nothing,

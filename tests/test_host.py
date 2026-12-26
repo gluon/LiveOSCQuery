@@ -12,6 +12,13 @@ a host of allowed_origins is answered, port, case and final dot aside; any
 other is answered 403 with a line in the log. The HTTP tests of Refused fail
 on 0.1.3.
 
+Since 0.3.0 the app under /app/ goes through the same check, and the Host
+is checked before the Origin: an origin equal to the Host is answered once
+that Host is (tests/test_origin.py). A page under a foreign name sends that
+very origin, and still fails at Host, on HTTP and on the WebSocket
+(Refused.test_a_foreign_host_gets_none_of_the_app,
+test_a_foreign_host_with_its_own_origin: both fail without the Host check).
+
     .venv/bin/python -m unittest tests.test_host
 """
 
@@ -36,6 +43,7 @@ from websockets.sync.client import connect  # noqa: E402
 from prism_oscquery.net.host import log  # noqa: E402
 
 import app.server  # noqa: E402
+from app import webapp  # noqa: E402
 from app.server import LiveServer  # noqa: E402
 
 FOREIGN = "evil.example"
@@ -45,18 +53,20 @@ MACHINE = "Studio-PC.lan"           # socket.gethostname() in these tests
 def device(**options):
     leaves = [("/live/tempo", "Float", False, False, 1, 20.0, 999.0, "", 120.0, None)]
     s = LiveServer("test", queue.SimpleQueue(), http_port=0, osc_port=0, listen="localhost", announce=False,
-                   **options)
+                   app=webapp.Files(ROOT), **options)
     s._apply_tree({"generation": 1, "removed": [], "renamed": [], "added": ["/live"], "leaves": leaves,
                    "descriptions": {"/live": "Song"}, "changed": "/"})
     return s
 
 
-def get(s, path, *hosts):
+def get(s, path, *hosts, origin=None):
     """GET with these Host headers, as given; none at all when none is given."""
     c = http.client.HTTPConnection("127.0.0.1", s.http_port, timeout=10)
     c.putrequest("GET", path, skip_host=True, skip_accept_encoding=True)
     for host in hosts:
         c.putheader("Host", host)
+    if origin:
+        c.putheader("Origin", origin)
     c.endheaders()
     r = c.getresponse()
     body = r.read()
@@ -64,12 +74,13 @@ def get(s, path, *hosts):
     return r.status, body
 
 
-def ws_status(s, host):
+def ws_status(s, host, origin=None):
     """101 if a WebSocket with this Host opens, else the status answered. The
     socket is connected to the device; the host is only what the URI names."""
     sock = socket.create_connection(("127.0.0.1", s.http_port), timeout=10)
     try:
-        with connect(f"ws://{host}/", sock=sock, compression=None, open_timeout=10, close_timeout=0.1):
+        with connect(f"ws://{host}/", sock=sock, origin=origin, compression=None, open_timeout=10,
+                     close_timeout=0.1):
             return 101
     except InvalidStatus as e:
         return e.response.status_code
@@ -94,6 +105,26 @@ class Refused(Machine):
                 self.assertNotIn(b"120", body)
         self.assertIn(f"host refused: {FOREIGN}:{s.http_port}, HTTP /live/tempo?VALUE from 127.0.0.1",
                       said.output[0])
+
+    def test_a_foreign_host_gets_none_of_the_app(self):
+        s = device()
+        with s.start():
+            for path in ("/app/", "/app/oscquery.js", "/app/app.css", "/app"):
+                status, body = get(s, path, f"{FOREIGN}:{s.http_port}")
+                self.assertEqual(status, 403, path)
+                self.assertNotIn(b"export", body)
+                self.assertNotIn(b"<html", body)
+
+    def test_a_foreign_host_with_its_own_origin(self):
+        """A page at http://evil.example:<port>/ sends Host and Origin of that name: the
+        origin equals the Host, and the Host is refused first."""
+        s = device()
+        with s.start(), self.assertLogs(log, "WARNING") as said:
+            host, origin = f"{FOREIGN}:{s.http_port}", f"http://{FOREIGN}:{s.http_port}"
+            for path in ("/app/oscquery.js", "/live/tempo?VALUE", "/?HOST_INFO"):
+                self.assertEqual(get(s, path, host, origin=origin)[0], 403, path)
+            self.assertEqual(ws_status(s, host, origin), 403)
+        self.assertTrue(all("host refused" in line for line in said.output), said.output)
 
     def test_evil_example_7120_gets_403(self):
         s = device()

@@ -1,0 +1,149 @@
+# SPDX-FileCopyrightText: 2026 Julien Bayle
+# SPDX-License-Identifier: MIT
+"""The app the device serves under /app/, on its own port.
+
+/app/ is answered before the tree is looked at, and never from it: no
+address of the tree may be /app or below it (app/server.py leaves such an
+address out). /app answers a redirection to /app/.
+
+The files are a fixed list, FILES, read into memory when the script starts,
+from the script's folder; tools/package.py puts the same list in the
+release. A request is looked up in that list by its name: no path a client
+gives ever reaches the disk. The total is held to BUDGET.
+
+Every answer of the app carries a Content-Security-Policy that allows the
+app's own files only (no script or style written in the page, no frame, no
+form sent elsewhere), X-Content-Type-Options: nosniff, and no
+Access-Control-Allow-Origin. The Origin and Host checks of app/server.py
+come first, as for every request.
+
+/app/ itself is written here at each request. Opened on this computer
+(localhost, 127.0.0.1, [::1]), it shows the address to open on a tablet and
+its QR code, drawn by app/qr.py: by this machine's IP addresses, and by the
+name the device is announced under. When the settings keep the device to
+this computer ("network": "this machine"), it says so and shows no address.
+Opened from another machine, it is the app's first page.
+
+The app is served unless the settings turn it off ("app": false); /app and
+/app/ are then answered 404.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import os
+import re
+
+from . import qr
+
+PREFIX = "/app"
+BUDGET = 300 * 1024         # bytes of every file of the app together
+
+# the name it is served under, below /app/ -> its path in the script's folder
+FILES = {
+    "oscquery.js": "web/oscquery.js",
+    "pads.js": "web/pads.js",
+}
+
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+         ".json": "application/json", ".webmanifest": "application/manifest+json"}
+
+LOCAL = ("localhost", "127.0.0.1", "::1")
+
+# what a Host header may be to be written into the policy as the WebSocket's origin
+PLAIN_HOST = re.compile(r"^(?:[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?|\[[0-9a-f:.]+\])(?::[0-9]{1,5})?$")
+
+STYLE = """\
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 40rem; padding: 1.5rem; line-height: 1.4; }
+h1 { font-size: 1.4rem; font-weight: 600; }
+h1 .version { font-weight: 400; opacity: .6; }
+figure { margin: 1.5rem 0; }
+figure svg { display: block; width: 15rem; height: 15rem; max-width: 100%; border-radius: .25rem; }
+figcaption { margin-top: .5rem; font-size: 1.1rem; overflow-wrap: anywhere; }
+.note { opacity: .7; font-size: .9rem; }
+"""
+
+
+def policy(host=None):
+    """The Content-Security-Policy of the app's answers. `host`, the request's
+    Host header, already accepted, names the WebSocket's origin when it is a
+    plain host and port: 'self' covers ws: only in the browsers of the last
+    few years."""
+    connect = "'self'"
+    if host and PLAIN_HOST.match(host.strip().lower()):
+        connect += f" ws://{host.strip().lower()}"
+    return ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            f"connect-src {connect}; font-src 'self'; manifest-src 'self'; base-uri 'none'; "
+            "form-action 'none'; frame-ancestors 'none'")
+
+
+def kind(name):
+    return TYPES.get(os.path.splitext(name)[1].lower(), "application/octet-stream")
+
+
+class Files:
+    """The app's files, in memory: name -> (bytes, Content-Type, ETag)."""
+
+    def __init__(self, folder, files=FILES, budget=BUDGET, log=print):
+        self.files, self.missing, self.size = {}, [], 0
+        for name, path in files.items():
+            try:
+                with open(os.path.join(folder, *path.split("/")), "rb") as f:
+                    data = f.read()
+            except OSError:
+                self.missing.append(path)
+                continue
+            self.size += len(data)
+            self.files[name] = (data, kind(name), '"' + hashlib.sha256(data).hexdigest()[:16] + '"')
+        self.files["app.css"] = (STYLE.encode(), kind("app.css"),
+                                 '"' + hashlib.sha256(STYLE.encode()).hexdigest()[:16] + '"')
+        if self.missing:
+            log(f"app: {len(self.missing)} file(s) missing from the script's folder, not served: "
+                f"{', '.join(self.missing)}")
+        if self.size > budget:
+            log(f"app: its files weigh {self.size} bytes, over the budget of {budget}")
+
+    def get(self, name):
+        return self.files.get(name)
+
+
+def address_urls(port, ips, name):
+    """The addresses a tablet opens: by IP address first, which needs no name
+    to be found, then by the name announced."""
+    urls = [f"http://{ip}:{port}{PREFIX}/" for ip in ips]
+    if name:
+        urls.append(f"http://{name.rstrip('.')}:{port}{PREFIX}/")
+    return urls
+
+
+def page(title, version, body):
+    e = html.escape
+    return (f'<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+            f'<title>{e(title)}</title>\n<link rel="stylesheet" href="app.css">\n</head>\n<body>\n'
+            f'<h1>{e(title)} <span class="version">{e(version)}</span></h1>\n{body}</body>\n</html>\n')
+
+
+def address_page(title, version, urls, this_machine):
+    """The page shown on this computer: where a tablet opens the app."""
+    e = html.escape
+    if this_machine:
+        body = ('<p>The settings keep the device to this computer ("network": "this machine"): '
+                'a tablet cannot open the app. Set "network" to "all" in settings.json to open it.</p>\n')
+    elif not urls:
+        body = "<p>No network address was found on this computer: a tablet cannot open the app.</p>\n"
+    else:
+        body = "<p>On a tablet on the same network, open:</p>\n"
+        for url in urls:
+            body += (f'<figure>{qr.svg(url)}<figcaption><a href="{e(url)}">{e(url)}</a></figcaption></figure>\n')
+        body += ('<p class="note">Anyone on this network with the address can control Live: '
+                 'LiveOSCQuery asks no code.</p>\n')
+    return page(title, version, body)
+
+
+def first_page(title, version):
+    """The app's first page, on a tablet."""
+    return page(title, version, "<p>The app's pages come in this place.</p>\n")

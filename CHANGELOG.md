@@ -25,6 +25,15 @@ Every notable change of LiveOSCQuery. Format:
   Live, then changes it while it plays.
 - `examples/README.md`: a diagram of what each example sends, how a patch hears
   Live over plain OSC, and pictures of the mixer and of two Max patches.
+- The app under `/app/`, on the HTTP port: a fixed list of files read into
+  memory when the script starts, no path from a client reaching the disk;
+  `/app` redirects to `/app/`, and nothing of the tree may be under `/app`.
+  Opened on this computer, `http://localhost:7120/app/` shows the address to
+  open on a tablet and its QR code, drawn by the script. Every answer of the
+  app carries a `Content-Security-Policy` that allows its own files only, and
+  no `Access-Control-Allow-Origin`. The setting `"app": false` turns it off
+  alone; with `"network": "this machine"` no tablet reaches it.
+- `HOST_INFO` carries the version of the script, `LIVEOSCQUERY_VERSION`.
 
 ### Changed
 
@@ -40,6 +49,12 @@ Every notable change of LiveOSCQuery. Format:
   `begin_gesture`, `end_gesture`, `begin_undo_step` and `end_undo_step` are
   still Live's functions; what another client writes during a gesture
   enters the same step.
+
+- An origin that is the very host and port of the request's `Host` is
+  answered, once that `Host` is: the app opened by the device's `.local`
+  name loads and opens its WebSocket. The `Host` is now checked before the
+  origin, so a page under a foreign name that sends its own origin is still
+  refused. Every HTTP answer carries `X-Content-Type-Options: nosniff`.
 
 ### Fixed
 
