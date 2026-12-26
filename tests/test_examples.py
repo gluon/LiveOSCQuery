@@ -254,6 +254,28 @@ class MutateClip(unittest.TestCase):
         self.assertEqual(drawn[0], drawn[1])
         self.assertLessEqual({n.pitch for _, specs in self.writes for n in specs}, {36, 42})
 
+    def test_a_drum_rack_is_played_by_its_pads(self):
+        class RackDevice(fake_set.Device):
+            pass
+
+        class DrumPad(fake_set.Obj):
+            pass
+
+        RackDevice.__module__, DrumPad.__module__ = "RackDevice", "DrumPad"
+        RackDevice.__qualname__, DrumPad.__qualname__ = "RackDevice", "DrumPad"
+        track = self.served.song.tracks[0]
+        rack = RackDevice(track, "Drum Rack")
+        pads = [DrumPad(rack, note=36, name="Kick", chains=[]), DrumPad(rack, note=37, name="C#1", chains=[]),
+                DrumPad(rack, note=42, name="Hat", chains=[])]
+        rack.__dict__.update(can_have_drum_pads=True, has_drum_pads=True, drum_pads=pads)
+        with self.served.lock:
+            track.devices = [rack]
+        time.sleep(0.5)
+        done = self.run_it("--seed", "3", "--times", "1", "--every", "1")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("pads Kick, Hat, seed 3", done.stdout)
+        self.assertLessEqual({n.pitch for _, specs in self.writes for n in specs}, {36, 42})
+
     def test_what_cannot_be_done_is_said(self):
         with self.served.lock:
             self.clip.loop_end = 64.0
@@ -268,13 +290,14 @@ class MutateClip(unittest.TestCase):
 
 
 class SelectedDevice(unittest.TestCase):
-    """web/device.html, on the set of tools/fake_set.py, which has a selection:
-    each address it writes in its code answers, with what it does with it."""
+    """web/device.html and web/live.js, on the set of tools/fake_set.py, which has a
+    selection: each address they name answers, with what they do with it."""
 
     def test_the_addresses_of_the_page_are_served(self):
         with open(os.path.join(EXAMPLES, "web", "device.html"), encoding="utf-8") as f:
             page = f.read()
-        self.assertTrue(os.path.isfile(os.path.join(EXAMPLES, "web", *re.search(r'import\("(.+?)"\)', page).group(1).split("/"))))
+        with open(os.path.join(ROOT, "web", "live.js"), encoding="utf-8") as f:
+            code = f.read()
         with open(os.path.join(ROOT, "app", "lom_table.json"), encoding="utf-8") as f:
             classes = json.load(f)["classes"]
         for leaf in ("default_value", "is_enabled"):        # nor these, that the page can do without
@@ -282,8 +305,8 @@ class SelectedDevice(unittest.TestCase):
         d = Device()
         track = d.value("/live/view/selected_track")
         device = d.value(track + "/view/selected_device")
-        places = {"track": track, "address": device, "power.address": device + "/parameters/0"}
-        for where, rest in sorted(set(re.findall(r"`\$\{(track|power\.address)\}(/[\w/]+)`", page))):
+        places = {"track": track}
+        for where, rest in sorted(set(re.findall(r"`\$\{(track)\}(/[\w/]+)`", page))):
             with self.subTest(where + rest):
                 if rest == "/color":                        # the fake set's tracks have none
                     self.assertIn("color", classes["Track.Track"]["properties"])
@@ -292,7 +315,9 @@ class SelectedDevice(unittest.TestCase):
                 else:
                     self.assertIn("VALUE", d.get(places[where] + rest + "?VALUE"))
         parameter = device + "/parameters/1"
-        leaves = set(re.findall(r"`\$\{address\}/(\w+)`", page)) - {"parameters"}
+        leaves = set(re.findall(r"`\$\{at\}/(\w+)`", code)) - {"can_have_drum_pads", "drum_pads"}
+        for leaf in ("can_have_drum_pads", "drum_pads"):
+            self.assertIn(leaf, classes["RackDevice.RackDevice"]["properties"])
         self.assertEqual(leaves, {"value", "value_text", "value_items", "begin_gesture", "end_gesture"})
         node = d.get(parameter)["CONTENTS"]
         for leaf in ("name", "min", "max", "is_quantized", "value", "value_text"):
@@ -307,19 +332,24 @@ class SelectedDevice(unittest.TestCase):
 class GridPage(unittest.TestCase):
     """web/grid.html: every address it names is one of Live's, read or called as it does."""
 
-    OWNERS = (("/clip/", "Clip.Clip"), ("${slot}/", "ClipSlot.ClipSlot"), ("${at}/", "ClipSlot.ClipSlot"),
+    OWNERS = (("${track}/view/", "Track.Track.View"), ("/clip/", "Clip.Clip"), ("${slot}/", "ClipSlot.ClipSlot"), ("${at}/", "ClipSlot.ClipSlot"),
               ("${clip}/", "Clip.Clip"), ("${track}/", "Track.Track"), ("/live/scenes/", "Scene.Scene"),
               ("/live/tracks/", "Track.Track"), ("/live/view/", "Song.Song.View"), ("/live/", "Song.Song"))
     NOT_IN_THE_TABLE = {"notes"}            # LiveOSCQuery's own (app/notes.py)
     CONTAINERS = {"clip_slots", "clip", "tracks", "scenes"}
+
+    def test_the_files_of_the_pages_are_there(self):
+        for name in ("device.html", "grid.html"):
+            with open(os.path.join(EXAMPLES, "web", name), encoding="utf-8") as f:
+                modules = re.search(r"Promise\.all\((\[.+?\])\.map\(name => import\(`\.\./\.\./web/\$\{name\}\.js`", f.read()).group(1)
+            for module in json.loads(modules):
+                self.assertTrue(os.path.isfile(os.path.join(ROOT, "web", module + ".js")), module)
 
     def test_every_address_is_in_live(self):
         with open(os.path.join(EXAMPLES, "web", "grid.html"), encoding="utf-8") as f:
             page = f.read()
         with open(os.path.join(ROOT, "app", "lom_table.json"), encoding="utf-8") as f:
             classes = json.load(f)["classes"]
-        for library in re.findall(r'import\("(.+?)"\)', page):
-            self.assertTrue(os.path.isfile(os.path.join(EXAMPLES, "web", *library.split("/"))), library)
         found = set()
         for address in re.findall(r"[`\"]((?:/live|\$\{(?:slot|at|clip|track)\})/[^`\"]+)[`\"]", page):
             leaf = address.rsplit("/", 1)[1]

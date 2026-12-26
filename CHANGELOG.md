@@ -19,8 +19,11 @@ Every notable change of LiveOSCQuery. Format:
   for a tablet, with `web/oscquery.js`.
 - `web/pads.js`: a grid of lit pads for touch screens, that knows nothing of
   what it controls.
+- `web/tile.js`: any OSCQuery address as a control for touch screens, after
+  what the device says of it. `web/live.js`: what the pages know of Live.
 - `examples/web/grid.html`: launch clips and scenes, and draw the steps of the
-  MIDI clip open in Live, on such a grid.
+  MIDI clip open in Live, on such a grid, under eight parameters of the device
+  selected in Live.
 - `examples/python/mutate_clip.py`: writes a pattern in the MIDI clip open in
   Live, then changes it while it plays.
 - `examples/README.md`: a diagram of what each example sends, how a patch hears

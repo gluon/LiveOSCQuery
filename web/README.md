@@ -67,6 +67,36 @@ before the event, so an address always gives the value of what it names now.
 - Written: `f d i h s S r T F I N`, and several values for an address of type
   `ff`. Read: these, plus `c t m b` and arrays.
 
+## An address as a control
+
+[`tile.js`](tile.js) makes of one address a value to drag, a switch, a list or
+a button, after what the device says of it: its type, its range, the values it
+takes, whether it can be written. Any OSCQuery device.
+
+```html
+<main id="controls" style="display: grid; grid: 160px / repeat(4, 1fr); gap: 4px"></main>
+<script type="module">
+  import { OSCQuery } from "./oscquery.js";
+  import { Tile } from "./tile.js";
+
+  const live = new OSCQuery("localhost:7120");
+  for (const address of ["/tracks/1/volume", "/tracks/1/pan", "/tracks/1/mute", "/transport/tempo"])
+    document.getElementById("controls").append(new Tile(live, address).element);
+</script>
+```
+
+`new Tile(device, address, look)` gives an `element` to place, and `remove()`.
+`look` is what the page knows better than the device, all of it optional:
+`name`, `low` and `high`, `steps` (whole numbers), `choices`
+(`[{ value, label }]`), `start` (where two quick taps put it back), `disabled`,
+`text` (the address of the text to show) and `begin`, `end` (addresses called
+when a finger takes the value and when it leaves it). `--color`, in CSS, is its
+colour.
+
+[`live.js`](live.js) is the one file here that knows Ableton Live: the
+parameters of a device as such looks, the pads of a Drum Rack, the scale of the
+set.
+
 ## A grid of pads
 
 [`pads.js`](pads.js): lit pads that fill an element, for touch screens. One

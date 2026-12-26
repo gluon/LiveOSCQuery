@@ -4,8 +4,9 @@
 
 The set under your fingers, on a grid of pads: launch clips and scenes, then
 draw the steps of the MIDI clip open in Live while it plays.
-Serve the folder of the repository (the page uses web/oscquery.js and
-web/pads.js), then open it:
+Above them, the device selected in Live, eight parameters at a time.
+Serve the folder of the repository (the page uses the files of web/), then
+open it:
 
     python3 -m http.server 8000
     http://localhost:8000/examples/web/grid.html
@@ -33,9 +34,13 @@ It needs LiveOSCQuery 0.2.0. -->
   :focus-visible { outline: 2px solid #f0efec; outline-offset: -2px; }
   #title { flex: 1; min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   #tempo { padding: 0 8px; font-variant-numeric: tabular-nums; }
+  #strip { flex: none; height: 92px; display: grid; gap: 4px; padding: 0 4px 4px; grid-template: minmax(0, 1fr) / repeat(var(--tiles, 8), minmax(0, 1fr)) clamp(64px, 9vw, 110px); }
+  #strip .value { font-size: 18px; }
+  #bank { grid-column: -2; grid-row: 1; padding: 6px 8px; border: 0; border-radius: 0; background: #1d1d21; color: inherit; font: inherit; text-align: left;
+          overflow: hidden; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; }
   main { flex: 1; min-height: 0; display: grid; gap: 4px; padding: 0 4px 4px; }
   .clips { grid-template: "pads side" minmax(0, 1fr) "foot corner" 56px / minmax(0, 1fr) clamp(56px, 9vw, 110px); }
-  .steps { grid-template: "side pads" minmax(0, 1fr) "corner foot" 56px / 56px minmax(0, 1fr); }
+  .steps { grid-template: "side pads" minmax(0, 1fr) "corner foot" 56px / 72px minmax(0, 1fr); }
   #pads { grid-area: pads; } #side { grid-area: side; } #foot { grid-area: foot; } #corner { grid-area: corner; }
   #message { margin: auto; padding: 24px; max-width: 34em; font-size: 20px; color: #9b9a97; text-align: center; }
   [hidden] { display: none !important; }
@@ -48,24 +53,26 @@ It needs LiveOSCQuery 0.2.0. -->
   <button id="up" aria-label="Up">&#9650;</button><button id="down" aria-label="Down">&#9660;</button>
   <button id="open" aria-pressed="false">Open</button>
   <span id="title"></span>
-  <button id="undo">Undo</button><span id="tempo"></span><button id="play" aria-pressed="false">Play</button>
+  <button id="device" aria-pressed="true">Device</button><button id="undo">Undo</button><span id="tempo"></span><button id="play" aria-pressed="false">Play</button>
 </header>
+<section id="strip" aria-label="Device selected in Live"><button id="bank"></button></section>
 <main id="main"><div id="pads"></div><div id="side"></div><div id="foot"></div><div id="corner"></div></main>
 <p id="message">connecting</p>
 
 <script type="module">
 const $ = id => document.getElementById(id);
 const say = text => { $("message").textContent = text; $("message").hidden = !text; $("main").hidden = !!text; };
-const [{ OSCQuery }, { Pads }] = await Promise.all([import("../../web/oscquery.js"), import("../../web/pads.js")]).catch(() => {
-  say("web/oscquery.js or web/pads.js is missing: serve the whole folder of the repository, not only examples/web.");
-  return [{}, {}];
-});
+const [{ OSCQuery }, { Pads }, { Tile }, { drumPads, hex, intervals, lookOf, noteName, parametersOf }] =
+  await Promise.all(["oscquery", "pads", "tile", "live"].map(name => import(`../../web/${name}.js`))).catch(() => {
+    say("The files of web/ are missing: serve the whole folder of the repository, not only examples/web.");
+    return [{}, {}, {}, {}];
+  });
 
 // The computer that runs Live: the one that serves this page, or grid.html?host=192.0.2.10
 const HOST = new URLSearchParams(location.search).get("host") || location.hostname || "localhost";
 const live = OSCQuery && new OSCQuery(`${HOST}:7120`, { linger: 20000 });    // from one view to the other and back, at once
 const OPENED = "/live/view/detail_clip";    // the clip open in Live
-const hex = rgb => "#" + (rgb & 0xffffff).toString(16).padStart(6, "0");
+const room = () => ({ width: document.body.clientWidth, height: document.body.clientHeight - ($("strip").hidden ? 0 : $("strip").offsetHeight) });
 
 let view, stops = [], builds = 0;           // what the pads show, and what it listens to
 const listen = (address, call) => stops.push(live.listen(address, call));
@@ -92,7 +99,7 @@ const clips = {
   track: 0, scene: 0,                       // the first ones shown
   known: new Map(),                         // which tracks and scenes there are, until Live changes them
   async build() {
-    const mine = clear(), { width, height } = document.body.getBoundingClientRect();
+    const mine = clear(), { width, height } = room();
     const columns = Math.max(3, Math.min(8, Math.floor((width - 100) / 88))), rows = Math.max(3, Math.min(8, Math.floor((height - 116) / 60)));
     $("main").className = "clips";
     $("title").textContent = "";
@@ -202,21 +209,20 @@ const clips = {
   },
 };
 
-// ---- Steps: the notes of the clip open in Live, a sixteenth per column, a pitch per row
+// ---- Steps: the notes of the clip open in Live, a sixteenth per column, a pitch or a drum pad per row
 
-const STEP = 0.25, NAMES = "C C# D D# E F F# G G# A A# B".split(" ");
-const SCALES = {
-  "Major": [0, 2, 4, 5, 7, 9, 11], "Minor": [0, 2, 3, 5, 7, 8, 10], "Dorian": [0, 2, 3, 5, 7, 9, 10],
-  "Mixolydian": [0, 2, 4, 5, 7, 9, 10], "Lydian": [0, 2, 4, 6, 7, 9, 11], "Phrygian": [0, 1, 3, 5, 7, 8, 10],
-  "Locrian": [0, 1, 3, 5, 6, 8, 10], "Whole Tone": [0, 2, 4, 6, 8, 10], "Minor Blues": [0, 3, 5, 6, 7, 10],
-  "Minor Pentatonic": [0, 3, 5, 7, 10], "Major Pentatonic": [0, 2, 4, 7, 9],
-  "Harmonic Minor": [0, 2, 3, 5, 7, 8, 11], "Melodic Minor": [0, 2, 3, 5, 7, 9, 11],
-};
+const STEP = 0.25;
 
 const steps = {
   clip: "", page: 0, low: null,             // the clip, the group of columns shown, the pitch of the row at the bottom
+  drums: new Map(),                         // track -> the pads of its Drum Rack, until Live changes them
+  drumsOf(clip) {
+    const track = clip.replace(/\/clip_slots\/.*/, "");
+    if (!this.drums.has(track)) this.drums.set(track, drumPads(live, track).catch(() => new Map()));
+    return this.drums.get(track);
+  },
   async build(clip) {
-    const mine = clear(), { width, height } = document.body.getBoundingClientRect();
+    const mine = clear(), { width, height } = room();
     $("open").hidden = true;
     clip ??= await live.get(OPENED).catch(() => "") ?? "";
     if (mine !== builds) return;
@@ -227,9 +233,9 @@ const steps = {
       listen(address, done);
       setTimeout(done, 1000);
     });
-    const [midi, start, end, scaled, root, scale, text] = clip ? await Promise.all([
+    const [midi, start, end, scaled, root, scale, text, drums] = clip ? await Promise.all([
       ...["is_midi_clip", "loop_start", "loop_end"].map(name => first(`${clip}/${name}`)),
-      ...["scale_mode", "root_note", "scale_name"].map(name => first(`/live/${name}`)), read("notes")]) : [];
+      ...["scale_mode", "root_note", "scale_name"].map(name => first(`/live/${name}`)), read("notes"), this.drumsOf(clip)]) : [];
     if (mine !== builds) return;
     $("title").textContent = "";
     if (!midi) {
@@ -238,14 +244,17 @@ const steps = {
         "Open a MIDI clip in Live: double-click it, or an empty slot of a MIDI track. Here, touch Open in Clips, then the clip.");
     }
     say("");
-    const columns = width < 760 ? 8 : 16, rows = Math.max(5, Math.min(12, Math.floor((height - 116) / 52)));
+    const columns = width < 760 ? 8 : 16, most = Math.max(5, Math.min(12, Math.floor((height - 116) / 52)));
     const pages = Math.max(1, Math.ceil((end - start) / STEP / columns - 1e-6));
     this.page = Math.min(this.page, pages - 1);
     const origin = start + this.page * columns * STEP, s = { notes: parse(text), color: "#808080", now: -1, at: 0 };
-    const inside = scaled && SCALES[scale];
-    const pitches = Array.from({ length: 128 }, (_, p) => p)      // the scale of the set, and what the clip plays outside it
-      .filter(p => !inside || inside.includes((p - root + 120) % 12) || s.notes.some(n => n.pitch === p));
-    this.low ??= s.notes.length ? Math.min(...s.notes.map(n => n.pitch)) : 36 + (inside ? root : 0);
+    const inside = !drums.size && scaled && intervals(scale), used = p => s.notes.some(n => n.pitch === p);
+    // the pads of a Drum Rack, or the scale of the set; and what the clip plays outside them
+    const pitches = Array.from({ length: 128 }, (_, p) => p)
+      .filter(p => used(p) || (drums.size ? drums.has(p) : !inside || inside.includes((p - root + 120) % 12)));
+    const rows = Math.min(most, pitches.length);        // a rack of a few pads: larger ones
+    const named = p => drums.get(p) ?? noteName(p);
+    this.low ??= s.notes.length ? Math.min(...s.notes.map(n => n.pitch)) : drums.size ? 0 : 36 + (inside ? root : 0);
     let bottom = Math.min(Math.max(0, pitches.findIndex(p => p >= this.low)), pitches.length - rows);
     const pitch = y => pitches[bottom + rows - 1 - y];
     const go = (what, by) => () => {
@@ -261,8 +270,8 @@ const steps = {
     foot.size(Math.min(pages, 16), 1);
     corner.size(1, 1);
     corner.show(0, 0, { disabled: true });
-    for (let y = 0; y < rows; y++) side.show(0, y, { level: (pitch(y) - (inside ? root : 0) + 120) % 12 ? 0 : 0.35, disabled: false,
-                                                     text: `${NAMES[pitch(y) % 12]}${Math.floor(pitch(y) / 12) - 2}` });
+    for (let y = 0; y < rows; y++) side.show(0, y, { level: drums.size ? (drums.has(pitch(y)) ? 0.25 : 0) : (pitch(y) - (inside ? root : 0) + 120) % 12 ? 0 : 0.35,
+                                                     text: named(pitch(y)) });
 
     const cell = (x, y) => {                // the notes that start in a pad
       const from = origin + x * STEP, p = pitch(y);
@@ -273,7 +282,7 @@ const steps = {
       for (let y = 0; y < rows; y++) {
         const here = cell(x, y)[0], p = pitch(y), now = x === s.now;
         const held = !here && s.notes.some(n => n.pitch === p && n.start_time < from && n.start_time + n.duration > from + 1e-3);
-        const name = side.rows ? `${NAMES[p % 12]}${Math.floor(p / 12) - 2}, step ${this.page * columns + x + 1}` : "";
+        const name = `${named(p)}, step ${this.page * columns + x + 1}`;
         pads.show(x, y, off ? { disabled: true }
           : here ? { color: now ? "#ffffff" : s.color, level: now ? 1 : here.mute ? 0.2 : 0.35 + 0.65 * here.velocity / 127, label: `${name}, on` }
           : held ? { color: s.color, level: 0.22, label: name }
@@ -333,6 +342,52 @@ const steps = {
 
 const parse = text => { try { return JSON.parse(text).notes; } catch { return []; } };
 
+// ---- The device selected in Live, above the pads
+
+const strip = {
+  track: "", device: "", parameters: [], bank: 0, tiles: [], stops: [], own: [], builds: 0,
+  start() {
+    live.listen("/live/view/selected_track", track => {
+      for (const stop of this.stops.splice(0)) stop();
+      this.track = track;
+      this.show("");
+      if (!track) return;
+      this.stops.push(live.listen(`${track}/view/selected_device`, device => this.show(device)),
+                      live.listen(`${track}/color`, rgb => $("strip").style.setProperty("--color", hex(rgb))));
+    });
+  },
+  async show(device, again = false) {
+    if (device === this.device && !again) return;
+    const mine = ++this.builds, kept = device === this.device ? this.bank : 0;
+    this.device = device;
+    for (const stop of this.own.splice(0)) stop();
+    const [name, parameters] = device ? await Promise.all([live.get(`${device}/name`), parametersOf(live, device)]).catch(() => [""]) : [""];
+    if (mine !== this.builds) return;       // another one was clicked meanwhile
+    Object.assign(this, { name, parameters: (parameters ?? []).slice(1), bank: kept });      // the first one is the device's on and off
+    if (device) this.own.push(live.listen(`${device}/name`, text => { this.name = text; this.title(); }));
+    this.turn();
+  },
+  title() {
+    const size = this.size, banks = Math.ceil(this.parameters.length / size);
+    $("bank").textContent = this.device ? `${this.name}${banks > 1 ? ` ${this.bank + 1}/${banks}` : ""}` : "no device";
+    $("bank").ariaLabel = banks > 1 ? `${this.name}, next parameters, ${this.bank + 1} of ${banks}` : $("bank").textContent;
+  },
+  get size() { const width = document.body.clientWidth; return width < 600 ? 3 : width < 1000 ? 4 : 8; },
+  async turn() {
+    const mine = this.builds, size = this.size;
+    $("strip").style.setProperty("--tiles", size);
+    this.bank = this.bank * size < this.parameters.length ? this.bank : 0;
+    const bank = this.bank, shown = this.parameters.slice(bank * size, (bank + 1) * size);
+    this.title();
+    const looks = await Promise.all(shown.map(parameter => lookOf(live, parameter)));
+    if (mine !== this.builds || bank !== this.bank || size !== this.size) return;
+    for (const tile of this.tiles.splice(0)) tile.remove();
+    if ($("strip").hidden) return;          // nothing is listened to that is not shown
+    this.tiles = shown.map(({ address }, i) => new Tile(live, address, looks[i]));
+    $("bank").before(...this.tiles.map(tile => tile.element));
+  },
+};
+
 // ---- The header, and the connection
 
 function show(next) {
@@ -347,6 +402,15 @@ if (live) {
   $("clips").onclick = () => show(clips);
   $("steps").onclick = () => show(steps);
   $("open").onclick = () => { $("open").ariaPressed = $("open").ariaPressed !== "true"; };
+  $("device").onclick = () => {
+    $("strip").hidden = !$("strip").hidden;
+    $("device").ariaPressed = !$("strip").hidden;
+    strip.turn();
+    view?.build();
+  };
+  $("bank").onclick = () => { strip.bank++; strip.turn(); };
+  if (document.body.clientHeight < 640) { $("strip").hidden = true; $("device").ariaPressed = false; }
+  strip.start();
   $("undo").onclick = () => live.set("/live/undo");
   $("play").onclick = () => {
     const on = $("play").ariaPressed !== "true";
@@ -358,12 +422,23 @@ if (live) {
     $("tempo").textContent = bpm.toFixed(2);
     document.documentElement.style.setProperty("--beat", `${60 / bpm}s`);
   });
-  live.addEventListener("open", () => { clips.known.clear(); show(view ?? clips); });     // also when Live starts again, with another set perhaps
+  live.addEventListener("open", () => {
+    clips.known.clear();
+    steps.drums.clear();
+    if (strip.device) strip.show(strip.device, true);
+    show(view ?? clips);
+  });     // also when Live starts again, with another set perhaps
   const lost = () => { if (!live.connected) { clear(); say(`LiveOSCQuery does not answer on ${HOST}, port 7120. Open Live, with LiveOSCQuery ` +
                                                            "chosen as a control surface. This page connects by itself."); } };
   live.addEventListener("close", lost);
   setTimeout(lost, 3000);
-  live.addEventListener("change", ({ detail }) => {   // tracks or scenes added, removed or moved
+  live.addEventListener("change", ({ detail }) => {   // tracks or scenes added, removed or moved, devices too
+    const device = strip.device;
+    if (device && detail.some(path => device.startsWith(path) || path.startsWith(device))) strip.show(device, true);
+    if (detail.some(path => /\/devices|^\/(live(\/tracks(\/\d+)?)?)?$/.test(path))) {
+      steps.drums.clear();
+      if (view === steps) steps.build();
+    }
     if (!detail.some(path => /^\/(live(\/(tracks|scenes)(\/\d+)?)?)?$/.test(path))) return;
     clips.known.clear();
     if (view === clips) clips.build();
@@ -371,7 +446,7 @@ if (live) {
   let size = "", timer;
   new ResizeObserver(([{ contentRect: r }]) => {
     const now = `${r.width} ${r.height}`;
-    if (size && now !== size && live.connected) { clearTimeout(timer); timer = setTimeout(() => view?.build(), 150); }
+    if (size && now !== size && live.connected) { clearTimeout(timer); timer = setTimeout(() => { strip.turn(); view?.build(); }, 150); }
     size = now;
   }).observe(document.body);
 }

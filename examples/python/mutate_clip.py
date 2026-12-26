@@ -5,12 +5,13 @@
 
     python3 mutate_clip.py                       # two steps change every two loops, until ctrl-C
     python3 mutate_clip.py --change 5 --every 1  # restless
-    python3 mutate_clip.py --pitches 36 38 42 46 # a drum rack: these notes only
+    python3 mutate_clip.py --pitches 36 38 42 46 # these notes only
     python3 mutate_clip.py --seed 7              # the same pattern and the same changes again
 
 Double-click a MIDI clip in Live to open it, and launch it. The notes follow
-the scale of the set when it is on in Live, C minor when it is not. The notes
-of the clip are replaced: each change is one Undo in Live.
+the scale of the set when it is on in Live, C minor when it is not; on a track
+with a Drum Rack, they are its pads. The notes of the clip are replaced: each
+change is one Undo in Live.
 
 Python alone, nothing to install: values are read over HTTP, the notes are
 written as one OSC message over UDP.
@@ -28,6 +29,7 @@ import urllib.request
 STEP = 0.25                 # a sixteenth, in beats
 AHEAD = 0.2                 # seconds: a change is written that long before the loop starts again
 LARGEST = 9000              # bytes: the most one datagram holds on macOS, less its address
+LETTERS = "C C# D D# E F F# G G# A A# B".split()
 SCALES = {
     "Major": (0, 2, 4, 5, 7, 9, 11), "Minor": (0, 2, 3, 5, 7, 8, 10), "Dorian": (0, 2, 3, 5, 7, 9, 10),
     "Mixolydian": (0, 2, 4, 5, 7, 9, 10), "Lydian": (0, 2, 4, 6, 7, 9, 11), "Phrygian": (0, 1, 3, 5, 7, 8, 10),
@@ -35,6 +37,11 @@ SCALES = {
     "Minor Pentatonic": (0, 3, 5, 7, 10), "Major Pentatonic": (0, 2, 4, 7, 9),
     "Harmonic Minor": (0, 2, 3, 5, 7, 8, 11), "Melodic Minor": (0, 2, 3, 5, 7, 9, 11),
 }
+
+
+def note_name(pitch):
+    """As Live writes it: 60 is C3."""
+    return f"{LETTERS[pitch % 12]}{pitch // 12 - 2}"
 
 
 class Live:
@@ -50,6 +57,20 @@ class Live:
             return None
         except OSError as e:
             raise SystemExit(f"LiveOSCQuery does not answer on {self.host}: {e}")
+
+    def pads(self, track):
+        """The pads that hold a sound in the first Drum Rack of a track, {MIDI note: name}."""
+        for i in range(8):
+            at = f"{track}/devices/{i}"
+            can = self.read(at + "/can_have_drum_pads")
+            if can is None:
+                break
+            if can:
+                with urllib.request.urlopen(f"http://{self.host}:7120{at}/drum_pads", timeout=10) as answer:
+                    pads = [p["CONTENTS"] for p in json.load(answer).get("CONTENTS", {}).values()]
+                pads = {p["note"]["VALUE"][0]: p["name"]["VALUE"][0] for p in pads}
+                return {n: name for n, name in sorted(pads.items()) if name != note_name(n)}    # an empty pad has its note's
+        return {}
 
     def write(self, address, text):
         """One string, as an OSC message: address, type tag, value, each padded to 4 bytes."""
@@ -127,8 +148,7 @@ def pitches_of(live, low):
             print(f"the scale {name} is not in this program: Minor is used")
             name = "Minor"
     first = low + (root - low) % 12
-    letter = "C C# D D# E F F# G G# A A# B".split()[root]
-    return [p for p in (first + o * 12 + i for o in (0, 1) for i in SCALES[name]) if p <= 127], f"{letter} {name}"
+    return [p for p in (first + o * 12 + i for o in (0, 1) for i in SCALES[name]) if p <= 127], f"{LETTERS[root]} {name}"
 
 
 def wait_for_the_end(live, clip):
@@ -159,7 +179,7 @@ def main():
     parser.add_argument("--home", type=int, default=8, metavar="CHANGES",
                         help="the first pattern comes back after that many changes (8); 0: never")
     parser.add_argument("--low", type=int, default=36, metavar="PITCH", help="the lowest MIDI note of the melody (36)")
-    parser.add_argument("--pitches", type=int, nargs="+", metavar="PITCH", help="these MIDI notes only, for drums")
+    parser.add_argument("--pitches", type=int, nargs="+", metavar="PITCH", help="these MIDI notes only")
     parser.add_argument("--seed", type=int, help="a number: the same one gives the same music")
     parser.add_argument("--times", type=int, help="stop after that many changes; none: until ctrl-C")
     parser.add_argument("--host", default="127.0.0.1", help="the computer that runs Live")
@@ -178,7 +198,12 @@ def main():
 
     seed = random.randrange(10000) if a.seed is None else a.seed
     random.seed(seed)
-    pitches, scale = (a.pitches, "the pitches given") if a.pitches else pitches_of(live, a.low)
+    if a.pitches:
+        pitches, scale = a.pitches, "the pitches given"
+    elif pads := live.pads(clip.partition("/clip_slots/")[0]):
+        pitches, scale = list(pads), "pads " + ", ".join(pads.values())
+    else:
+        pitches, scale = pitches_of(live, a.low)
     print(f"{clip}, {steps} steps, {scale}, seed {seed}")
 
     def write(pattern, name):
