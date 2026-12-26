@@ -12,8 +12,9 @@ runs inside Live as a control surface script, so there is nothing else to
 start. It follows the set as it changes: a track you create appears among
 the addresses, a track you delete disappears.
 
-Start from an [example](examples/README.md): a mixer in one web page, patches
-for Max, a fade in Python.
+Start from an [example](examples/README.md): web pages for a tablet, patches for
+Max, Python scripts. Or compose [a surface of your own](web/README.md#a-surface-of-ones-own),
+in a browser, from what your set holds.
 
 By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.2.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
@@ -432,10 +433,13 @@ curl -s http://127.0.0.1:7120/ | python3 -m json.tool | less
 ## Connecting to it
 
 [`examples/`](examples/README.md), in the repository, holds small programs to
-open and change: a mixer in one web page, patches for Max, and a fade in
-Python with nothing to install. To write a web page of your own,
-[`web/oscquery.js`](web/README.md) is an OSCQuery client in one file, with no
-dependency.
+open and change: a mixer, the selected device and a grid of clips and steps in
+web pages, patches for Max, a fade and a clip that changes by itself in Python.
+
+[`web/surface.html`](web/README.md#a-surface-of-ones-own), in the repository
+too, is a control surface to compose in a browser from what the set holds. To
+write a web page of your own, [`web/oscquery.js`](web/README.md) is an OSCQuery
+client in one file, with no dependency.
 
 ### The OSCQuery Inspector
 
