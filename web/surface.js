@@ -56,20 +56,18 @@ const store = {
   },
   save(surface) {
     local.write("sets", { ...local.read("sets", {}), [setName]: surface.id });
-    if (inSet) {
-      inSet.surfaces = [structuredClone(surface), ...inSet.surfaces.filter(({ id }) => id !== surface.id)];
-      return send();
-    }
-    local.write(`surface.${surface.id}`, surface);
-    local.write("surfaces", [{ id: surface.id, name: surface.name }, ...this.list.filter(({ id }) => id !== surface.id)]);
+    local.write(`surface.${surface.id}`, surface);      // here too: Live may close without saving the set
+    local.write("surfaces", [{ id: surface.id, name: surface.name }, ...local.read("surfaces", []).filter(({ id }) => id !== surface.id)]);
+    if (!inSet) return;
+    inSet.surfaces = [structuredClone(surface), ...inSet.surfaces.filter(({ id }) => id !== surface.id)];
+    send();
   },
   forget(id) {
-    if (inSet) {
-      inSet.surfaces = inSet.surfaces.filter(one => one.id !== id);
-      return send();
-    }
     local.remove(`surface.${id}`);
-    local.write("surfaces", this.list.filter(one => one.id !== id));
+    local.write("surfaces", local.read("surfaces", []).filter(one => one.id !== id));
+    if (!inSet) return;
+    inSet.surfaces = inSet.surfaces.filter(one => one.id !== id);
+    send();
   },
 };
 
@@ -482,7 +480,7 @@ live.addEventListener("open", async () => { // also when Live opens another set
     stopSet = live.listen(SET, heard);
   }
   const last = local.read("sets", {})[setName] ?? store.list[0]?.id;
-  // a surface made for this set before it kept any: shown, and kept in the set at its first change
+  // a surface this browser has while the set has none, made before 0.3.0 or never saved with the set: shown, and kept in the set at its first change
   const next = last && (store.load(last) ?? (inSet && !inSet.surfaces.length ? stored(last) : undefined));
   isLive = await live.get("/live/tempo").catch(() => undefined) !== undefined;
   $("transport").hidden = !isLive;

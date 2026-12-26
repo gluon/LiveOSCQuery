@@ -104,7 +104,9 @@ network, `http://<address of that computer>:8000/web/surface.html`.
   opens the set has the same surfaces, and a change made in one is in the others
   at once (when two write at the same time, the last one wins), blocks included.
   Live writes them in the file when it saves the set; a change of surface alone
-  may not count for Live as a change of the set. The page says where they are kept, under
+  may not count for Live as a change of the set. The browser
+  has a copy too: when the set was closed without being saved and has no surface,
+  the last one made there for that set comes back. The page says where they are kept, under
   the list. With a device that has no `/live/surfaces` (a script older than
   0.3.0, another device), each browser keeps its own, and the surface comes back
   with the set it was made for. **Surfaces** makes a new one, holds several, and writes one to a
