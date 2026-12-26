@@ -168,7 +168,9 @@ class ListenOverUdp(Base):
         gone, c = self.client(), self.client()
         for one in (gone, c):
             one.send("/oscquery/listen", VOLUME, one.port)
+        c.sock.settimeout(5)                # the first value: a Live tick or two, more on a busy machine
         _, source = c.sock.recvfrom(65536)
+        c.sock.settimeout(0.2)
         self.assertNotEqual(source[1], self.device.osc)
         self.assertTrue(gone.receive(VOLUME))
         gone.close()

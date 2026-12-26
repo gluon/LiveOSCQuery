@@ -1077,6 +1077,13 @@ class LiveServer(OscQueryServer):
         origins = _headers(request.headers, "Origin")
         if not origin_allowed(origins, _served(connection), self.allowed_origins, host):
             return self._refuse(connection, request, "origin", origins)
+        if not self.generation:
+            # the sockets open before the first tree is applied, on this thread: a client let in now
+            # would find no address, and a LISTEN refused would never give its value
+            body = b"503 Service Unavailable: the device is reading the set, try again in a second\n"
+            return Response(503, "Service Unavailable", Headers([
+                ("Content-Length", str(len(body))), ("Connection", "close"), ("Retry-After", "1"),
+                ("Content-Type", "text/plain")]), body)
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return None
         uri, _, query = request.path.partition("#")[0].partition("?")
