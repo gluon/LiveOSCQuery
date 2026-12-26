@@ -202,6 +202,7 @@ function style() {
     .tile.off { opacity: .4; }
     .tile { container-type: inline-size; }
     @container (max-width: 110px) { .tile > .value { font-size: 14px; } }
+    @container (max-width: 72px) { .tile > .value { font-size: 12px; margin-right: -14px; } .tile > .name { font-size: 11px; margin-right: -14px; } }
     .tile.hit { animation: tile-hit .3s ease-out; }
     @keyframes tile-hit { from { background: var(--color, #f0efec); } }`);
   document.adoptedStyleSheets.push(sheet);

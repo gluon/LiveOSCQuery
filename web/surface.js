@@ -372,7 +372,7 @@ function edit(on) {
   editing = on;
   document.body.classList.toggle("editing", on);
   $("edit").ariaPressed = on;
-  $("edit").textContent = on ? "Play" : "Edit";
+  $("play").ariaPressed = !on;
   $("panel").hidden = !on;
   $("grab").hidden = !on;
   if (!on) { grab(false); say(""); }
@@ -381,7 +381,8 @@ function edit(on) {
   draw();
   if (on && !trail.length && live.connected) enter("Set", () => browse(live, new Names(live)));
 }
-$("edit").onclick = () => edit(!editing);
+$("play").onclick = () => { if (editing) edit(false); };
+$("edit").onclick = () => { if (!editing) edit(true); };
 $("undo").onclick = () => {
   if (!history.length) return;
   surface = JSON.parse(history.pop());

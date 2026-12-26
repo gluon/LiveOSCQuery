@@ -12,6 +12,7 @@ input { width: 100%; min-height: 44px; padding: 0 10px; font-size: 16px; -webkit
 :focus-visible { outline: 2px solid #f0efec; outline-offset: -2px; }
 header { flex: none; display: flex; gap: 4px; padding: 4px; align-items: center; overflow-x: auto; scrollbar-width: none; }
 header button { flex: none; }
+#mode { flex: none; display: flex; margin-right: 12px; }
 #grab[aria-pressed=true] { background: #ff5a36; color: #000; }
 #pages { display: flex; gap: 4px; }
 #title { flex: 1; padding: 0 8px; color: #9b9a97; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

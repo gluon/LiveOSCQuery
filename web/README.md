@@ -80,11 +80,11 @@ python3 -m http.server 8000
 <http://localhost:8000/web/surface.html>, or the same page at the address of
 that computer, on a tablet.
 
-- **Edit** opens the list of the set: tracks, devices, racks, clips, scenes,
+- **Play** and **Edit**, on the left, are the two modes. Edit opens the list of the set: tracks, devices, racks, clips, scenes,
   transport. `+` adds one thing, **Add all** what the list shows, and the filter
   narrows it. An address can be typed there too.
 - **Grab from Live**: each parameter you click in Live comes to the surface.
-- Drag a control to move it, its corner to size it. **Play** to use it.
+- Drag a control to move it, its corner to size it.
 - It is saved at each change, in the browser, and comes back with the set it was
   made for. **Surfaces** holds several, and writes one to a file to take it to
   another machine: each browser keeps its own.
