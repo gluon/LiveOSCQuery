@@ -304,6 +304,39 @@ class SelectedDevice(unittest.TestCase):
         self.assertEqual(d.get("/live/view/select_device")["TYPE"], "s")
 
 
+class GridPage(unittest.TestCase):
+    """web/grid.html: every address it names is one of Live's, read or called as it does."""
+
+    OWNERS = (("/clip/", "Clip.Clip"), ("${slot}/", "ClipSlot.ClipSlot"), ("${at}/", "ClipSlot.ClipSlot"),
+              ("${clip}/", "Clip.Clip"), ("${track}/", "Track.Track"), ("/live/scenes/", "Scene.Scene"),
+              ("/live/tracks/", "Track.Track"), ("/live/view/", "Song.Song.View"), ("/live/", "Song.Song"))
+    NOT_IN_THE_TABLE = {"notes"}            # LiveOSCQuery's own (app/notes.py)
+    CONTAINERS = {"clip_slots", "clip", "tracks", "scenes"}
+
+    def test_every_address_is_in_live(self):
+        with open(os.path.join(EXAMPLES, "web", "grid.html"), encoding="utf-8") as f:
+            page = f.read()
+        with open(os.path.join(ROOT, "app", "lom_table.json"), encoding="utf-8") as f:
+            classes = json.load(f)["classes"]
+        for library in re.findall(r'import\("(.+?)"\)', page):
+            self.assertTrue(os.path.isfile(os.path.join(EXAMPLES, "web", *library.split("/"))), library)
+        found = set()
+        for address in re.findall(r"[`\"]((?:/live|\$\{(?:slot|at|clip|track)\})/[^`\"]+)[`\"]", page):
+            leaf = address.rsplit("/", 1)[1]
+            if "$" in leaf or leaf in self.CONTAINERS | self.NOT_IN_THE_TABLE:
+                continue
+            owners = [name for start, name in self.OWNERS if start in address]
+            if address.startswith("${at}/") and "/clip/" not in address:
+                owners = ["ClipSlot.ClipSlot", "Scene.Scene"]       # `at` is a slot, or a scene
+            else:
+                owners = owners[:1]
+            found.add(leaf)
+            with self.subTest(address):
+                self.assertTrue(any(leaf in classes[o]["properties"] or leaf in classes[o]["functions"] for o in owners))
+        self.assertLessEqual({"has_clip", "fire", "stop_all_clips", "playing_slot_index", "fired_slot_index", "detail_clip",
+                              "is_triggered", "playing_position", "output_meter_level", "undo"}, found)
+
+
 class TextInMessageBoxes(unittest.TestCase):
     """What the two scripts show goes to message boxes: a text with a space, or a word
     that reads as a number, is shown there in quotes, `"38.6" Hz`. Seen in Max 9.2.1
