@@ -38,6 +38,12 @@ def note_name(pitch):
     return f"{LETTERS[pitch % 12]}{pitch // 12 - 2}"
 
 
+def named_pads(pads):
+    """The pads of a Drum Rack that hold something, {note: name}: an empty pad has
+    its note's name, as Live writes it, C\u266f1 with the sharp sign."""
+    return {n: name for n, name in sorted(pads.items()) if name.replace("\u266f", "#") != note_name(n)}
+
+
 class Live:
     def __init__(self, host):
         self.host, self.udp = host, socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -63,7 +69,7 @@ class Live:
                 with urllib.request.urlopen(f"http://{self.host}:7120{at}/drum_pads", timeout=10) as answer:
                     pads = [p["CONTENTS"] for p in json.load(answer).get("CONTENTS", {}).values()]
                 pads = {p["note"]["VALUE"][0]: p["name"]["VALUE"][0] for p in pads}
-                return {n: name for n, name in sorted(pads.items()) if name != note_name(n)}    # an empty pad has its note's
+                return named_pads(pads)
         return {}
 
     def write(self, address, text):
