@@ -158,9 +158,13 @@ async function showDevice(address, again = false) {
   lay();
 }
 
-async function deviceNames(track) {         // one by one: a whole rack is a lot to read
+async function deviceNames(track) {         // by eight, and not the container: a whole rack is a lot to read
   const names = [];
-  for (let name; track && (name = await live.get(`${track}/devices/${names.length}/name`)) !== undefined;) names.push(name);
+  while (track && names.length % 8 === 0) {
+    const more = await Promise.all(Array.from({ length: 8 }, (_, i) => live.get(`${track}/devices/${names.length + i}/name`)));
+    names.push(...more.filter(name => name !== undefined));
+    if (more[0] === undefined) break;
+  }
   return names;
 }
 

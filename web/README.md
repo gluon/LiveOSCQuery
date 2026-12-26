@@ -32,7 +32,7 @@ by another site: that keeps the sites you visit away from your set.
 
 | | |
 | :- | :- |
-| `new OSCQuery("192.0.2.10:7120")` | connects, and connects again by itself, every 2 s until the device answers. With no address: the host that serves the page. `{ retry: 500 }` as second argument changes the delay, in ms |
+| `new OSCQuery("192.0.2.10:7120")` | connects, and connects again by itself, every 2 s until the device answers. With no address: the host that serves the page. `{ retry: 500 }` as second argument changes the delay, in ms. `{ linger: 20000 }` goes on listening to an address for that time once the page has stopped, so that it has its value at once when shown again |
 | `await device.ready` | once connected |
 | `device.connected`, `device.info` | whether it is, and what the device says of itself (`HOST_INFO`) |
 | `device.listen(address, (value, address) => …)` | the value of now, then each change. Returns the function that stops it. It can be called before the connection, and lasts through the next ones |
@@ -57,12 +57,50 @@ before the event, so an address always gives the value of what it names now.
 - **A fader sends many writes.** One per image is enough: keep the last value
   and write it in a `requestAnimationFrame`, as
   [the web mixer](../examples/web/mixer.html) does.
+- **First values are asked on the WebSocket** (`<address>?VALUE&FULL_PATH`), which
+  is much faster than HTTP when there are many. A device that does not answer
+  there is read over HTTP.
 - **A page served over `https` cannot reach a device**, which speaks plain
   `http`: browsers refuse it. Serve the page over `http` on your network.
 - Two functions are exported for other uses: `encode(address, type, values)`
   and `decode(bytes, (address, values) => …)`, OSC 1.0 messages and bundles.
 - Written: `f d i h s S r T F I N`, and several values for an address of type
   `ff`. Read: these, plus `c t m b` and arrays.
+
+## A grid of pads
+
+[`pads.js`](pads.js): lit pads that fill an element, for touch screens. One
+file, no dependency, and it knows nothing of what the pads control: a page says
+how each one looks, and what a touch does.
+
+```html
+<main id="pads" style="height: 90vh"></main>
+<script type="module">
+  import { OSCQuery } from "./oscquery.js";
+  import { Pads } from "./pads.js";
+
+  const live = new OSCQuery("localhost:7120"), muted = [];
+  const pads = new Pads(document.getElementById("pads"), { press: track => paint(track, !muted[track], true) });
+
+  function paint(track, mute, write) {
+    muted[track] = mute;
+    pads.show(track, 0, { color: "#ff5a36", level: mute ? 0.2 : 1, text: `Track ${track + 1}` });
+    if (write) live.set(`/tracks/${track + 1}/mute`, mute);
+  }
+
+  pads.size(4, 1);
+  for (let i = 0; i < 4; i++) live.listen(`/tracks/${i + 1}/mute`, mute => paint(i, mute));
+</script>
+```
+
+| | |
+| :- | :- |
+| `new Pads(element, { press, slide })` | `press(column, row, first)` is called when a pad is touched, by any number of fingers, the mouse or the keyboard. With `slide: true`, a finger that slides touches each pad it reaches, with `first` false |
+| `pads.size(columns, rows)` | how many pads; they are all dark again |
+| `pads.show(column, row, look)` | the whole look of a pad: `color` (`"#rrggbb"`), `level` (how lit, 0 to 1), `text`, `progress` (a bar, 0 to 1), `blink`, `label` (for screen readers), `disabled` |
+
+Columns count from the left and rows from the top, from 0. `--beat`, in CSS, is
+the time of a blink. [The grid page](../examples/web/grid.html) is made of it.
 
 ## Does the connection hold?
 

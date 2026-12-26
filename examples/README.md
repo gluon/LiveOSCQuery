@@ -72,6 +72,32 @@ A device with more parameters than the screen holds gets pages. In a rack, the
 names are those of the track's own devices: click one inside a chain in Live
 to have it on the page.
 
+## The set on a grid of pads
+
+[`web/grid.html`](web/grid.html), served as the page above, at
+`/examples/web/grid.html`. For a tablet first, with several fingers.
+
+**Clips** is the Session view: the clips with their names and colours, a bar
+that fills each clip as it plays, the scenes on the right, and under each track
+its stop pad with its level.
+
+- A touch launches a clip; a pad blinks until Live starts it.
+- An empty pad does what Live's empty slot does: it stops the track, or
+  **records if the track is armed**.
+- **Open**, then a clip, opens the clip in Live, and in Steps here.
+
+**Steps** is the MIDI clip open in Live: a sixteenth per column, a pitch per
+row, brighter when louder. A touch adds or takes away a note, a finger that
+slides goes on, and the column being played is lit.
+
+- The rows follow the scale of the set when it is on in Live's control bar.
+- The bottom row is the parts of the clip; the arrows change part and octave.
+- Notes drawn in Live, or by [`mutate_clip.py`](python/mutate_clip.py), show
+  at once. Each touch is one Undo.
+
+The grid itself is [`web/pads.js`](../web/README.md#a-grid-of-pads), which
+knows nothing of Live: use it for yours.
+
 ## Patches for Max, nothing to install
 
 These use Max's own objects only. `udpsend` writes to Live; to hear Live, a

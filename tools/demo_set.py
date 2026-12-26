@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import re
 import sys
@@ -142,6 +143,8 @@ class Builder:
         self.base = f"http://{host}:{port}"
         self.timeout = timeout
         self.log = log
+        # the client says at each new clip that it has no parameter for add_note, which nothing here uses
+        logging.getLogger("prism_oscquery").addFilter(lambda record: "/add_note" not in record.getMessage())
         self.client = OscQueryClient(host=host, port=port, name="demo-set", listen="none")
         self.written = []           # (address, value) to read back at the end
 

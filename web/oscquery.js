@@ -19,16 +19,23 @@ export class OSCQuery extends EventTarget {
   #types = new Map();                       // address -> promise of its TYPE, "" if it has none
   #changed = new Set(); #changeTimer;       // the paths whose listeners are to be asked for again
   #reading = 0; #waiting = [];              // HTTP requests under way, and those that wait for one to end
+  #asked = new Map(); #answers = true;      // questions on the WebSocket: address -> those who wait; whether the device answers
+  #linger; #written = new Map();            // what this client wrote in the last second: address -> {value, timer}
 
   /** What the device says of itself (HOST_INFO), once connected. */
   info = {};
 
-  /** @param {string} [host] "address:port", or a URL; the host that serves the page when left out */
-  constructor(host = globalThis.location?.host, { retry = 2000 } = {}) {
+  /**
+   * @param {string} [host] "address:port", or a URL; the host that serves the page when left out
+   * retry: ms between two attempts to connect. linger: ms an address is still listened to once nobody
+   * wants it, so that a page that shows it again has its value at once.
+   */
+  constructor(host = globalThis.location?.host, { retry = 2000, linger = 0 } = {}) {
     super();
     if (!host) throw new TypeError("OSCQuery: the device's address is needed, such as 192.0.2.10:7120");
     this.#http = new URL(/^https?:\/\//.test(host) ? host : `http://${host}`).origin;
     this.retry = retry;
+    this.#linger = linger;
     this.#connect();
   }
 
@@ -69,13 +76,19 @@ export class OSCQuery extends EventTarget {
     if (!entry) this.#listeners.set(address, entry = { calls: new Set(), heard: 0 });
     entry.calls.add(call);
     if (this.connected) {
-      if (entry.calls.size === 1) this.#subscribe(address);
+      if (entry.last) queueMicrotask(() => { if (entry.last) this.#tell(entry, entry.last[0], address, [call]); });
+      else if (entry.calls.size === 1) this.#subscribe(address);
       else this.#read(address, [call]);
     }
     return () => {
-      if (!entry.calls.delete(call) || entry.calls.size || this.#listeners.get(address) !== entry) return;
-      this.#listeners.delete(address);
-      this.#command("IGNORE", address);
+      if (!entry.calls.delete(call) || entry.calls.size) return;
+      const end = () => {
+        if (entry.calls.size || this.#listeners.get(address) !== entry) return;
+        this.#listeners.delete(address);
+        this.#command("IGNORE", address);
+      };
+      clearTimeout(entry.end);
+      if (this.#linger) entry.end = setTimeout(end, this.#linger); else end();
     };
   }
 
@@ -86,13 +99,21 @@ export class OSCQuery extends EventTarget {
    */
   async set(address, ...values) {
     if (!this.#types.has(address)) {
-      const asked = this.node(address, "TYPE").then(n => n?.TYPE ?? "");
+      const asked = this.#ask(address, "TYPE").then(n => n?.TYPE ?? "");
       this.#types.set(address, asked);
       asked.catch(() => this.#types.delete(address));
     }
     const message = encode(address, await this.#types.get(address), values);
     if (!this.connected) return false;
     this.#socket.send(message);
+    if (!values.length) return true;
+    decode(message, (_, written) => {       // no echo comes back for one's own write: it is the value held now
+      this.#forget(address);
+      const value = single(written), timer = setTimeout(() => this.#written.delete(address), 1000);
+      this.#written.set(address, { value, timer });
+      const entry = this.#listeners.get(address);
+      if (entry) { entry.heard++; entry.last = [value]; }
+    });
     return true;
   }
 
@@ -101,6 +122,7 @@ export class OSCQuery extends EventTarget {
     this.#closed = true;
     clearTimeout(this.#timer);
     clearTimeout(this.#changeTimer);
+    for (const address of this.#written.keys()) this.#forget(address);
     this.#socket?.close();
   }
 
@@ -118,28 +140,62 @@ export class OSCQuery extends EventTarget {
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
       opened = true;
+      this.#answers = true;
       this.#types.clear();
       for (const address of this.#listeners.keys()) this.#subscribe(address);
       this.dispatchEvent(new Event("open"));
     };
     socket.onmessage = ({ data }) => typeof data === "string" ? this.#text(data) : this.#values(data);
     socket.onclose = () => {
+      for (const entry of this.#listeners.values()) entry.last = null;
       if (opened) this.dispatchEvent(new Event("close"));
       again();
     };
   }
 
+  #forget(address) {
+    clearTimeout(this.#written.get(address)?.timer);
+    this.#written.delete(address);
+  }
+
   #command(COMMAND, DATA) { if (this.connected) this.#socket.send(JSON.stringify({ COMMAND, DATA })); }
 
   #subscribe(address) {
+    this.#listeners.get(address).last = null;
     this.#command("LISTEN", address);
     this.#read(address);
   }
 
+  /**
+   * One attribute, asked on the WebSocket: many at once cost little there, where HTTP makes a connection
+   * for each. An address that is not answered is asked over HTTP, and so is everything if the device answers none.
+   */
+  async #ask(address, attribute) {
+    if (!this.connected || !this.#answers) return this.node(address, attribute);
+    const answer = await new Promise(done => {
+      const waiting = this.#asked.get(address) ?? [], one = { attribute, done };
+      this.#asked.set(address, [...waiting, one]);
+      one.timer = setTimeout(() => {
+        const left = (this.#asked.get(address) ?? []).filter(each => each !== one);
+        if (left.length) this.#asked.set(address, left); else this.#asked.delete(address);
+        done(undefined);
+      }, 500);
+      this.#socket.send(`${address.split("/").map(encodeURIComponent).join("/")}?${attribute}&FULL_PATH`);
+    });
+    if (answer && attribute in answer) { this.#answers = "yes"; return answer; }
+    const node = await this.node(address, attribute);
+    if (!answer && node && attribute in node && this.#answers !== "yes") this.#answers = false;
+    return node;
+  }
+
   async #read(address, calls) {             // the value of now, unless a newer one came meanwhile
     const entry = this.#listeners.get(address), heard = entry.heard;
-    const value = await this.get(address).catch(() => undefined);
-    if (value !== undefined && entry.heard === heard) this.#tell(entry, value, address, calls);
+    // a device may answer what it held before one's own write, and never correct it
+    const value = this.#written.has(address) ? this.#written.get(address).value
+      : single((await this.#ask(address, "VALUE").catch(() => undefined))?.VALUE);
+    if (value === undefined || entry.heard !== heard) return;
+    entry.last = [value];
+    this.#tell(entry, value, address, calls);
   }
 
   #tell(entry, value, address, calls = entry.calls) {
@@ -155,18 +211,28 @@ export class OSCQuery extends EventTarget {
         const entry = this.#listeners.get(address);
         if (!entry) return;
         entry.heard++;
-        this.#tell(entry, single(values), address);
+        this.#forget(address);
+        entry.last = [single(values)];
+        this.#tell(entry, entry.last[0], address);
       });
     } catch (error) { console.warn("OSCQuery: a message that cannot be read", error); }
   }
 
   #text(text) {
-    let command, data;
-    try { ({ COMMAND: command, DATA: data } = JSON.parse(text)); } catch { return; }
+    let command, data, node;
+    try { ({ COMMAND: command, DATA: data } = node = JSON.parse(text)); } catch { return; }
+    if (command === undefined && this.#asked.has(node?.FULL_PATH)) {
+      const waiting = this.#asked.get(node.FULL_PATH), one = waiting.find(each => each.attribute in node) ?? waiting[0];
+      clearTimeout(one.timer);
+      if (waiting.length > 1) this.#asked.set(node.FULL_PATH, waiting.filter(each => each !== one));
+      else this.#asked.delete(node.FULL_PATH);
+      return one.done(node);
+    }
     if (!/^(PATH_|ATTRIBUTES_CHANGED)/.test(command)) return;
     const paths = (command === "PATH_RENAMED" ? [data?.OLD, data?.NEW] : [data?.FULL_PATH ?? data])
       .filter(path => typeof path === "string");
     this.#types.clear();
+    for (const address of this.#written.keys()) this.#forget(address);
     for (const path of paths) this.#changed.add(path);
     clearTimeout(this.#changeTimer);        // an address may name something else now: asked again, once settled
     this.#changeTimer = setTimeout(() => {
