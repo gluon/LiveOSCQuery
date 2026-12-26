@@ -77,6 +77,10 @@ to have it on the page.
 [`web/grid.html`](web/grid.html), served as the page above, at
 `/examples/web/grid.html`. For a tablet first, with several fingers.
 
+Above the pads, the device selected in Live, eight parameters at a time, fewer
+on a narrow screen: drag one up or down, tap twice for its default. The cell on the right goes to the
+next ones, and **Device**, in the bar, hides them.
+
 **Clips** is the Session view: the clips with their names and colours, a bar
 that fills each clip as it plays, the scenes on the right, and under each track
 its stop pad with its level.
@@ -90,13 +94,16 @@ its stop pad with its level.
 row, brighter when louder. A touch adds or takes away a note, a finger that
 slides goes on, and the column being played is lit.
 
-- The rows follow the scale of the set when it is on in Live's control bar.
+- On a track with a Drum Rack, the rows are its pads, with their names.
+  Elsewhere they follow the scale of the set when it is on in Live's control
+  bar.
 - The bottom row is the parts of the clip; the arrows change part and octave.
 - Notes drawn in Live, or by [`mutate_clip.py`](python/mutate_clip.py), show
   at once. Each touch is one Undo.
 
-The grid itself is [`web/pads.js`](../web/README.md#a-grid-of-pads), which
-knows nothing of Live: use it for yours.
+The grid is [`web/pads.js`](../web/README.md#a-grid-of-pads) and the parameters
+[`web/tile.js`](../web/README.md#an-address-as-a-control). Neither knows
+anything of Live: use them for yours.
 
 ## Patches for Max, nothing to install
 
@@ -187,9 +194,10 @@ first  o.oo o..o OOoo O.oO
 ```
 
 - The notes follow the scale of the set when it is on in Live's control bar.
+  On a track with a Drum Rack, they are its pads.
 - `--change 5 --every 1` changes more, more often; `--home 8`, the default,
   brings the first pattern back every eight changes.
-- `--pitches 36 38 42 46` plays these notes only, for a drum rack.
+- `--pitches 36 38 42 46` plays these notes only.
 - `--seed 7` gives the same music each time; the seed of each run is printed.
 - ctrl-C stops it, and the clip keeps the last pattern. It replaces the notes
   of the clip: each change is one Undo in Live, the last line says how many.

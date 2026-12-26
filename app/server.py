@@ -101,7 +101,7 @@ from prism_oscquery.net.host import flat, log
 from prism_oscquery.osc import IMPULSE, OscError, decode_packet, encode_bundle, encode_message
 from prism_oscquery.params import ParSpec
 from prism_oscquery.publish import Leaf, json_value
-from prism_oscquery.server import ATTRIBUTES, Listening, Pulse, Reply, SendBinary, Server, SetValues, _command
+from prism_oscquery.server import ATTRIBUTES, Listening, Pulse, Reply, SendBinary, SendText, Server, SetValues, _command
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 from prism_oscquery.tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
@@ -467,6 +467,18 @@ class CountingServer(Server):
     leaves: dict = field(default_factory=Leaves)    # address -> number of its shape; see Leaves
     bounded: set = field(default_factory=set)       # addresses whose incoming value this tick was clamped
     calls: list = field(default_factory=list)       # (address, args, origin, arrived) of the functions called
+
+    def _ws_query(self, client, text):
+        """The core's, which answers for leaves only, and what a container says of itself: a page reads the
+        names of a set's tracks and devices, hundreds of them, without a connection for each."""
+        uri, _, query = text.partition("#")[0].partition("?")
+        path = "/" + unquote(uri).strip("/")
+        asked = [k.upper() for k in query.split("&") if k and "=" not in k]
+        if (self.proposal_only or client not in self.clients or not asked or path in self.leaves
+                or not {"DESCRIPTION", "ACCESS", "FULL_PATH"}.issuperset(asked) or path != "/" and path not in self.descriptions):
+            return super()._ws_query(client, text)
+        node = {"FULL_PATH": path, "ACCESS": 0, "DESCRIPTION": self.descriptions.get(path)}
+        return [SendText(client, json.dumps({k: node[k] for k in asked if node[k] is not None}))]
 
     def _receive(self, data, origin, udp, now=None):
         """The core's, with the messages to a function taken first as calls,
