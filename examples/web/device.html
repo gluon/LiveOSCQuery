@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 Julien Bayle
+     SPDX-License-Identifier: MIT
+
+The device selected in Live, under your fingers: click one in Live, and this
+page takes its parameters. Any device: Live's own, a plug-in, Max for Live.
+Serve the folder of the repository (the page uses web/oscquery.js), then open it:
+
+    python3 -m http.server 8000
+    http://localhost:8000/examples/web/device.html
+
+It needs LiveOSCQuery 0.2.0. A drag moves a parameter, two quick taps put it
+back to its default, Hold keeps the device while you click elsewhere in Live. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Live device</title>
+<style>
+  :root { --bg: #0a0a0b; --tile: #17171a; --line: #303035; --text: #f0efec; --soft: #9b9a97; --color: #9b9a97; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+         font: 15px/1.25 system-ui, sans-serif; overflow: hidden;
+         padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+         -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  button, select { min-height: 48px; min-width: 48px; padding: 0 14px; border: 0; border-radius: 0; background: var(--tile);
+                   color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--color); color: #000; }
+  button:disabled { color: var(--line); cursor: default; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+  header { display: flex; gap: 4px; padding: 4px; border-top: 5px solid var(--color); }
+  #track { display: flex; align-items: center; }
+  #track b { width: 9em; padding: 0 8px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #devices { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  #devices button { flex: none; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  main { flex: 1; min-height: 0; display: grid; gap: 4px; padding: 0 4px; }
+  .tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column;
+          justify-content: space-between; padding: 12px 20px 12px 12px; background: var(--tile); touch-action: none; cursor: ns-resize; text-align: left; }
+  .tile > * { position: relative; }
+  .fill { position: absolute; left: 0; right: 0; background: var(--color); opacity: .32; }
+  .mark { position: absolute; right: 0; width: 14px; height: 4px; margin-bottom: -2px; background: var(--color); }
+  .name { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .value { font-size: clamp(18px, 2.6vmin, 30px); font-weight: 600; font-variant-numeric: tabular-nums;
+           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .held .name, .on .name { color: inherit; }
+  .on { background: var(--color); color: #000; }
+  .choice { cursor: pointer; touch-action: manipulation; }
+  .choice select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  .choice:focus-within { outline: 2px solid var(--text); outline-offset: -2px; }
+  .off { opacity: .4; }
+  footer { display: flex; gap: 4px; padding: 4px; align-items: center; }
+  #pages { display: flex; gap: 4px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+  #status { color: var(--soft); padding: 0 8px; white-space: nowrap; }
+  #message { margin: auto; padding: 24px; max-width: 34em; font-size: 20px; color: var(--soft); text-align: center; }
+  [hidden] { display: none !important; }
+  @media (max-width: 600px) { header { flex-wrap: wrap; } #track { flex: 1; } #track b { flex: 1; } #devices { order: 3; flex: 1 0 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <div id="track"><button id="before" aria-label="Previous track">&#9664;</button><b id="trackName"></b><button id="after" aria-label="Next track">&#9654;</button></div>
+  <div id="devices"></div>
+  <button id="power" aria-pressed="false" disabled>On</button>
+  <button id="hold" aria-pressed="false">Hold</button>
+</header>
+<main id="tiles"></main>
+<p id="message">connecting</p>
+<footer><div id="pages"></div><span id="status" role="status"></span></footer>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const say = text => { $("message").textContent = text; $("message").hidden = !text; $("tiles").hidden = !!text; };
+const { OSCQuery } = await import("../../web/oscquery.js").catch(() => {
+  say("web/oscquery.js is missing: serve the whole folder of the repository, not only examples/web.");
+  return {};
+});
+
+// The computer that runs Live: the one that serves this page, or device.html?host=192.0.2.10
+const HOST = new URLSearchParams(location.search).get("host") || location.hostname || "localhost";
+const live = OSCQuery && new OSCQuery(`${HOST}:7120`);
+const SELECTED = "/live/view/selected_track";
+
+let track = "", device = "";                // the addresses of what is shown
+let parameters = [], page = 0, size = 0;    // of the device, but for its on/off, which is the first in Live
+let held = false;                           // Hold: the selection of Live is no longer followed
+let trackStops = [], deviceStops = [], tileStops = [], builds = 0;
+const stop = stops => { for (const end of stops.splice(0)) end(); };
+const value = (node, name) => node.CONTENTS?.[name]?.VALUE?.[0];
+
+// ---- What is selected in Live
+
+function showTrack(address) {
+  if (held || address === track) return;
+  track = address;
+  stop(trackStops);
+  $("trackName").textContent = "";
+  showDevice("");
+  if (!track) return say("Select a track in Live.");
+  trackStops.push(
+    live.listen(`${track}/name`, name => { $("trackName").textContent = name; }),
+    live.listen(`${track}/color`, rgb => document.documentElement.style.setProperty("--color",
+      "#" + (rgb & 0xffffff).toString(16).padStart(6, "0"))),
+    live.listen(`${track}/view/selected_device`, address => { if (!held) showDevice(address); }));
+  neighbours();
+}
+
+async function neighbours() {               // the arrows, through the tracks that are not returns nor the main one
+  const mine = track, place = track.match(/^\/live\/tracks\/(\d+)$/)?.[1];
+  for (const [button, n] of [["before", place - 1], ["after", +place + 1]]) {
+    const there = place !== undefined && n >= 0 && await live.get(`/live/tracks/${n}/name`).catch(() => undefined) !== undefined;
+    if (mine !== track) return;
+    $(button).disabled = !there;
+    $(button).onclick = () => {
+      release();
+      live.set(SELECTED, `/live/tracks/${n}`);
+      showTrack(`/live/tracks/${n}`);       // no echo comes back for one's own write
+    };
+  }
+}
+
+async function showDevice(address, again = false) {
+  if (address === device && !again) return;
+  const mine = ++builds, kept = address === device ? page : 0;
+  device = address;
+  stop(deviceStops);
+  stop(tileStops);
+  const [names, node] = await Promise.all([deviceNames(track), address && live.node(`${address}/parameters`)]).catch(() => []);
+  if (mine !== builds) return;              // another one was clicked meanwhile
+  $("devices").replaceChildren(...(names ?? []).map((name, i) => {
+    const button = document.createElement("button"), at = `${track}/devices/${i}`;
+    button.textContent = button.title = name;
+    button.ariaPressed = at === address;
+    button.onclick = () => { release(); live.set("/live/view/select_device", at); };
+    return button;
+  }));
+  $("devices").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const all = Object.entries(node?.CONTENTS ?? {}).sort(([a], [b]) => a - b)
+    .map(([n, p]) => ({ address: `${address}/parameters/${n}`, name: value(p, "name"), low: value(p, "min"), high: value(p, "max"),
+                        steps: value(p, "is_quantized"), start: value(p, "default_value"), enabled: value(p, "is_enabled") !== false }));
+  const power = all.shift();
+  $("power").disabled = !power;
+  $("power").ariaPressed = false;
+  if (power) {
+    deviceStops.push(live.listen(`${power.address}/value`, on => { $("power").ariaPressed = on > 0; }));
+    $("power").onclick = () => {
+      const on = $("power").ariaPressed !== "true";
+      $("power").ariaPressed = on;
+      live.set(`${power.address}/value`, on ? power.high : power.low);
+    };
+  }
+  parameters = all;
+  page = kept;
+  size = 0;
+  say(!address ? "Click a device in Live." : all.length ? "" : "This device has no parameter.");
+  lay();
+}
+
+async function deviceNames(track) {         // one by one: a whole rack is a lot to read
+  const names = [];
+  for (let name; track && (name = await live.get(`${track}/devices/${names.length}/name`)) !== undefined;) names.push(name);
+  return names;
+}
+
+// ---- The tiles: as many as fit, the rest on other pages
+
+function lay() {
+  const box = $("tiles").getBoundingClientRect();
+  if (!box.width) return;
+  const columns = Math.min(8, Math.max(2, Math.floor(box.width / 165))), rows = Math.max(1, Math.floor(box.height / 125));
+  if (columns * rows === size) return;
+  size = columns * rows;
+  const pages = Math.ceil(parameters.length / size) || 1;
+  page = Math.min(page, pages - 1);
+  const shown = Math.min(rows, Math.ceil(parameters.length / columns));
+  $("tiles").style.gridTemplate = `repeat(${pages > 1 ? rows : Math.max(shown, Math.min(rows, 2))}, minmax(0, 1fr)) / repeat(${columns}, minmax(0, 1fr))`;
+  $("pages").replaceChildren(...(pages > 1 ? Array.from({ length: pages }, (_, i) => {
+    const button = document.createElement("button");
+    button.textContent = i + 1;
+    button.ariaLabel = `Page ${i + 1} of ${pages}`;
+    button.onclick = () => { page = i; turn(); };
+    return button;
+  }) : []));
+  $("status").textContent = parameters.length ? `${parameters.length} parameters` : "";
+  turn();
+}
+
+function turn() {                           // only the parameters in view are listened to
+  stop(tileStops);
+  [...$("pages").children].forEach((button, i) => { button.ariaPressed = i === page; });
+  $("tiles").replaceChildren(...parameters.slice(page * size, (page + 1) * size).map(tile));
+}
+
+function tile(parameter) {
+  const element = document.createElement("div");
+  element.className = "tile";
+  element.innerHTML = `<div class="fill"></div><div class="mark"></div><div class="name"></div><div class="value"></div>`;
+  const part = name => element.querySelector(name), { address, low, high } = parameter;
+  part(".name").textContent = part(".name").title = parameter.name;
+  element.classList.toggle("off", !parameter.enabled);
+  let now = low;
+  const middle = low < 0 && high > 0 ? -low / (high - low) : 0;      // a pan, a gain: filled from its zero
+  let show = v => {
+    now = v;
+    const at = high > low ? (v - low) / (high - low) : 0;
+    part(".mark").style.bottom = `${at * 100}%`;
+    part(".fill").style.bottom = `${Math.min(at, middle) * 100}%`;
+    part(".fill").style.height = `${Math.abs(at - middle) * 100}%`;
+    element.ariaValueNow = v;
+  };
+  let moving = false;
+  tileStops.push(
+    live.listen(`${address}/value`, v => { if (!moving) show(v); }),
+    live.listen(`${address}/value_text`, text => { part(".value").textContent = element.ariaValueText = text; }));
+
+  let waiting = false;
+  const write = v => {                      // at most one message per image
+    show(Math.min(high, Math.max(low, parameter.steps ? Math.round(v) : v)));
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => { waiting = false; live.set(`${address}/value`, now); });
+  };
+  const drag = () => {
+    element.role = "slider";
+    element.tabIndex = 0;
+    element.ariaLabel = parameter.name;
+    element.ariaValueMin = low;
+    element.ariaValueMax = high;
+    let from, start, tapped = 0;
+    element.onpointerdown = event => {
+      if (!parameter.enabled || moving) return;
+      element.setPointerCapture(event.pointerId);
+      moving = true;
+      from = event.clientY;
+      start = now;
+      element.classList.add("held");
+      live.set(`${address}/begin_gesture`); // automation is written as by hand, and the move is one step to undo
+    };
+    element.onpointermove = event => {      // from where the parameter is: a touch alone changes nothing
+      if (moving) write(start + (from - event.clientY) / Math.max(160, element.clientHeight * 1.2) * (high - low));
+    };
+    element.onlostpointercapture = event => {
+      if (!moving) return;
+      const still = Math.abs(event.clientY - from) < 6, time = performance.now();
+      if (still && time - tapped < 350 && parameter.start !== undefined) write(parameter.start);
+      tapped = still ? time : 0;
+      element.classList.remove("held");
+      requestAnimationFrame(() => { moving = false; live.set(`${address}/end_gesture`); });     // after the last value
+    };
+    element.onkeydown = event => {
+      const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[event.key];
+      if (!step || !parameter.enabled) return;
+      event.preventDefault();
+      write(now + step * (parameter.steps ? 1 : (high - low) / 100));
+    };
+  };
+  if (!parameter.steps) { drag(); return element; }
+
+  live.get(`${address}/value_items`).then(text => JSON.parse(text)).catch(() => []).then(items => {
+    if (items.length < 2) return drag();    // steps with no names
+    part(".mark").remove();
+    part(".fill").remove();
+    element.classList.add("choice");
+    if (items.length === 2) {
+      element.role = "switch";
+      element.tabIndex = 0;
+      element.ariaLabel = parameter.name;
+      show = v => { now = v; element.classList.toggle("on", v > low); element.ariaChecked = v > low; };
+      element.onclick = () => { if (parameter.enabled) write(now > low ? low : high); };
+      element.onkeydown = event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); element.onclick(); } };
+    } else {
+      const select = document.createElement("select");
+      select.ariaLabel = parameter.name;
+      select.disabled = !parameter.enabled;
+      select.append(...items.map((item, i) => new Option(item, low + i)));
+      select.onchange = () => write(+select.value);
+      element.append(select);
+      show = v => { now = v; select.value = Math.round(v); };
+    }
+    show(now);
+  });
+  return element;
+}
+
+// ---- Hold, and the connection
+
+function release() {
+  held = false;
+  $("hold").ariaPressed = false;
+}
+
+$("hold").onclick = async () => {
+  held = !held;
+  $("hold").ariaPressed = held;
+  if (held || !live.connected) return;
+  showTrack(await live.get(SELECTED) ?? "");
+  if (track) showDevice(await live.get(`${track}/view/selected_device`) ?? "");
+};
+
+if (live) {
+  live.listen(SELECTED, showTrack);
+  live.addEventListener("open", async () => {         // also when Live starts again, with another set perhaps
+    release();
+    track = device = "";
+    say("Select a track in Live.");
+    showTrack(await live.get(SELECTED) ?? "");
+  });
+  const lost = () => { if (!live.connected) say(`LiveOSCQuery does not answer on ${HOST}, port 7120. Open Live, with LiveOSCQuery ` +
+                                                "chosen as a control surface. This page connects by itself."); };
+  live.addEventListener("close", lost);
+  setTimeout(lost, 3000);
+  live.addEventListener("change", ({ detail }) => {   // devices added, removed or moved: the same address may be another one
+    if (detail.some(path => path === "/" || path.startsWith("/live/tracks"))) neighbours();
+    if (track && detail.some(path => `${track}/devices`.startsWith(path) || path.startsWith(`${track}/devices`))) showDevice(device, true);
+  });
+  new ResizeObserver(() => lay()).observe($("tiles"));
+}
+</script>
+</body>
+</html>

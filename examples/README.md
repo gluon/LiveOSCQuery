@@ -43,6 +43,35 @@ python3 -m http.server 8000 --directory examples/web
 While it runs, that command serves the folder to your whole network. Stop it
 with ctrl-C.
 
+## The selected device in a web page
+
+[`web/device.html`](web/device.html): click a device in Live, and its
+parameters are under your fingers, on a tablet, a phone or a second screen.
+Any device: Live's own, a plug-in, Max for Live. Each parameter has the name
+and the text Live shows, and the page takes the colour of the track.
+
+It uses [`web/oscquery.js`](../web/oscquery.js), so serve the whole repository,
+from its root:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000/examples/web/device.html>, or, on a tablet or a
+phone of the same network,
+`http://<address of that computer>:8000/examples/web/device.html`. The three
+points above hold here too.
+
+- **Drag** a parameter up or down. Several fingers move several parameters.
+- **Tap twice** to put a parameter back to its default.
+- **Tap** an on/off to switch it, a list to choose from it.
+- **Hold** keeps the device on the page while you click elsewhere in Live.
+- The arrows change track, the names beside them change device, in Live too.
+
+A device with more parameters than the screen holds gets pages. In a rack, the
+names are those of the track's own devices: click one inside a chain in Live
+to have it on the page.
+
 ## Patches for Max, nothing to install
 
 These use Max's own objects only. `udpsend` writes to Live; to hear Live, a
@@ -107,3 +136,36 @@ back, with Python alone and nothing to install.
 python3 examples/python/fade_out.py        # list the tracks
 python3 examples/python/fade_out.py 1      # fade track 1
 ```
+
+## A clip that changes by itself, in Python
+
+[`python/mutate_clip.py`](python/mutate_clip.py): writes a pattern in the MIDI
+clip open in Live, then changes a few steps of it just before its loop starts
+again, for as long as it runs. Python alone, nothing to install.
+
+In Live, double-click an empty slot of a MIDI track, launch the clip, then:
+
+```bash
+python3 examples/python/mutate_clip.py
+```
+
+It draws each pattern as it writes it: `O` a loud step, `o` a soft one, `2` to
+`4` a step of several hits, `?` one that Live plays some of the time, `.` a
+rest.
+
+```text
+/live/tracks/0/clip_slots/0/clip, 16 steps, D Dorian, seed 7
+first  o.oo o..o OOoo O.oO
+    3  o.Oo o..o .Ooo O.oO
+    6  o.oo oO.4 .Oo3 O.oO
+```
+
+- The notes follow the scale of the set when it is on in Live's control bar.
+- `--change 5 --every 1` changes more, more often; `--home 8`, the default,
+  brings the first pattern back every eight changes.
+- `--pitches 36 38 42 46` plays these notes only, for a drum rack.
+- `--seed 7` gives the same music each time; the seed of each run is printed.
+- ctrl-C stops it, and the clip keeps the last pattern. It replaces the notes
+  of the clip: each change is one Undo in Live, the last line says how many.
+
+The loop of the clip is four bars of 4/4 at most. It needs LiveOSCQuery 0.2.0.
