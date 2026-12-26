@@ -28,7 +28,14 @@ main { flex: 1; min-height: 0; display: flex; gap: 4px; padding: 0 4px 4px; }
         grid-template: repeat(8, minmax(0, 1fr)) / repeat(12, minmax(0, 1fr)); }
 .editing #page { touch-action: none; background-image: linear-gradient(#1d1d21 1px, transparent 1px), linear-gradient(90deg, #1d1d21 1px, transparent 1px);
                  background-size: calc((100% + 4px) / 12) calc((100% + 4px) / 8); background-position: -2px -2px; }
-.item { position: relative; min-width: 0; min-height: 0; display: grid; }
+.item { position: relative; min-width: 0; min-height: 0; display: grid; container: item / size; }
+/* a low row of dials, on a phone held on its side: the bar goes beside them, and they have the height */
+@container item (max-height: 110px) {
+  .block.device { flex-direction: row; gap: 4px; }
+  .block.device > .bar { width: 104px; height: auto; flex-wrap: wrap; align-items: stretch; }
+  .block.device > .bar > .title { flex: 1 0 100%; padding: 2px 8px 0; white-space: normal; font-size: 12px; line-height: 1.15; max-height: 30px; }
+  .block.device > .bar > button { flex: 1; height: auto; min-height: 0; }
+}
 .editing .item { cursor: grab; }
 .editing .item > .tile, .editing .item > .block { pointer-events: none; }
 .item.chosen { outline: 2px solid #f0efec; z-index: 1; }
