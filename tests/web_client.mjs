@@ -167,6 +167,20 @@ try {
     c.close();
   });
 
+  await test("hundreds of descriptions at once, on the WebSocket, and what is not there is known without waiting", async () => {
+    const c = client(), { fetch } = globalThis, asked = [];
+    await c.ready;
+    await sleep(200);                       // the device has said that it answers for containers
+    globalThis.fetch = (...args) => { asked.push(String(args[0])); return fetch(...args); };
+    const inLiveName = inLive("result = song.tracks[0].name"), began = performance.now(), some = await Promise.all(Array.from({ length: 300 }, () => c.description("/live/tracks/0")));
+    assert.ok(some.every(name => name === inLiveName), String(some[0]));
+    assert.equal(asked.length, 0);
+    assert.equal(await c.description("/live/tracks/99"), undefined);
+    globalThis.fetch = fetch;
+    assert.ok(performance.now() - began < 450, "no timer waited for");
+    c.close();
+  });
+
   await test("a device that answers nothing on the WebSocket is read over HTTP, and asked no more", async () => {
     const c = client(), { send } = WebSocket.prototype, asked = [], heard = [];
     await c.ready;

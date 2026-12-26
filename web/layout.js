@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: 2026 Julien Bayle
+// SPDX-License-Identifier: MIT
+
+/**
+ * A surface as data: pages of controls on a grid, each bound to an address.
+ * Nothing here draws, and nothing knows Ableton Live but by its addresses.
+ *
+ *     {format: 1, id, name, pages: [{name, items: [{address, names, name, source, color, button, x, y, w, h}]}]}
+ *
+ * `names` is what makes a surface last. An address counts: /live/tracks/3 is
+ * another track once one is added before it. So each control also keeps the
+ * name of every numbered thing its address goes through, and finds them again
+ * by name when the numbers have changed.
+ */
+
+export const COLUMNS = 12, ROWS = 8;
+
+const id = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
+
+export const blank = name => ({ format: 1, id: id(), name, pages: [{ name: "1", items: [] }] });
+export const copy = (surface, name) => ({ ...structuredClone(surface), id: id(), name });
+
+/** Whether `place` ({x, y, w, h}) is inside the page and on none of `items`, `but` apart. */
+export const fits = (items, { x, y, w, h }, but) => x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= COLUMNS && y + h <= ROWS &&
+  !items.some(o => o !== but && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h);
+
+/** The first free place of that size, from the top left; undefined if the page is full. */
+export function spot(items, w, h) {
+  for (let y = 0; y + h <= ROWS; y++)
+    for (let x = 0; x + w <= COLUMNS; x++) if (fits(items, { x, y, w, h })) return { x, y, w, h };
+}
+
+/** Adds a control to a page, or to the next one with room, made if there is none. Gives the page's index. */
+export function add(surface, page, item) {
+  const { w = 2, h = 1 } = item;
+  for (let i = page; ; i++) {
+    surface.pages[i] ??= { name: String(i + 1), items: [] };
+    const place = spot(surface.pages[i].items, w, h);
+    if (!place) continue;
+    surface.pages[i].items.push({ ...item, ...place });
+    return i;
+  }
+}
+
+/** A surface read from a file: only what is known is kept, so that a file can hold nothing else. Throws if it is not one. */
+export function parse(text) {
+  const from = JSON.parse(text);
+  if (from?.format !== 1 || !Array.isArray(from.pages)) throw new Error("not a surface");
+  const text_ = (v, most = 200) => typeof v === "string" ? v.slice(0, most) : undefined;
+  const surface = { ...blank(text_(from.name) || "Surface"), pages: [] };
+  if (/^[0-9a-f]{16}$/.test(from.id)) surface.id = from.id;
+  for (const page of from.pages.slice(0, 100)) {
+    const items = [];
+    for (const o of Array.isArray(page?.items) ? page.items : []) {
+      const place = { x: o?.x, y: o?.y, w: o?.w, h: o?.h };
+      if (!text_(o?.address, 2000)?.startsWith("/") || !Object.values(place).every(Number.isInteger) || !fits(items, place)) continue;
+      const item = { address: text_(o.address, 2000), names: {}, name: text_(o.name) ?? "", source: text_(o.source) ?? "", ...place };
+      for (const [at, name] of Object.entries(o.names ?? {})) if (/^\d+$/.test(at) && typeof name === "string") item.names[at] = name.slice(0, 200);
+      if (/^#[0-9a-f]{6}$/i.test(o.color)) item.color = o.color;
+      if (o.button === true) item.button = true;
+      items.push(item);
+    }
+    surface.pages.push({ name: text_(page?.name, 40) || String(surface.pages.length + 1), items });
+  }
+  if (!surface.pages.length) surface.pages.push({ name: "1", items: [] });
+  return surface;
+}
+
+// ---- Addresses that last
+
+/** The names of things, by their DESCRIPTION, asked once each while one goes through many addresses. */
+export class Names {
+  #live; #known = new Map(); #lists = new Map();
+  constructor(live) { this.#live = live; }
+
+  of(address) {
+    if (!this.#known.has(address)) this.#known.set(address, this.#live.description(address).catch(() => undefined));
+    return this.#known.get(address);
+  }
+
+  /** [[number, name]] of the numbered things of a container. Some count from 0, some from 1. */
+  in(container) {
+    if (!this.#lists.has(container)) this.#lists.set(container, this.#all(container));
+    return this.#lists.get(container);
+  }
+
+  async #all(container) {
+    const found = [];
+    for (let from = 0; ; from += 8) {
+      const some = await Promise.all(Array.from({ length: 8 }, (_, i) => this.of(`${container}/${from + i}`)));
+      some.forEach((name, i) => { if (name !== undefined) found.push([from + i, name]); });
+      if (some.at(-1) === undefined) return found;
+    }
+  }
+}
+
+/** The name of each numbered thing an address goes through: {place in the address: name}. */
+export async function namesIn(address, names) {
+  const parts = address.split("/"), found = {};
+  await Promise.all(parts.map(async (part, i) => {
+    const name = /^\d+$/.test(part) ? await names.of(parts.slice(0, i + 1).join("/")) : undefined;
+    if (name !== undefined) found[i] = name;
+  }));
+  return found;
+}
+
+/**
+ * Where a control's address is now: {address, names}, or undefined if what it was bound to is not there.
+ * `renamed`: a thing that still has its number while its name is nowhere else has been renamed; to use while
+ * a set stays open. In a set that was just opened, it is something else, and the control stays unbound.
+ */
+export async function find({ address, names: kept }, names, renamed = false) {
+  const parts = address.split("/"), now = {};
+  for (const [at, name] of Object.entries(kept ?? {}).map(([i, name]) => [Number(i), name]).sort(([a], [b]) => a - b)) {
+    const container = parts.slice(0, at).join("/"), here = await names.of(`${container}/${parts[at]}`);
+    now[at] = name;
+    if (here === name) continue;
+    const number = Number(parts[at]), same = (await names.in(container)).filter(([, other]) => other === name)
+      .sort(([a], [b]) => Math.abs(a - number) - Math.abs(b - number));
+    if (same.length) parts[at] = String(same[0][0]);
+    else if (renamed && here !== undefined) now[at] = here;
+    else return undefined;
+  }
+  return { address: parts.join("/"), names: now };
+}

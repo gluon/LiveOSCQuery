@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 Julien Bayle
+     SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Surface</title>
+<link rel="stylesheet" href="surface.css">
+<script type="module" src="surface.js"></script>
+</head>
+<body>
+<header>
+  <div id="mode" role="group" aria-label="Mode"><button id="play" aria-pressed="true">Play</button><button id="edit" aria-pressed="false">Edit</button></div>
+  <button id="grab" aria-pressed="false" hidden>Grab from Live</button>
+  <nav id="pages" aria-label="Pages"></nav>
+  <span id="title"></span>
+  <button id="undo" hidden>Undo edit</button>
+</header>
+<main id="main">
+  <aside id="panel" hidden>
+    <div id="tabs"><button id="tabAdd" aria-pressed="true">Add</button><button id="tabSurfaces" aria-pressed="false">Surfaces</button></div>
+    <section id="chosen" hidden>
+      <input id="itemName" aria-label="Name of the control" maxlength="200">
+      <p id="itemAddress"></p>
+      <div id="colors" role="group" aria-label="Colour"></div>
+      <div class="row"><button id="itemCopy">Duplicate</button><button id="itemDelete">Delete</button></div>
+    </section>
+    <section id="adding">
+      <div class="row"><button id="back" aria-label="Back" hidden>&#9664;</button><span id="where"></span><button id="all" hidden>Add all</button></div>
+      <input id="filter" type="search" placeholder="Filter, or an /address" aria-label="Filter the list, or type an address" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <ul id="list"></ul>
+    </section>
+    <section id="surfaces" hidden>
+      <input id="surfaceName" aria-label="Name of the surface" maxlength="200">
+      <div class="row"><button id="surfaceNew">New</button><button id="surfaceCopy">Duplicate</button><button id="surfaceDelete">Delete</button></div>
+      <div class="row"><button id="export">Save as a file</button><button id="import">Open a file</button></div>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <ul id="saved"></ul>
+    </section>
+  </aside>
+  <div id="page"></div>
+</main>
+<p id="message" role="status">connecting</p>
+</body>
+</html>
