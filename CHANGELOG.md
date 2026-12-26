@@ -48,14 +48,14 @@ Every notable change of LiveOSCQuery. Format:
   Live, a JSON array of half steps, followed. Up to now it answered 404.
 
 - `/live/surfaces`: the surfaces of `web/surface.html`, kept in the set with
-  `Song.set_data`, a JSON object as text, read only by a `GET` of the address;
-  each write is sent to the other clients. `web/surface.js` keeps the surfaces
-  there when the device has it, so that a surface made on the computer is on
-  the tablet, and in the browser otherwise. `tests/test_surfaces_in_set.py`.
-- The app is one app with a bar at the top of every page: Grid, Mixer, Device,
-  Surfaces and Tablet, at `/app/grid`, `/app/mixer`, `/app/device`,
-  `/app/surfaces` and `/app/tablet`. `/app/` opens Grid the first time, then
-  the mode used last in that browser. A surface is edited in Surfaces only.
+  `Song.set_data`, whole, blocks included, a JSON object as text, read only by
+  a `GET` of the address; each write is sent to the other clients.
+  `web/surface.js` keeps the surfaces there when the device has it, so that a
+  surface made on the computer is on the tablet, and in the browser otherwise.
+  `tests/test_surfaces_in_set.py`.
+- The app is the surface: `/app/` opens `web/surface.html`, on the computer as
+  on a tablet, with its blocks (`web/blocks.js`, served). The button Tablet in
+  its top bar opens `/app/tablet`.
 
 ### Changed
 
@@ -84,12 +84,8 @@ Every notable change of LiveOSCQuery. Format:
   containers, link-local) are left out. On Windows, where the Python of Live
   reads addresses without their interface's name, the address of the default
   route is kept alone.
-- The grid, the mixer and the device page are files of `web/`, served by the
-  script in the app, with no script or style written in them, and the old
-  addresses under `examples/web/` lead there. The mixer is written on
-  `web/oscquery.js`.
-- The grid and `examples/python/mutate_clip.py` take the scale from
-  `/live/scale_intervals`: neither holds a table of scales any more.
+- The grid, the steps block and `examples/python/mutate_clip.py` take the
+  scale from `/live/scale_intervals`: none holds a table of scales any more.
   `mutate_clip.py` uses a minor scale when the scale is off.
 
 ### Fixed

@@ -57,7 +57,7 @@ before the event, so an address always gives the value of what it names now.
   as an `<input>` does.
 - **A fader sends many writes.** One per image is enough: keep the last value
   and write it in a `requestAnimationFrame`, as
-  [the web mixer](mixer.js) does.
+  [the web mixer](../examples/web/mixer.html) does.
 - **First values are asked on the WebSocket** (`<address>?VALUE&FULL_PATH`), which
   is much faster than HTTP when there are many. A device that does not answer
   there is read over HTTP.
@@ -71,9 +71,8 @@ before the event, so an address always gives the value of what it names now.
 ## A surface of one's own
 
 [`surface.html`](surface.html) is a page to compose: take what you want from a
-set, place it, play it. The script serves it, as the Surfaces mode of the app,
-at `/app/surfaces`; to change it and try it, serve the repository from its
-root, then open it:
+set, place it, play it. The script serves it as its app, at `/app/`; to change
+it and try it, serve the repository from its root, then open it:
 
 ```bash
 python3 -m http.server 8000
@@ -98,8 +97,9 @@ that computer, on a tablet.
   least twice as many cells high as wide.
 - It is saved at each change, in the set, at `/live/surfaces`: every browser that
   opens the set has the same surfaces, and a change made in one is in the others
-  at once (when two write at the same time, the last one wins). Live writes them
-  in the file when it saves the set. The page says where they are kept, under
+  at once (when two write at the same time, the last one wins), blocks included.
+  Live writes them in the file when it saves the set; a change of surface alone
+  may not count for Live as a change of the set. The page says where they are kept, under
   the list. With a device that has no `/live/surfaces` (a script older than
   0.3.0, another device), each browser keeps its own, and the surface comes back
   with the set it was made for. **Surfaces** makes a new one, holds several, and writes one to a
@@ -188,7 +188,7 @@ how each one looks, and what a touch does.
 | `pads.show(column, row, look)` | the whole look of a pad: `color` (`"#rrggbb"`), `level` (how lit, 0 to 1), `text`, `progress` (a bar, 0 to 1), `blink`, `label` (for screen readers), `disabled` |
 
 Columns count from the left and rows from the top, from 0. `--beat`, in CSS, is
-the time of a blink. [The grid page](grid.html) is made of it.
+the time of a blink. [The grid page](../examples/web/grid.html) is made of it.
 
 ## Does the connection hold?
 
