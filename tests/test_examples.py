@@ -26,6 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from device import Device  # noqa: E402
 from test_schema import ROOT, Set  # noqa: E402
 
+import fake_set  # noqa: E402
+
 from app.main import App  # noqa: E402
 
 EXAMPLES = os.path.join(ROOT, "examples")
@@ -61,8 +63,8 @@ class Host:
 class Served:
     """The app on the fake set, ticked every 10 ms by a thread, as Live does."""
 
-    def __init__(self, http_port=7120, osc_port=7121):
-        self.song = Set().song
+    def __init__(self, http_port=7120, osc_port=7121, song=None):
+        self.song = song or Set().song
         for i, track in enumerate(self.song.tracks):
             track.__dict__.update(color=0x5B7F8C + i * 0x180000, output_meter_level=0.25)
         self.folder = tempfile.TemporaryDirectory()
@@ -182,6 +184,87 @@ class Examples(unittest.TestCase):
                 script = next(t for t in texts if t.startswith("js ")).split()
                 self.assertTrue(os.path.isfile(os.path.join(EXAMPLES, "max", script[1])))
                 self.assertIn(f"udpreceive {script[2]}", texts)
+
+
+@unittest.skipIf(taken(), "port 7120 or 7121 is taken: Live runs with LiveOSCQuery")
+class MutateClip(unittest.TestCase):
+    """python/mutate_clip.py on the set of tools/fake_set.py, whose clip plays:
+    its position moves as Live's would, at 480 BPM, a loop of 4 beats in 0.5 s."""
+
+    TEMPO = 480.0
+
+    def setUp(self):
+        song = fake_set.song()
+        song.__dict__.update(_tempo=self.TEMPO, scale_mode=True, root_note=2, scale_name="Dorian")
+        self.clip = song.view.detail_clip
+        self.clip.__dict__.update(loop_start=0.0, loop_end=4.0, looping=True, is_playing=True, playing_position=0.0)
+        self.writes, began = [], time.monotonic()
+        add = self.clip.add_new_notes
+
+        def seen(specs):
+            specs = list(specs)
+            self.writes.append((self.clip.playing_position, specs))
+            return add(specs)
+
+        self.clip.__dict__["add_new_notes"] = seen
+        self.served = Served(song=song)
+        self.addCleanup(self.served.close)
+        original = self.served.app.tick
+
+        def tick():
+            self.clip.__dict__["playing_position"] = (time.monotonic() - began) * self.TEMPO / 60 % 4
+            original()
+
+        self.served.app.tick = tick
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            try:
+                urllib.request.urlopen("http://127.0.0.1:7120/live/tempo?VALUE", timeout=2).close()
+                return
+            except OSError:
+                time.sleep(0.05)
+        raise AssertionError("the app does not answer")
+
+    def run_it(self, *arguments):
+        return subprocess.run([sys.executable, os.path.join(EXAMPLES, "python", "mutate_clip.py"), *arguments],
+                              capture_output=True, text=True, timeout=60)
+
+    def test_the_clip_changes_in_the_scale_of_the_set_before_its_loop_starts_again(self):
+        done = self.run_it("--seed", "7", "--times", "4", "--every", "1", "--home", "4")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("16 steps, D Dorian, seed 7", done.stdout)
+        self.assertIn("5 Undo in Live", done.stdout)
+        self.assertEqual(len(self.writes), 5)                               # the first pattern, four changes
+        self.assertEqual(self.served.song.undo_steps, 5)
+        as_text = [json.dumps([vars(n) for n in specs]) for _, specs in self.writes]
+        self.assertEqual(as_text[4], as_text[0])                            # home
+        self.assertGreater(len(set(as_text)), 2)
+        for position, specs in self.writes:
+            for n in specs:
+                self.assertIn((n.pitch - 2) % 12, (0, 2, 3, 5, 7, 9, 10))
+                self.assertGreaterEqual(n.start_time, 0)
+                self.assertLessEqual(n.start_time + n.duration, 4.0)
+        for position, _ in self.writes[1:]:                                 # 0.2 s is 1.6 beats at this tempo
+            self.assertGreater(position, 2.0)
+
+    def test_the_same_seed_gives_the_same_music(self):
+        drawn = [[line for line in self.run_it("--seed", "3", "--times", "2", "--every", "1", "--pitches", "36", "42")
+                  .stdout.splitlines() if line[:7].strip() in ("first", "1", "2")] for _ in range(2)]
+        self.assertEqual(len(drawn[0]), 3)
+        self.assertEqual(drawn[0], drawn[1])
+        self.assertLessEqual({n.pitch for _, specs in self.writes for n in specs}, {36, 42})
+
+    def test_what_cannot_be_done_is_said(self):
+        with self.served.lock:
+            self.clip.loop_end = 64.0
+        done = self.run_it()
+        self.assertEqual((done.returncode, self.writes), (1, []))
+        self.assertIn("64 beats long", done.stderr)
+        with self.served.lock:
+            self.served.song.view.detail_clip = None
+        done = self.run_it()
+        self.assertEqual((done.returncode, self.writes), (1, []))
+        self.assertIn("no MIDI clip is open", done.stderr)
 
 
 class SelectedDevice(unittest.TestCase):

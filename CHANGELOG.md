@@ -16,6 +16,8 @@ Every notable change of LiveOSCQuery. Format:
 - `docs/web-app.md`: the scope of a control app served by the script.
 - `examples/web/device.html`: the device selected in Live as a page of controls
   for a tablet, with `web/oscquery.js`.
+- `examples/python/mutate_clip.py`: writes a pattern in the MIDI clip open in
+  Live, then changes it while it plays.
 - `examples/README.md`: a diagram of what each example sends, how a patch hears
   Live over plain OSC, and pictures of the mixer and of two Max patches.
 
