@@ -10,7 +10,8 @@
  *     const live = new OSCQuery("localhost:7120");
  *     document.body.append(new Tile(live, "/tracks/1/volume").element);
  *
- * It fills the place its parent gives it. See README.md, in this folder.
+ * It fills the place its parent gives it, and the shape of that place makes a
+ * value a dial, or a fader where it is tall. See README.md, in this folder.
  */
 export class Tile {
   #device; #address; #look; #stops = []; #ended = false;
@@ -130,10 +131,29 @@ export class Tile {
     };
   }
 
+  /** The dial, drawn once; returns what turns it. Its arc goes from `middle`, 0 to 1, to the value, over 270 degrees. */
+  #dial(middle) {
+    const draw = (name, attributes, parent) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+      return parent.appendChild(node);
+    };
+    const svg = draw("svg", { viewBox: "0 0 100 100", class: "dial", "aria-hidden": "true" }, this.element);
+    const ring = { cx: 50, cy: 50, r: 42, pathLength: 360, transform: "rotate(135 50 50)" };
+    draw("circle", { ...ring, class: "track", "stroke-dasharray": "270 360" }, svg);
+    const arc = draw("circle", { ...ring, class: "arc" }, svg), hand = draw("line", { x1: 50, y1: 34, x2: 50, y2: 8, class: "hand" }, svg);
+    return (at, shown) => {
+      svg.style.display = shown ? "" : "none";
+      arc.setAttribute("stroke-dasharray", `${Math.abs(at - middle) * 270} 360`);
+      arc.setAttribute("stroke-dashoffset", -Math.min(at, middle) * 270);
+      hand.setAttribute("transform", `rotate(${at * 270 - 135} 50 50)`);
+    };
+  }
+
   #value() {
     const { low, high, steps, start, begin, end, disabled, text } = this.#look, element = this.element;
-    const bounded = high > low, middle = low < 0 && high > 0 ? -low / (high - low) : 0;     // a pan, a gain: filled from its zero
-    const digits = steps ? 0 : high - low >= 100 ? 0 : high - low >= 10 ? 1 : 2;
+    const bounded = high > low, middle = low < 0 && Math.abs(low + high) < (high - low) / 100 ? 0.5 : 0;     // a pan: filled from its centre
+    const dial = this.#dial(middle), digits = steps ? 0 : high - low >= 100 ? 0 : high - low >= 10 ? 1 : 2;
     this.#role("slider");
     if (bounded) Object.assign(element, { ariaValueMin: low, ariaValueMax: high });
     this.#show = value => {
@@ -143,6 +163,7 @@ export class Tile {
       this._mark.hidden = !bounded;
       this._fill.style.bottom = `${Math.min(at, middle) * 100}%`;
       this._fill.style.height = `${Math.abs(at - middle) * 100}%`;
+      dial(at, bounded);
       element.ariaValueNow = this.#now;
       if (!text) this._value.textContent = typeof value === "number" ? this.#now.toFixed(digits) : String(value ?? "");
     };
@@ -200,7 +221,35 @@ function style() {
     .tile > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
     .tile:focus-visible, .tile.choice:focus-within { outline: 2px solid #f0efec; outline-offset: -2px; }
     .tile.off { opacity: .4; }
-    .tile { container-type: inline-size; }
+    .tile { container-type: size; }
+    .tile > .dial { position: absolute; pointer-events: none; overflow: visible; }
+    .dial > * { fill: none; stroke-width: 9; stroke: #35353b; }
+    .dial > .arc { stroke: var(--color, #9b9a97); }
+    .dial > .hand { stroke: #f0efec; stroke-width: 7; }
+    /* a dial, or a fader where the place is tall; its parent may say which, by the class as-dial or as-fader */
+    .tile > .fill, .tile > .mark, .as-fader > .tile > .dial { display: none; }
+    .as-fader > .tile > .fill, .as-fader > .tile > .mark { display: block; }
+    @container (aspect-ratio < 1/2) {
+      :not(.as-dial) > .tile > .dial { display: none; }
+      :not(.as-dial) > .tile > .fill, :not(.as-dial) > .tile > .mark { display: block; }
+    }
+    /* cqw and cqh measure the inside of the padding. The dial is between the name and the value... */
+    .tile > .dial { --size: min(100cqh - 64px, 100cqw + 4px); width: var(--size); height: var(--size); left: calc(50% - var(--size) / 2); top: calc(50% - var(--size) / 2 + 6px); }
+    @container (max-height: 110px) {
+      :not(.as-fader) > .tile:has(> .dial) > .name > small { display: none; }
+      .tile > .dial { --size: min(100cqh - 34px, 100cqw + 4px); top: calc(50% - var(--size) / 2 + 2px); }
+    }
+    /* ...and beside them where the place is wide */
+    @container (aspect-ratio > 13/10) {
+      .tile > .dial { --size: min(100cqh, 40cqw); left: auto; right: 10px; top: calc(50% - var(--size) / 2); }
+      :not(.as-fader) > .tile:has(> .dial) > :is(.name, .value) { max-width: calc(100cqw + 4px - min(100cqh, 40cqw)); }
+      :not(.as-fader) > .tile:has(> .dial) > .name > small { display: block; }
+    }
+    @container (aspect-ratio > 13/10) and (max-width: 140px) {
+      .tile > .dial { --size: min(100cqh, 32cqw); }
+      :not(.as-fader) > .tile:has(> .dial) > :is(.name, .value) { max-width: calc(100cqw + 4px - min(100cqh, 32cqw)); }
+      .tile:has(> .dial) > .value { font-size: 14px !important; }
+    }
     @container (max-width: 110px) { .tile > .value { font-size: 14px; } }
     @container (max-width: 72px) { .tile > .value { font-size: 12px; margin-right: -14px; } .tile > .name { font-size: 11px; margin-right: -14px; } }
     .tile.hit { animation: tile-hit .3s ease-out; }

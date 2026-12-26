@@ -25,7 +25,8 @@ Every notable change of LiveOSCQuery. Format:
   OSCQuery device. It is saved at each change, and finds its tracks, devices and
   parameters again by name.
 - `web/tile.js`: any OSCQuery address as a control for touch screens, after
-  what the device says of it. `web/live.js`: what the pages know of Live.
+  what the device says of it: a dial, a fader where its place is tall, a switch,
+  a list or a button. `web/live.js`: what the pages know of Live.
 - `examples/web/grid.html`: launch clips and scenes, and draw the steps of the
   MIDI clip open in Live, on such a grid, under eight parameters of the device
   selected in Live.
