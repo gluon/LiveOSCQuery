@@ -39,6 +39,9 @@ class Host:
         with open(self.log_path, "a", encoding="utf-8") as f:
             f.write(line + "\n")
 
+    def show(self, message):
+        self.log(f"status bar: {message}")
+
     def song(self):
         return self._song
 

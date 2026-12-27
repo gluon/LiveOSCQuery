@@ -16,7 +16,7 @@ header button { flex: none; }
 #grab[aria-pressed=true] { background: #ff5a36; color: #000; }
 #pages { display: flex; gap: 4px; }
 #transport { flex: none; display: flex; gap: 4px; align-items: center; }
-#tablet { flex: none; display: flex; align-items: center; min-height: 44px; padding: 0 12px; background: #1d1d21; color: #f0efec;
+#tablet { flex: none; display: flex; white-space: nowrap; align-items: center; min-height: 44px; padding: 0 12px; background: #1d1d21; color: #f0efec;
           text-decoration: none; touch-action: manipulation; }
 #tablet[hidden] { display: none; }
 #tempo { width: 76px; padding: 0 4px; text-align: center; font-variant-numeric: tabular-nums; cursor: ns-resize; touch-action: pan-x; }

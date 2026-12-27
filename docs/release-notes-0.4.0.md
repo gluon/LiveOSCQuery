@@ -30,6 +30,8 @@ and is kept.
   or several.
 - In the app, the name of a track selects it in Live, in Clips and in the Mixer,
   and the tempo is dragged or typed in the bar.
+- **Open the app.html**, in the folder, opens the app with a double click, and
+  Live's status bar gives its address when the script starts.
 - **TouchDesigner**: one file builds a component from TouchDesigner's own OSC
   operators. Live's values come out as CHOP channels, and channels go in to move
   Live. Nothing goes in the set
@@ -44,7 +46,8 @@ and is kept.
 - In the app, a page is there at once: the others are drawn ahead, and listen to
   nothing while they are not shown.
 - **Edit a clip**, that was Open, says what it waits for, and goes to Steps.
-- The page **Tablet** shows one QR code and three steps.
+- The button **Phone / Tablet**, that was Tablet, shows one QR code and three
+  steps.
 - On a phone held upright, the tempo, Undo and Play are in sight.
 - In the app, a cross deletes a control, a page or a surface.
 - An app installed on an iPhone or an iPad (`capacitor://localhost`) is

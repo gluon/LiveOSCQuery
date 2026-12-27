@@ -46,6 +46,7 @@ from .settings import DEFAULTS, VERSION
 NAME = DEFAULTS["name"]
 HTTP_PORT, OSC_PORT = DEFAULTS["http_port"], DEFAULTS["osc_port"]
 RETRY = 2.0                 # seconds between two attempts to open the ports
+TELL = 3.0          # seconds after the server started before the status bar gives the app's address: Live writes there while it opens a set
 SAMPLES = 4096
 PUMP_MS = 5                 # interval of the pump's Live.Base.Timer; it fires at most about 100 times a second
 PUMP_NAP = 0.0002           # seconds the pump lets the other threads have the GIL
@@ -100,6 +101,7 @@ class App:
         self.started = time.perf_counter()
         self._retry_at = 0.0
         self._start_failures = 0
+        self._tell_at = None        # when to say the app's address in Live's status bar
         self._last_tick = None
         self.tick_periods = collections.deque(maxlen=SAMPLES)
         self.tick_durations = collections.deque(maxlen=SAMPLES)
@@ -133,6 +135,9 @@ class App:
         self.logs.drain()
         if self.server.owner is None and start >= self._retry_at:
             self._start()
+        if self._tell_at is not None and start >= self._tell_at:
+            self._tell_at = None
+            self.host.show(f"{self.server.name}: open http://localhost:{self.server.http_port}{webapp.PREFIX}/ in a browser")
         self.live.tick()
         self.commands.poll()
         self.logs.drain()
@@ -211,6 +216,9 @@ class App:
         self.log(f"serving {self.server.name}: HTTP and WebSocket on port {self.server.http_port}, "
                  f"OSC over UDP on port {self.server.osc_port}, started in "
                  f"{(time.perf_counter() - start) * 1000:.0f} ms")
+        if self.server.app is not None:
+            self.log(f"app: http://localhost:{self.server.http_port}{webapp.PREFIX}/")
+            self._tell_at = time.perf_counter() + TELL
 
     # -- measurements ----------------------------------------------------------
 

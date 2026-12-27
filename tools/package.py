@@ -34,6 +34,7 @@ FOLDER = "LiveOSCQuery"
 
 KEEP = [
     r"__init__\.py",
+    r"Open the app\.html",                  # a double click opens the app in the browser
     r"app/[^/]+\.(py|json)",
     r"app/without_ctypes/ifaddr/[^/]+\.py",  # ifaddr for a Python without ctypes
     r"LICENSE\.md", r"THIRD-PARTY\.md", r"README\.md", r"CHANGELOG\.md",

@@ -44,7 +44,7 @@ Python, and every package the script needs is in its folder.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/install-dark.png">
-  <img src="docs/img/install.png" width="760" alt="The install in seven steps: download the zip, unzip it to one folder named LiveOSCQuery, quit Live, move the folder into ~/Music/Ableton/User Library/Remote Scripts, start Live and pick LiveOSCQuery as a Control Surface, allow incoming connections if macOS asks, and check that localhost:7120/?HOST_INFO answers.">
+  <img src="docs/img/install.png" width="760" alt="The install in seven steps: download the zip, unzip it to one folder named LiveOSCQuery, quit Live, move the folder into ~/Music/Ableton/User Library/Remote Scripts, start Live and pick LiveOSCQuery as a Control Surface, allow incoming connections if macOS asks, and open the app at localhost:7120/app/.">
 </picture>
 
 1. **Download** `LiveOSCQuery-<version>.zip` from the
@@ -53,8 +53,8 @@ Python, and every package the script needs is in its folder.
    `python3 tools/package.py`, which writes `dist/LiveOSCQuery-<version>.zip`
    ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), A release).
 2. **Unzip it** (double-click it in the Finder). It holds one folder,
-   `LiveOSCQuery`, with `__init__.py`, `app`, `vendor`, `docs` (this
-   README's images), `LICENSE.md`, `THIRD-PARTY.md`, `README.md` and
+   `LiveOSCQuery`, with `__init__.py`, `Open the app.html`, `app`, `web`,
+   `vendor`, `docs` (this README's images), `LICENSE.md`, `THIRD-PARTY.md`, `README.md` and
    `CHANGELOG.md` inside. Keep
    the folder whole and keep its name: `vendor` holds the packages the
    script needs, which Live's Python does not ship.
@@ -85,7 +85,14 @@ Python, and every package the script needs is in its folder.
    serves. Allow it, or no other machine reaches Live; programs on the same
    Mac work either way. The answer is kept in System Settings, Network,
    Firewall, Options, under Ableton Live.
-7. **Check that it works.** In the Terminal:
+7. **Open the app.** Double-click `Open the app.html` in the `LiveOSCQuery`
+   folder, or go to <http://localhost:7120/app/> in a browser. The clips of
+   your set are there: it works. Keep that page in your bookmarks. Its
+   button **Phone / Tablet** shows a QR code that opens the same on a phone or
+   a tablet. Live's status bar gives the address too, a few seconds after
+   the script starts.
+
+   Without the app, from the Terminal:
 
    ```bash
    curl -s "http://localhost:7120/?HOST_INFO"
@@ -118,6 +125,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
 LiveOSCQuery: LiveOSCQuery 0.4.0
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
+LiveOSCQuery: app: http://localhost:7120/app/
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
 ```
@@ -176,7 +184,7 @@ ctypes`. The interfaces are then named after their address.
    ask whether Live may communicate on networks. Allow it for the networks
    you use, or no other machine reaches Live; programs on the same PC work
    either way.
-6. **Check that it works.** In PowerShell:
+6. **Open the app**, as in step 7 above. Without it, from PowerShell:
 
    ```powershell
    curl.exe -s "http://localhost:7120/?HOST_INFO"
@@ -272,7 +280,7 @@ the clips and scenes, the steps of the MIDI clip open in Live, the mixer and
 the device selected in Live, as blocks, beside any control taken from the
 set. **Edit** changes them: add, move, size, take away.
 
-<img src="docs/img/app.png" width="800" alt="The app on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Tablet.">
+<img src="docs/img/app.png" width="800" alt="The app on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Phone / Tablet.">
 
 The name of a track, above its clips or on its strip of the mixer, selects it
 in Live, and the dials follow. The tempo in the bar is dragged up and down, or
@@ -288,7 +296,7 @@ It fits a phone too:
 
 <img src="docs/img/app-phone.png" width="720" alt="Three pages on a phone held upright: Clips with three tracks and their scenes, Mixer with five tracks, Device with dials two by two.">
 
-The button **Tablet**, in the bar at the top, opens `/app/tablet`. On the
+The button **Phone / Tablet**, in the bar at the top, opens `/app/tablet`. On the
 computer that runs Live, it shows the address to open on a phone or a tablet
 and its QR code, by the device's name
 (`http://liveoscquery-<computer>.local:7120/app/`); under "It does not open?",

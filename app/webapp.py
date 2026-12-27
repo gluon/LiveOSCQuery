@@ -19,7 +19,7 @@ come first, as for every request.
 
 The app is the surface, web/surface.html, served at /app/ (PAGES): its
 pages hold the clips, the steps, the mixer and the device (web/blocks.js).
-The button Tablet in its top bar opens /app/tablet, written here at each
+The button Phone / Tablet in its top bar opens /app/tablet, written here at each
 request.
 
 Tablet, opened on this computer (localhost, 127.0.0.1, [::1]), shows the

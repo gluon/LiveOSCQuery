@@ -24,6 +24,9 @@ Every notable change of LiveOSCQuery. Format:
 - The app: the name of a track, above its clips and on its strip of the mixer,
   selects it in Live; the one selected is lit, and the block Device follows.
 - The app: the tempo in the bar is dragged up and down, or typed.
+- `Open the app.html`, in the script's folder: a double click opens the app in
+  the browser. Live's status bar gives its address 3 s after the script
+  starts, and the log too.
 
 ### Changed
 
@@ -34,8 +37,8 @@ Every notable change of LiveOSCQuery. Format:
   time, and takes 7 ms and none.
 - The app: **Edit a clip** in Clips, that was Open, says that it waits for a
   clip, says it when the slot is empty, and goes to the page that has Steps.
-- The page Tablet: one QR code and what to do with it; the addresses by number
-  are under "It does not open?".
+- The button Tablet is **Phone / Tablet**, and its page has one QR code and what
+  to do with it; the addresses by number are under "It does not open?".
 - The app on a phone held upright: Undo, the tempo and Play are beside Play and
   Edit, the pages under them.
 - `web/oscquery.js`: `get()` reads on the WebSocket when it is connected.

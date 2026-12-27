@@ -82,7 +82,7 @@ python3 -m http.server 8000
 <http://localhost:8000/web/surface.html>, or, on a tablet or a phone of the same
 network, `http://<address of that computer>:8000/web/surface.html`.
 
-<img src="../docs/img/app.png" width="800" alt="The surface on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Tablet.">
+<img src="../docs/img/app.png" width="800" alt="The surface on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Phone / Tablet.">
 
 - The first time, it is ready to play on: pages for the **Clips**, the **Steps**
   of the clip open in Live, the **Mixer** and the **Device** selected in Live.

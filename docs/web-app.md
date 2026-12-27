@@ -5,7 +5,7 @@ Status: decided by Julien Bayle on 2026-12-25, but for the app's name.
 **What 0.3.0 serves.** The app is the surface, `web/surface.html`, at `/app/`,
 on the computer as on a tablet: its pages hold the clips, the steps, the mixer
 and the device as blocks (`web/blocks.js`), and it is changed in its Edit mode.
-The button Tablet in its top bar opens `/app/tablet`, the addresses to open on
+The button Phone / Tablet in its top bar opens `/app/tablet`, the addresses to open on
 a tablet and their QR codes, the `.local` name first, then the addresses of
 the local network, virtual interfaces left out. The surfaces are kept in the
 set, at `/live/surfaces`, blocks included. The pages of `examples/web/` stay

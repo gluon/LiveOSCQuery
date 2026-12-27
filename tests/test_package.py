@@ -19,7 +19,7 @@ import package  # noqa: E402
 
 FOLDER = package.FOLDER + "/"
 
-NEEDED = ["__init__.py", "app/__init__.py", "app/main.py", "app/settings.py", "app/lom_table.json",
+NEEDED = ["__init__.py", "Open the app.html", "app/__init__.py", "app/main.py", "app/settings.py", "app/lom_table.json",
           "LICENSE.md", "THIRD-PARTY.md", "README.md", "CHANGELOG.md",
           "vendor/prism-oscquery/LICENSE", "vendor/prism-oscquery/src/prism_oscquery/__init__.py",
           "vendor/websockets/LICENSE", "vendor/zeroconf/COPYING", "vendor/ifaddr/LICENSE.txt",
@@ -41,7 +41,7 @@ class Selection(unittest.TestCase):
 
     def test_nothing_of_development_is_in(self):
         tops = {p.split("/")[0] for p in self.files}
-        self.assertEqual(tops, {"__init__.py", "app", "vendor", "docs", "web", "LICENSE.md", "THIRD-PARTY.md",
+        self.assertEqual(tops, {"__init__.py", "Open the app.html", "app", "vendor", "docs", "web", "LICENSE.md", "THIRD-PARTY.md",
                                 "README.md", "CHANGELOG.md"})
         self.assertEqual([p for p in self.files if p.startswith("web/")], sorted(package.app_files()),
                          "of web/, the app's files only: not check.html, not README.md")
