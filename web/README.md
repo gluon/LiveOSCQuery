@@ -104,7 +104,12 @@ network, `http://<address of that computer>:8000/web/surface.html`.
   range, from and to, in %: from 100 to 0 goes the other way. A switch or a list
   changes on the way. The macro shows where its first value is, and follows it. A
   move of all is one Undo in Live.
-- A cross deletes: a control, a page, or what is in a macro, which **Undo edit**
+- **XY pad** is for one finger: left to right moves what is on X, upwards what is
+  on Y. It is filled as a macro is, the first thing on X, the second on Y, and
+  each can change axis with its button **X** or **Y**; several can share one. The
+  point goes under the finger as soon as it touches, unlike a fader, that waits for
+  a move, and stays where the finger leaves it.
+- A cross deletes: a control, a page, or what is in a macro or a pad, which **Undo edit**
   brings back; a surface in the list, at a second press.
 - Drag a control to move it, its corner to size it: a value is a dial, and a fader when it is at
   least twice as many cells high as wide.
@@ -141,6 +146,7 @@ from its tree.
 | [`browse.js`](browse.js) | what a device has to offer, one list at a time |
 | [`blocks.js`](blocks.js) | the clips, the steps, the device and the mixer of Live |
 | [`macro.js`](macro.js) | one control that moves several addresses |
+| [`xy.js`](xy.js) | a pad for one finger, with several addresses on each axis |
 | [`surface.js`](surface.js) | the page itself |
 
 ## An address as a control

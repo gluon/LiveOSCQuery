@@ -37,7 +37,7 @@ main { flex: 1; min-height: 0; display: flex; gap: 4px; padding: 0 4px 4px; }
   .block.device > .bar > button { flex: 1; height: auto; min-height: 0; }
 }
 .editing .item { cursor: grab; }
-.editing .item > .tile, .editing .item > .block { pointer-events: none; }
+.editing .item > .tile, .editing .item > .block, .editing .item > .xy { pointer-events: none; }
 .item.chosen { outline: 2px solid #f0efec; z-index: 1; }
 .item.moving { opacity: .75; z-index: 2; cursor: grabbing; }
 .item > .size { display: none; position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; cursor: nwse-resize;
@@ -68,6 +68,7 @@ main { flex: 1; min-height: 0; display: flex; gap: 4px; padding: 0 4px 4px; }
 #targets input { min-height: 32px; padding: 0 4px; color: #f0efec; text-align: center; font-size: 16px; appearance: textfield; -moz-appearance: textfield; }
 #targets input::-webkit-inner-spin-button { display: none; }
 #panel #targets li > button { flex: none; }
+#panel #targets li > .axis { min-width: 36px; padding: 0; background: #35353b; color: #f0efec; font-weight: 600; text-align: center; }
 #colors { display: flex; gap: 4px; }
 #colors button { flex: 1; min-width: 0; min-height: 32px; padding: 0; font-size: 11px; }
 #colors button[aria-pressed=true] { outline: 2px solid #f0efec; outline-offset: -2px; }

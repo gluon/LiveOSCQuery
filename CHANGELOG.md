@@ -17,6 +17,8 @@ Every notable change of LiveOSCQuery. Format:
 - `docs/coming-from-tdableton.md`: the components of TDAbleton and
   LiveOSCQuery's addresses side by side, and what it does that LiveOSCQuery
   does not.
+- The app: **XY pad**, one finger on two axes, each of which moves one address or
+  several, as a macro does (`web/xy.js`).
 
 ### Changed
 
