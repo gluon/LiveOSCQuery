@@ -1,7 +1,8 @@
 # LiveOSCQuery
 
 LiveOSCQuery lets other programs see and control an Ableton Live set: Max,
-Chataigne, ossia score, VDMX, a Python script, a web browser, or any tool that speaks
+TouchDesigner, Chataigne, ossia score, VDMX, a Python script, a web browser, or
+any tool that speaks
 [OSCQuery](https://github.com/Vidvox/OSCQueryProposal). OSC is a simple
 message format many creative tools use to send values to each other, such as
 `/live/tempo 128`. OSCQuery adds what plain OSC lacks. A program finds Live
@@ -238,7 +239,7 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-it-works-dark.png">
-  <img src="docs/img/how-it-works.png" width="880" alt="Inside Ableton Live, the LiveOSCQuery script reads and writes your set, and its OSCQuery server listens on ports 7120 and 7121. Clients such as Max, Chataigne, ossia score, a web browser or any OSCQuery client read the tree over HTTP, get live changes over a WebSocket, and write over OSC. The server announces itself over mDNS, so clients find it by its name, LiveOSCQuery, with no address to type.">
+  <img src="docs/img/how-it-works.png" width="880" alt="Inside Ableton Live, the LiveOSCQuery script reads and writes your set, and its OSCQuery server listens on ports 7120 and 7121. Clients such as Max, TouchDesigner, Chataigne, ossia score, a web browser or any OSCQuery client read the tree over HTTP, get live changes over a WebSocket, and write over OSC. The server announces itself over mDNS, so clients find it by its name, LiveOSCQuery, with no address to type.">
 </picture>
 
 - **One component.** The server runs inside Live, in the control surface
@@ -804,7 +805,8 @@ oscsend 127.0.0.1 7121 /live/tracks/0/clip_slots/0/duplicate_clip_to s /live/tra
 
 Coming from AbletonOSC: its addresses and LiveOSCQuery's side by side, and
 what it does that LiveOSCQuery does not, in
-[docs/coming-from-abletonosc.md](docs/coming-from-abletonosc.md).
+[docs/coming-from-abletonosc.md](docs/coming-from-abletonosc.md). The same for
+TDAbleton, in [docs/coming-from-tdableton.md](docs/coming-from-tdableton.md).
 
 Extensions of this project, declared in `HOST_INFO`: `UDP_LISTEN`, a
 subscription over UDP with `/oscquery/listen` and `/oscquery/ignore` on the

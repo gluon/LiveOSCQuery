@@ -11,6 +11,12 @@ Every notable change of LiveOSCQuery. Format:
 - The app: **Macro**, one control that moves several, each over its own part of
   its range, in either direction; one Undo in Live for a move of all
   (`web/macro.js`).
+- `examples/touchdesigner`: Ableton Live in TouchDesigner, a component made of
+  its own OSC operators, with nothing to add to the set. Live's values come out
+  as CHOP channels, and channels go in to move Live.
+- `docs/coming-from-tdableton.md`: the components of TDAbleton and
+  LiveOSCQuery's addresses side by side, and what it does that LiveOSCQuery
+  does not.
 
 ### Changed
 
