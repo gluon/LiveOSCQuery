@@ -836,7 +836,7 @@ says in one line that Live 12.0 is too old.
   an Android one and an iPhone: two clips launched with two fingers, two
   dials moved at once, notes drawn in Steps, and the app back after the
   phone's screen was locked. A surface changed alone, the set closed without
-  saving and opened again: the browser's copy came back. Three browsers
+  saving and opened again: the browser's copy came back. Three browser tabs
   loading the app at once changed Live's CPU from 7.5 % to 7.8 % on average.
 - The release archive installs and loads; each setting of `settings.json` is
   read.

@@ -76,7 +76,7 @@ Nothing to install on the tablet.
   the browser's copy came back, and the page said so. A surface changed with
   the tempo, then Cmd-S: the set opened again with no browser open gave that
   surface back.
-- Three browsers loading the app at once while a clip played: Live's CPU
+- Three browser tabs loading the app at once while a clip played: Live's CPU
   from 7.5 % to 7.8 % on average, Live's tick at 1.7 ms (95th percentile).
 - The unit tests, outside Live.
 
