@@ -36,7 +36,9 @@ LIVE = "/live"                     # where the object model is served
 SILENCE = -70.0                    # dB: the floor Live reports at a fader's minimum; a write at or below it silences
 GUID_KEY = "liveoscquery.guid"     # the key of Track.set_data
 NOTHING = object()                 # a write that changes nothing (/transport/stop false)
-TOLERANCE = 1e-4                   # in the schema's units: a value read back this close to the one written is it
+TOLERANCE = 6e-4                   # in the schema's units: a value read back this close to the one written is it;
+                                   # over half of Live's step in dB, with float32's error: Live holds -22.053
+                                   # for -22.05351 written
 
 
 # -- conversions ---------------------------------------------------------------

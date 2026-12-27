@@ -18,6 +18,22 @@ Every notable change of LiveOSCQuery. Format:
   page, a surface in the list, that asks once more. A page that is not empty
   can be deleted, and Undo edit brings it back.
 
+### Fixed
+
+- A gesture written by a client reaches the other listeners: each value Live
+  holds is sent to them, even while a newer write of the same address is on
+  its way. Measured in Live, 60 writes a second: the listeners received 2 to
+  6 values a second with 0.3.0, 49.8 to 56.2 now (`docs/checks/fader.md`).
+  The client that writes still receives none of its own values, so its fader
+  does not go back; two clients writing one address follow the same rule,
+  each for its own writes. A UDP subscriber that writes receives each value
+  back, as before, now about 50 a second during a drag.
+- The writer of a volume in dB no longer receives its own values: Live holds
+  it to the thousandth, and the difference was taken for a bound.
+- While clients write, the pump releases the GIL for 0.6 ms instead of 0.2:
+  sending every value takes the server longer, and without it Live held 36
+  to 41 of 60 writes a second; 50 to 56 with it.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

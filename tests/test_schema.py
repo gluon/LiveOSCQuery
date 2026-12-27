@@ -748,9 +748,12 @@ class Conversions(unittest.TestCase):
 
     def test_close_is_for_floats_only(self):
         self.assertTrue(schema.close(-6.00001, -6.0))
+        self.assertTrue(schema.close(-29.437999725341797, -29.438127517700195))   # Live's dB, to the thousandth
         self.assertFalse(schema.close(-6.01, -6.0))
+        self.assertFalse(schema.close(-6.001, -6.0))
         self.assertFalse(schema.close(True, False))
-        self.assertTrue(math.isclose(schema.TOLERANCE, 1e-4))
+        self.assertTrue(schema.close(-22.052999496459961, -22.053510665893555))   # 0.00051 apart
+        self.assertTrue(math.isclose(schema.TOLERANCE, 6e-4))
 
 
 if __name__ == "__main__":

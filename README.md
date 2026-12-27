@@ -599,7 +599,9 @@ oscdump 9000        # the volume now, then each change (oscsend and oscdump come
 - **Its own writes come back to it.** A value written over UDP carries no
   client: the device cannot tell it comes from the subscriber, and sends the
   subscriber the value Live holds after its write, as to every other
-  listener. A WebSocket client gets no such echo.
+  listener: during a drag, each value Live holds, about 50 a second for 60
+  written ([docs/checks/fader.md](docs/checks/fader.md)). A WebSocket client
+  gets no such echo.
 - **One Live listener**, as for the WebSocket clients: a property listened
   to by a WebSocket client and by two UDP subscribers has one listener in
   Live, removed when the last of them stops or its subscription expires, or
@@ -757,7 +759,7 @@ Linux has no Live.
 
 Against the OSCQuery proposal at `e3d8e3b` (line numbers of its `README.md`):
 
-- l. 149, echo: a client does not receive the value Live reports for its own write. It receives the value Live holds only when that value differs from what it wrote (a bound, a refusal), whether it listens or not. Every other listening client receives every change. The proposal sends a written value to every listening client, the writer included. This is the core's own rule since prism-oscquery 0.5.0 (`applied()`), no longer written here.
+- l. 149, echo: a client does not receive the value Live reports for its own write. It receives the value Live holds only when that value differs from what it wrote (a bound, a refusal), for its last write of that address, whether it listens or not. Every other listening client receives every change, during a gesture too. The proposal sends a written value to every listening client, the writer included. This is the core's own rule since prism-oscquery 0.5.0 (`applied()`), no longer written here.
 - l. 158 to 167: followed. A structure change gives one `PATH_REMOVED`, `PATH_RENAMED` or `PATH_ADDED` per container, not per method, then one `PATH_CHANGED` with the highest common path of the batch (l. 160). The core's `ATTRIBUTES_CHANGED` after `PATH_ADDED` is not sent for these containers.
 - l. 96 to 101: Live functions are methods with `ACCESS` 2 and no `VALUE`; `?VALUE` on them is 204. A function without required argument has `TYPE` `I`; one with required arguments has the `TYPE` of their values. Writing calls it.
 - l. 103: numbers have a `RANGE` only where Live gives one (a device parameter's value, the song's tempo, a scene's tempo). A `RANGE` says what a client may write, and a write is bounded to it; a value Live reports is published as Live reports it, even outside the range (a scene with no tempo of its own reads -1). A string Live takes only certain values of carries them as `RANGE` `VALS` (`scale_name`), when the object model table was built in the Live that is running.
