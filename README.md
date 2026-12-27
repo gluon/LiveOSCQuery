@@ -744,7 +744,12 @@ round of polling 139,758 properties of that set took 9.1 s.
 | Ableton Live | 12.4.16 (its Python 3.11.6). The figures above were measured in it, on 0.5.3; those of 0.4.0, in `docs/`, in 12.4.6 |
 | macOS | 15.7.7, Apple M1 Max |
 | Clients | a Python client, the bundled prism-oscquery: the figures above come from its 0.5.3 client, those of 0.4.0 in `docs/` from its 0.4.0 client. The OSCQuery Inspector: found, connected and worked, by hand, 2026-11-17. A Max client with the `ossia` objects, on 0.5.3, 2026-11-22: found by name, connected, listened to `/tempo`, wrote it and followed a change made in Live, in a run with nobody in Max; not checked on the load set ([docs/checks/max.md](docs/checks/max.md)) |
+| Chataigne | 1.10.4, on 0.3.0 in Live 12.4.16, 2026-12-27: found by name, connected by the address typed (`127.0.0.1`, port 7120), took the OSC port 7121 from `HOST_INFO` by itself, read the whole tree, wrote `/tracks/1/volume` (-20, Live showed -20.0 dB) and followed it, through `LISTEN`, when it was moved in Live (-6, then 0). It connected again by itself after another set was opened |
+| ossia score | 3.9.1, on 0.3.0 in Live 12.4.16, 2026-12-27: found by name in its Add device list. With the host it fills, `http://127.0.0.1:7120`, it read the tree and wrote `/tracks/1/volume` (-20, Live showed -20.0 dB), but kept no WebSocket and did not follow a change made in Live. With the host typed as `ws://127.0.0.1:7120`, it kept a WebSocket, listened to the addresses open in its Device Explorer and followed the volume when it was moved in Live (-6, then 0) |
+| VDMX | VDMX5 1.0.14, on 0.3.0 in Live 12.4.16, 2026-12-27: found by name in its OSCQuery Browser, read the tree and wrote `/tracks/1/volume` with the browser's slider (Live showed -45.556 dB). It did not follow: the browser sends no `LISTEN`, and its slider stayed put when the volume was moved in Live. A VDMX control bound to the address was not tried |
 | Windows | Ableton Live 12.4.17 (its Python 3.11.6), 0.1.3, 2026-12-24: loaded, served, found by name and read and written from a Mac of the same network ([docs/checks/windows.md](docs/checks/windows.md)) |
+
+For Chataigne, ossia score and VDMX, the volume was moved in Live through its API, not by hand on the fader, and each app was driven through its own interface on a copy of a set.
 
 Linux has no Live.
 
