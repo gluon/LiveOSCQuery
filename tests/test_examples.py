@@ -12,6 +12,7 @@ addresses are checked, against the tree served.
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -265,8 +266,8 @@ class MutateClip(unittest.TestCase):
         RackDevice.__qualname__, DrumPad.__qualname__ = "RackDevice", "DrumPad"
         track = self.served.song.tracks[0]
         rack = RackDevice(track, "Drum Rack")
-        pads = [DrumPad(rack, note=36, name="Kick", chains=[]), DrumPad(rack, note=37, name="C#1", chains=[]),
-                DrumPad(rack, note=42, name="Hat", chains=[])]
+        pads = [DrumPad(rack, note=36, name="Kick", chains=[]), DrumPad(rack, note=37, name="C\u266f1", chains=[]),
+                DrumPad(rack, note=38, name="D1", chains=[]), DrumPad(rack, note=42, name="Hat", chains=[])]   # empty pads as Live names them
         rack.__dict__.update(can_have_drum_pads=True, has_drum_pads=True, drum_pads=pads)
         with self.served.lock:
             track.devices = [rack]
@@ -287,6 +288,39 @@ class MutateClip(unittest.TestCase):
         done = self.run_it()
         self.assertEqual((done.returncode, self.writes), (1, []))
         self.assertIn("no MIDI clip is open", done.stderr)
+
+
+class EmptyDrumPads(unittest.TestCase):
+    """An empty pad of a Drum Rack has its note's name, as Live writes it: C\u266f-2
+    with the sharp sign (Live 12.4.16), not C#-2. Such a pad is not one that
+    holds something, in web/live.js as in examples/python/mutate_clip.py."""
+
+    PADS = {1: "C\u266f-2", 2: "D-2", 36: "Kick", 37: "C\u266f1", 38: "D1", 42: "Hat", 49: "Crash \u266f"}
+
+    def test_mutate_clip(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mutate_clip", os.path.join(EXAMPLES, "python", "mutate_clip.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.named_pads(self.PADS), {36: "Kick", 42: "Hat", 49: "Crash \u266f"})
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
+    def test_web_live_js(self):
+        code = """
+            const { drumPads } = await import(process.argv[1]);
+            const pads = JSON.parse(process.argv[2]);
+            const value = v => ({ VALUE: [v] });
+            const live = {
+              get: async address => address.endsWith("/devices/0/can_have_drum_pads") ? true : undefined,
+              node: async () => ({ CONTENTS: Object.fromEntries(Object.entries(pads).map(([note, name], i) =>
+                [i, { CONTENTS: { note: value(Number(note)), name: value(name) } }])) }),
+            };
+            console.log(JSON.stringify([...await drumPads(live, "/live/tracks/0")]));
+        """
+        done = subprocess.run(["node", "--input-type=module", "-e", code, "file://" + os.path.join(ROOT, "web", "live.js"),
+                               json.dumps(self.PADS)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [[36, "Kick"], [42, "Hat"], [49, "Crash \u266f"]])
 
 
 class SelectedDevice(unittest.TestCase):

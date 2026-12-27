@@ -66,7 +66,8 @@ export async function drumPads(live, track) {
     if (!can) continue;
     const pads = Object.values((await live.node(`${at}/drum_pads`).catch(() => undefined))?.CONTENTS ?? {})
       .map(pad => [value(pad, "note"), value(pad, "name")]);
-    return new Map(pads.filter(([note, name]) => name && name !== noteName(note)).sort(([a], [b]) => a - b));   // an empty pad has its note's name
+    // an empty pad has its note's name, as Live writes it: C♯-2, with the sharp sign
+    return new Map(pads.filter(([note, name]) => name && name.replace(/♯/g, "#") !== noteName(note)).sort(([a], [b]) => a - b));
   }
   return new Map();
 }
