@@ -12,6 +12,12 @@ Every notable change of LiveOSCQuery. Format:
   its range, in either direction; one Undo in Live for a move of all
   (`web/macro.js`).
 
+### Changed
+
+- The app: a cross deletes, wherever something can be deleted: a control, a
+  page, a surface in the list, that asks once more. A page that is not empty
+  can be deleted, and Undo edit brings it back.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

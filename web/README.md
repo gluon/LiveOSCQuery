@@ -98,11 +98,14 @@ network, `http://<address of that computer>:8000/web/surface.html`.
   **Open** then a clip opens it in Live, and in Steps. An empty pad does what
   Live's empty slot does, so it **records if the track is armed**.
 - **Grab from Live**: each parameter you click in Live comes to the surface.
-- **Macro** is one control for several: add it, and while it is chosen what you
-  add from the list, or grab from Live, goes in it. Each has its own part of its
+- **Macro** is one control for several. Add one, or press **Make a macro** on a
+  control: while it is chosen, the list says "Adding to Macro", and what you add
+  or grab from Live goes in it, until **Done**. Each has its own part of its
   range, from and to, in %: from 100 to 0 goes the other way. A switch or a list
   changes on the way. The macro shows where its first value is, and follows it. A
   move of all is one Undo in Live.
+- A cross deletes: a control, a page, or what is in a macro, which **Undo edit**
+  brings back; a surface in the list, at a second press.
 - Drag a control to move it, its corner to size it: a value is a dial, and a fader when it is at
   least twice as many cells high as wide.
 - It is saved at each change, in the set, at `/live/surfaces`: every browser that

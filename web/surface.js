@@ -11,7 +11,7 @@ import { deviceHost, lookOf, parameterAt } from "./live.js";
 import { BLOCKS } from "./blocks.js";
 import { browse, colorOf, everything } from "./browse.js";
 import { Macro, movable } from "./macro.js";
-import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, fromSet, namesIn, parse, ready } from "./layout.js";
+import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, fromSet, macro, namesIn, parse, ready } from "./layout.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
@@ -125,6 +125,20 @@ function open(next, { keep = true } = {}) {
   draw();
 }
 
+/** A cross that deletes: at once where "Undo edit" brings it back, else at a second press. */
+function cross(label, act, twice = false) {
+  const button = make("button", "cross", "\u00d7");
+  button.ariaLabel = `Delete ${label}`;
+  let timer;
+  button.onclick = () => {
+    if (!twice || timer) { clearTimeout(timer); return act(); }
+    button.textContent = "Sure?";
+    button.classList.add("sure");
+    timer = setTimeout(() => { timer = undefined; button.textContent = "\u00d7"; button.classList.remove("sure"); }, 3000);
+  };
+  return button;
+}
+
 // ---- The page: each control where it is, bound to its address in the set as it is now
 
 let draws = 0, strict = true;               // strict: this set was just opened, see find() in layout.js
@@ -161,12 +175,19 @@ async function draw() {
     }
     if (shown.has(item) && shown.get(item).key !== key) drop(item);
     if (!shown.has(item)) {
-      const element = make("div", "item"), tile = item.block ? new BLOCKS[item.block](live) : item.macro ? new Macro(live, targets, look) : at && new Tile(live, at.address, look);
+      const element = make("div", "item"), tile = item.block ? new BLOCKS[item.block](live) : item.macro ? item.macro.length ? new Macro(live, targets, look) : null : at && new Tile(live, at.address, look);
       element.item = item;
-      element.append(tile ? tile.element : make("div", "lost", item.name));
-      if (!tile) element.firstChild.append(make("small", "", `not in this set: ${item.source || item.address}`));
+      if (item.macro) element.classList.add("macro");
+      if (tile) element.append(tile.element);
+      else if (item.macro) {
+        element.append(make("div", "empty", "Put controls in it: + in the list, or Grab from Live."));
+        element.firstChild.prepend(make("b", "", item.name));
+      } else {
+        element.append(make("div", "lost", item.name));
+        element.firstChild.append(make("small", "", `not in this set: ${item.source || item.address}`));
+      }
       if (look?.color) element.style.setProperty("--color", look.color);
-      element.append(make("div", "size"));
+      element.append(cross(item.name, () => { choose(item); remove(); }), make("div", "size"));
       $("page").append(element);
       shown.set(item, { element, tile, key });
     }
@@ -189,7 +210,7 @@ async function bind(item, names, renamed) {
     }));
     const there = targets.filter(({ look }) => movable(look)), all = targets.length;
     const color = item.color ?? (there[0] && await colorOf(live, there[0].address));
-    const source = !all ? "empty: choose it in Edit" : there.length < all ? `${there.length} of ${all} in this set` : `${all} control${all > 1 ? "s" : ""}`;
+    const source = there.length < all ? `${there.length} of ${all} in this set` : `${all} control${all > 1 ? "s" : ""}`;
     return { at: { address: "" }, targets, look: { name: item.name, source, color } };
   }
   const at = await find(item, names, renamed).catch(() => undefined);
@@ -226,11 +247,13 @@ function header() {
     more.ariaLabel = "Add a page";
     more.onclick = () => { change(() => { page = surface.pages.push({ name: String(surface.pages.length + 1), items: [] }) - 1; chosen = null; }); inspect(); };
     $("pages").append(more);
-    if (surface.pages.length > 1 && !surface.pages[page].items.length) {
-      const less = make("button", "", "\u2212");
-      less.ariaLabel = "Remove this empty page";
-      less.onclick = () => change(() => { surface.pages.splice(page, 1); page = Math.max(0, page - 1); });
-      $("pages").append(less);
+    if (surface.pages.length > 1) {
+      const { name, items } = surface.pages[page];
+      $("pages").children[page].after(cross(`the page ${name}`, () => {
+        change(() => { surface.pages.splice(page, 1); page = Math.max(0, page - 1); chosen = null; });
+        inspect();
+        if (items.length) say(`Page ${name} deleted. Undo edit brings it back.`);
+      }));
     }
   }
   $("pages").hidden = !editing && surface.pages.length < 2;
@@ -239,7 +262,7 @@ function header() {
 // ---- Placing: drag a control to move it, its corner to size it
 
 $("page").addEventListener("pointerdown", event => {
-  if (!editing || event.button) return;
+  if (!editing || event.button || event.target.classList.contains("cross")) return;
   const element = event.target.closest(".item"), item = element?.item;
   choose(item ?? null);
   if (!item) return;
@@ -287,17 +310,21 @@ function choose(item) {
 }
 
 function inspect() {
+  const into = chosen?.macro;
   $("chosen").hidden = !chosen;
+  $("into").hidden = !into;
+  $("adding").classList.toggle("into", !!into);
+  $("grab").textContent = into ? "Grab into macro" : "Grab from Live";
+  if (into) $("intoName").textContent = `Adding to ${chosen.name}`;
   if (!chosen) return;
   $("itemName").value = chosen.name;
-  $("itemAddress").textContent = chosen.address ?? (chosen.macro ? "What you add now goes in this macro: + in the list, or Grab from Live." : "a part of Live");
+  $("itemAddress").textContent = chosen.address ?? (into ? into.length ? "Moves these together, each from and to a part of its range." : "One control that moves several." : "a part of Live");
+  $("itemMacro").hidden = !chosen.address || !!chosen.button;
   $("targets").hidden = !chosen.macro;
   $("targets").replaceChildren(...(chosen.macro ?? []).map(target => {
-    const li = make("li"), name = make("span", "", target.name), less = make("button", "", "\u2212");
+    const li = make("li"), name = make("span", "", target.name);
     name.title = target.source;
     name.append(make("small", "", target.source));
-    less.ariaLabel = `Take ${target.name} out`;
-    less.onclick = () => { change(() => { chosen.macro = chosen.macro.filter(one => one !== target); }); inspect(); mark(); };
     li.append(name, ...["from", "to"].map((end, i) => {
       const input = Object.assign(make("input"), { type: "number", min: 0, max: 100, step: 1, value: Math.round(target[end] * 100), inputMode: "numeric" });
       input.ariaLabel = `${target.name}, ${end}, %`;
@@ -309,7 +336,7 @@ function inspect() {
       const cell = make("label", "", i ? "to %" : "from %");
       cell.append(input);
       return cell;
-    }), less);
+    }), cross(target.name, () => { change(() => { chosen.macro = chosen.macro.filter(one => one !== target); }); inspect(); mark(); }));
     return li;
   }));
   $("colors").hidden = !!chosen.block;
@@ -327,8 +354,21 @@ const remove = () => {
   change(() => { surface.pages[page].items = surface.pages[page].items.filter(item => item !== chosen); chosen = null; });
   inspect();
 };
-$("itemName").onchange = () => change(() => { chosen.name = $("itemName").value; });
-$("itemDelete").onclick = remove;
+$("itemName").onchange = () => { change(() => { chosen.name = $("itemName").value; }); inspect(); };
+$("intoDone").onclick = () => { grab(false); say(""); choose(null); };
+$("itemMacro").onclick = async () => {     // the control becomes a macro that holds it
+  const item = chosen, { address, names, name, source, x, y } = item;
+  if (!movable(await whatIs(address))) return say(`${name} has no range: a macro cannot move it.`);
+  change(() => {
+    const items = surface.pages[page].items, bigger = { x, y, w: Math.max(2, item.w), h: Math.max(2, item.h) };
+    const made = { ...macro(), macro: [{ address, names, name, source, from: 0, to: 1 }], x, y, w: item.w, h: item.h, ...(fits(items, bigger, item) ? bigger : {}) };
+    if (item.color) made.color = item.color;
+    items[items.indexOf(item)] = made;
+    chosen = made;
+  });
+  inspect();
+  mark();
+};
 $("itemCopy").onclick = () => {
   const twin = structuredClone(chosen);
   change(() => { page = add(surface, page, twin); chosen = surface.pages[page].items.at(-1); });
@@ -349,6 +389,7 @@ async function take(items) {
   change(() => { for (const item of taken) page = add(surface, page, item); });
   if (taken[0].macro) choose(surface.pages[page].items.at(-1));
   mark();
+  if (taken[0].macro) return say("Now put controls in it: + in the list, or Grab from Live.");
   say(taken.length === 1 ? `${taken[0].name} added` : `${taken.length} controls added`);
 }
 
@@ -393,6 +434,7 @@ function rows(waiting = "") {
       plus.ariaLabel = `Add ${entry.label}`;
       plus.onclick = () => take([entry.item]);
       li.address = entry.item.address;      // none for a block, that can be there twice
+      if (li.address && !entry.item.button) li.dataset.value = "";
       li.append(plus);
     }
     return li;
@@ -453,7 +495,7 @@ function surfaces() {
     const li = make("li"), button = make("button", "", name);
     button.ariaPressed = id === surface.id;
     button.onclick = () => { const next = store.load(id); if (next) open(next); surfaces(); inspect(); };
-    li.append(button);
+    li.append(button, cross(name, () => forget(id), true));
     return li;
   }));
 }
@@ -477,16 +519,12 @@ async function start(kind, name) {
   return next;
 }
 $("surfaceCopy").onclick = () => { open(copy(surface, `${surface.name} copy`)); surfaces(); inspect(); };
-let sure = 0;
-$("surfaceDelete").onclick = () => {        // twice, for it cannot be undone
-  if (performance.now() - sure > 3000) { sure = performance.now(); return say(`Press Delete again to delete ${surface.name}.`); }
-  sure = 0;
-  say("");
-  store.forget(surface.id);
-  open(store.list.map(({ id }) => store.load(id)).find(Boolean) ?? ready(isLive ? "all" : "empty", "Surface"));
+function forget(id) {
+  store.forget(id);
+  if (id === surface.id) open(store.list.map(({ id }) => store.load(id)).find(Boolean) ?? ready(isLive ? "all" : "empty", "Surface"));
   surfaces();
   inspect();
-};
+}
 $("export").onclick = () => {
   const link = make("a"), url = URL.createObjectURL(new Blob([JSON.stringify(surface, null, 1)], { type: "application/json" }));
   link.href = url;
@@ -522,6 +560,7 @@ $("play").onclick = () => { if (editing) edit(false); };
 $("edit").onclick = () => { if (!editing) edit(true); };
 $("undo").onclick = () => {
   if (!history.length) return;
+  say("");
   surface = JSON.parse(history.pop());
   page = Math.min(page, surface.pages.length - 1);
   chosen = null;
