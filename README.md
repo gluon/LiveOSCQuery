@@ -16,7 +16,7 @@ On a tablet or a phone, open the [app](#the-app) the script serves: clips,
 steps, mixer and device, on pages you arrange. Or start from an
 [example](examples/README.md): web pages, patches for Max, Python scripts.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.2.0,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.3.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
@@ -109,7 +109,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.2.0
+LiveOSCQuery: LiveOSCQuery 0.3.0
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
@@ -135,7 +135,8 @@ OSCQuery Inspector connected to a Live on Windows
 ([docs/checks/windows.md](docs/checks/windows.md)). 0.2.0
 loads and serves there too (2026-12-25): LISTEN over UDP answers and follows,
 and writes over UDP still arrive after a client that listened closed. Its
-other changes were tried in Live on macOS only.
+other changes were tried in Live on macOS only. The app of 0.3.0 was not
+tried on Windows.
 
 Live's Python on Windows has no `ctypes`, which the bundled `ifaddr` needs
 to list the network interfaces, and up to 0.1.2 the script did not start
@@ -802,7 +803,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
+LiveOSCQuery 0.3.0 was released on 2026-12-27: it serves an app for a
+tablet or a phone, under `/app/`, with its surfaces kept in the set, and
+publishes the scale chosen in Live. 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
 clients with no WebSocket, a MIDI clip's notes, the selection as addresses, a
 parameter's text, Live objects given as arguments by their address
 ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to try each change in
@@ -829,6 +832,12 @@ says in one line that Live 12.0 is too old.
   given a Live object by its address, on macOS
   ([docs/checks/0.2.0.md](docs/checks/0.2.0.md)). The three patches for Max
   with its own objects, in both directions.
+- With 0.3.0, the app in Live on macOS, on the computer and on two phones,
+  an Android one and an iPhone: two clips launched with two fingers, two
+  dials moved at once, notes drawn in Steps, and the app back after the
+  phone's screen was locked. A surface changed alone, the set closed without
+  saving and opened again: the browser's copy came back. Three browsers
+  loading the app at once changed Live's CPU from 7.5 % to 7.8 % on average.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
@@ -844,16 +853,18 @@ says in one line that Live 12.0 is too old.
 **What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
 Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
 the `ossia` package; Ableton Live 12.4.17 on Windows, with clients on a Mac
-of the same network. About 340 unit tests run outside Live, against a
+of the same network. About 430 unit tests run outside Live, against a
 stand-in for it. The figures of [Performance](#performance) were measured
 in Live.
 
 **What is not tested, or does not pass yet**:
 
 - Windows: not yet checked there: a value changed in Live received by a client
-  over the WebSocket, `settings.json`, and the OSCQuery Inspector connected
+  over the WebSocket, `settings.json`, the OSCQuery Inspector connected
   to a Live on Windows
-  ([docs/checks/windows.md](docs/checks/windows.md)). Linux has no Live.
+  ([docs/checks/windows.md](docs/checks/windows.md)), and the app of 0.3.0.
+  Linux has no Live.
+- The app on a tablet for 30 minutes without a break: not tried.
 - TouchDesigner: not checked by hand. From another machine, only a Mac
   reading and writing a Live on Windows over HTTP and OSC is checked.
 - A large set: the whole tree of a set of 1.35 million leaves is read in
