@@ -175,8 +175,11 @@ the tempo written over OSC. Still to check there:
   Live: opening another set asks nothing, Cmd-S leaves the file as it was,
   and the surfaces are lost at close. A surface changed in a browser came
   back from that browser's copy when the set was opened again, and the page
-  said so. That the surfaces are in the file after a save with a change
-  Live counts is not proven in Live.
+  said so. A surface changed with the tempo, then Cmd-S: Live wrote the
+  file, and with every page of the app closed and the set opened again,
+  `/live/surfaces` read with curl gave that surface, its last page
+  included. So the surfaces are in the file when the set is saved after a
+  change Live counts.
 
 ## Under `/live`, beside Live's properties
 
@@ -192,4 +195,4 @@ give objects. They are read, written and followed through Live's own API.
 | `<parameter>/value_text` | read only: the value as Live shows it, `1.20 kHz`; read only by a `GET` of this address; follows the value. From `DeviceParameter.str_for_value(value)` |
 | `<parameter>/value_items` | read only, on a quantized parameter: the names of its values, a JSON array; read only by a `GET` of this address. From `DeviceParameter.value_items` |
 | `/live/scale_intervals`, `<clip>/scale_intervals` | read only: the scale of the set, or of the clip, as Live gives it, a JSON array of half steps from the root, `[0, 2, 4, 5, 7, 9, 11]` for Major; read with the tree, follows Live's own listener. From `Song.scale_intervals`, `Clip.scale_intervals` (Live 12), a list of whole numbers no leaf of one type holds |
-| `/live/surfaces` | the surfaces of `web/surface.html`, kept in the set: a JSON object as text, `""` when the set holds none; read only by a `GET` of this address, never with the tree; written whole, refused unless it is `""` or a JSON object of at most 512 KiB; each write is sent to the other clients that listen. From `Song.get_data()` and `Song.set_data()` under the key `liveoscquery.surfaces`. Live does not count a write of it alone as a change of the set: Cmd-S writes nothing, and the set closes without a question |
+| `/live/surfaces` | the surfaces of `web/surface.html`, kept in the set: a JSON object as text, `""` when the set holds none; read only by a `GET` of this address, never with the tree; written whole, refused unless it is `""` or a JSON object of at most 512 KiB; each write is sent to the other clients that listen. From `Song.get_data()` and `Song.set_data()` under the key `liveoscquery.surfaces`. Live does not count a write of it alone as a change of the set: Cmd-S writes nothing, and the set closes without a question. Saved with a change Live counts, the surfaces are in the file |
