@@ -4,6 +4,20 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The app: **Macro**, one control that moves several, each over its own part of
+  its range, in either direction; one Undo in Live for a move of all
+  (`web/macro.js`).
+
+### Changed
+
+- The app: a cross deletes, wherever something can be deleted: a control, a
+  page, a surface in the list, that asks once more. A page that is not empty
+  can be deleted, and Undo edit brings it back.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

@@ -60,10 +60,31 @@ main { flex: 1; min-height: 0; display: flex; gap: 4px; padding: 0 4px 4px; }
 #panel li.done > button:last-child { color: #35c26b; }
 #chosen { flex: none; padding: 4px 0 8px; }
 #itemAddress { margin: 0; padding: 0 4px; font-size: 12px; color: #9b9a97; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+#panel #targets { flex: 0 1 auto; max-height: 30vh; }
+#targets li { align-items: stretch; background: #17171a; }
+#targets span { flex: 1; min-width: 0; padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#targets small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+#targets label { flex: none; width: 48px; padding-top: 3px; background: #1d1d21; color: #9b9a97; font-size: 10px; text-align: center; }
+#targets input { min-height: 32px; padding: 0 4px; color: #f0efec; text-align: center; font-size: 16px; appearance: textfield; -moz-appearance: textfield; }
+#targets input::-webkit-inner-spin-button { display: none; }
+#panel #targets li > button { flex: none; }
 #colors { display: flex; gap: 4px; }
 #colors button { flex: 1; min-width: 0; min-height: 32px; padding: 0; font-size: 11px; }
 #colors button[aria-pressed=true] { outline: 2px solid #f0efec; outline-offset: -2px; }
 #message { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 3; margin: 0; padding: 12px 16px; max-width: 90vw;
            background: #f0efec; color: #000; }
 @media (max-width: 700px) { main { flex-direction: column-reverse; } #panel { width: auto; height: 45%; } }
+/* what is added goes in the macro that is chosen: the same colour on the three */
+#into { flex: none; background: #ff5a36; color: #000; }
+#into span { flex: 1; min-width: 0; padding: 4px 10px; font-weight: 600; }
+#into button { background: #000; color: #f0efec; }
+#adding.into #list li[data-value] > button:last-child { background: #ff5a36; color: #000; }
+#adding.into #list li.done > button:last-child { background: #1d1d21; color: #35c26b; }
+.item.chosen.macro { outline-color: #ff5a36; }
+.item > .empty { padding: 10px; background: #17171a; color: #f0efec; overflow: hidden; font-size: 13px; }
+.item > .empty b { display: block; min-height: 32px; color: #ff5a36; }
+.cross { color: #9b9a97; font-size: 20px; line-height: 1; }
+.cross.sure { min-width: 64px; background: #ff5a36 !important; color: #000 !important; font-size: 14px; }
+.item > .cross { display: none; position: absolute; top: 0; right: 0; z-index: 1; min-width: 36px; min-height: 36px; padding: 0; background: #f0efec; color: #000; cursor: pointer; }
+.editing .item.chosen > .cross { display: block; }
 #kept { margin: 4px 0; color: #9b9a97; font-size: 13px; }
