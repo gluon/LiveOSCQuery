@@ -55,35 +55,46 @@ const store = {
     try { return found && parse(JSON.stringify(found)); } catch { return undefined; }
   },
   save(surface) {
+    surface.at = Math.max(Date.now(), (surface.at ?? 0) + 1);     // later than what it was made from, whatever the clock of each machine
     local.write("sets", { ...local.read("sets", {}), [setName]: surface.id });
-    local.write(`surface.${surface.id}`, surface);      // here too: Live may close without saving the set
-    local.write("surfaces", [{ id: surface.id, name: surface.name }, ...local.read("surfaces", []).filter(({ id }) => id !== surface.id)]);
-    if (!inSet) return;
-    inSet.surfaces = [structuredClone(surface), ...inSet.surfaces.filter(({ id }) => id !== surface.id)];
-    send();
+    if (inSet) {
+      inSet.surfaces = [structuredClone(surface), ...inSet.surfaces.filter(({ id }) => id !== surface.id)];
+      copyHere(surface);
+      return send();
+    }
+    local.write(`surface.${surface.id}`, surface);
+    local.write("surfaces", [{ id: surface.id, name: surface.name }, ...this.list.filter(({ id }) => id !== surface.id)]);
   },
   forget(id) {
+    if (inSet) {
+      inSet.surfaces = inSet.surfaces.filter(one => one.id !== id);
+      return send();
+    }
     local.remove(`surface.${id}`);
-    local.write("surfaces", local.read("surfaces", []).filter(one => one.id !== id));
-    if (!inSet) return;
-    inSet.surfaces = inSet.surfaces.filter(one => one.id !== id);
-    send();
+    local.write("surfaces", this.list.filter(one => one.id !== id));
   },
 };
 
-/** A surface kept in this browser. */
-function stored(id) {
-  try { return parse(JSON.stringify(local.read(`surface.${id}`))); } catch { return undefined; }
+/** What this browser keeps under a key, if it is a surface. */
+function stored(key) {
+  try { return parse(JSON.stringify(local.read(key))); } catch { return undefined; }
 }
 
-/** Another browser changed the set's surfaces: the one shown here follows, unless it is being moved. */
+/**
+ * A copy of the last surface shown, for the file of this set. Live does not count a change of surface alone as a
+ * change of the set, and closes it without a question: the file is then older than what one had on the screen.
+ */
+function copyHere(surface) { if (setFile) local.write(`file.${setFile}`, surface); }
+
+/** Another browser changed the set's surfaces: the one shown here follows, unless it is being moved, or is a later one. */
 function heard(text) {
   if (text === written || !inSet) return;
   written = text;
   inSet = fromSet(text);
   const now = store.load(surface.id);
-  if (now && JSON.stringify(now) !== JSON.stringify(surface) && !document.querySelector(".moving")) {
+  if (now && (now.at ?? 0) >= (surface.at ?? 0) && JSON.stringify(now) !== JSON.stringify(surface) && !document.querySelector(".moving")) {
     surface = now;
+    copyHere(surface);
     page = Math.min(page, surface.pages.length - 1);
     chosen = null;
     draw();
@@ -92,7 +103,7 @@ function heard(text) {
   surfaces();
 }
 
-let isLive = false, setName = "", surface = blank("Surface"), page = 0, editing = false, chosen = null, history = [];
+let isLive = false, setName = "", setFile = "", surface = blank("Surface"), page = 0, editing = false, chosen = null, history = [];
 
 /** One change to the surface: kept, shown, and undone by "Undo edit". */
 function change(what, { bindAgain = true } = {}) {
@@ -462,6 +473,7 @@ $("undo").onclick = () => {
   draw();
   inspect();
   mark();
+  surfaces();
 };
 for (const [tab, section] of [["tabAdd", "adding"], ["tabSurfaces", "surfaces"]]) $(tab).onclick = () => {
   for (const [t, s] of [["tabAdd", "adding"], ["tabSurfaces", "surfaces"]]) { $(t).ariaPressed = t === tab; $(s).hidden = s !== section; }
@@ -472,6 +484,7 @@ let stopSet;
 live.addEventListener("open", async () => { // also when Live opens another set
   say("");
   setName = await live.get("/live/name").catch(() => "") || "";
+  setFile = await live.get("/live/file_path").catch(() => "") || "";
   stopSet?.();
   stopSet = inSet = null;
   if (await live.node(SET).catch(() => undefined)) {
@@ -479,14 +492,21 @@ live.addEventListener("open", async () => { // also when Live opens another set
     inSet = fromSet(written);
     stopSet = live.listen(SET, heard);
   }
+  const mine = inSet && setFile ? stored(`file.${setFile}`) : undefined, theirs = mine && store.load(mine.id);
+  const newer = mine && (theirs ? (mine.at ?? 0) > (theirs.at ?? 0) : !inSet.surfaces.length);
   const last = local.read("sets", {})[setName] ?? store.list[0]?.id;
-  // a surface this browser has while the set has none, made before 0.3.0 or never saved with the set: shown, and kept in the set at its first change
-  const next = last && (store.load(last) ?? (inSet && !inSet.surfaces.length ? stored(last) : undefined));
+  // a surface made for this set before it kept any: shown, and kept in the set at its first change
+  const next = last && (store.load(last) ?? (inSet && !inSet.surfaces.length ? stored(`surface.${last}`) : undefined));
   isLive = await live.get("/live/tempo").catch(() => undefined) !== undefined;
   $("transport").hidden = !isLive;
   strict = true;
   trail = [];
-  if (next && next.id !== surface.id) open(next, { keep: false });
+  if (newer) {
+    open(mine);
+    if (theirs) history = [JSON.stringify(theirs)];
+    header();
+    say("The set was closed before this surface was saved in it: here is the one of this browser." + (theirs ? " Undo edit brings back the one of the set." : ""));
+  } else if (next && next.id !== surface.id) open(next, { keep: false });
   else if (!next && !surface.pages.some(({ items }) => items.length)) open(await start("all", isLive ? "Live" : "Surface"));   // the first time: everything
   else draw();
   if (editing) enter("Set", () => browse(live, new Names(live)));

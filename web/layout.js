@@ -75,6 +75,7 @@ export function parse(text) {
   const text_ = (v, most = 200) => typeof v === "string" ? v.slice(0, most) : undefined;
   const surface = { ...blank(text_(from.name) || "Surface"), pages: [] };
   if (/^[0-9a-f]{16}$/.test(from.id)) surface.id = from.id;
+  if (Number.isSafeInteger(from.at)) surface.at = from.at;        // when it was last changed, ms
   for (const page of from.pages.slice(0, 100)) {
     const items = [];
     for (const o of Array.isArray(page?.items) ? page.items : []) {

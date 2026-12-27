@@ -40,6 +40,8 @@ const read = parse(JSON.stringify({ ...surface, more: 1, pages: [{ name: "x", it
 assert.deepEqual(read.pages, [{ name: "x", items: [{ ...one, x: 0, y: 0, w: 2, h: 1 }] }]);
 assert.equal(read.id, surface.id);
 assert.deepEqual(parse(JSON.stringify(surface)), surface);
+assert.equal(parse(JSON.stringify({ ...surface, at: 1766800000000 })).at, 1766800000000);      // when it was changed: the later one wins
+assert.equal("at" in parse(JSON.stringify({ ...surface, at: "1" })), false);
 for (const bad of ["", "[]", "{}", '{"format":2,"pages":[]}']) assert.throws(() => parse(bad));
 
 // the surfaces that are ready: each page holds what it is given, and a file gives them back
