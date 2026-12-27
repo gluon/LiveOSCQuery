@@ -7,7 +7,8 @@
  *
  *     {format: 1, id, name, pages: [{name, items: [{address, names, name, source, color, button, x, y, w, h}]}]}
  *
- * An item with `block` in place of `address` is a part of Live, see blocks.js.
+ * An item with `block` in place of `address` is a part of Live, see blocks.js. One with `macro`, a list of
+ * {address, names, name, source, from, to}, moves them all, see macro.js.
  *
  * `names` is what makes a surface last. An address counts: /live/tracks/3 is
  * another track once one is added before it. So each control also keeps the
@@ -26,6 +27,9 @@ export const copy = (surface, name) => ({ ...structuredClone(surface), id: id(),
 export const SIZES = { clips: { w: 12, h: 6 }, steps: { w: 12, h: 6 }, device: { w: 12, h: 2 }, mixer: { w: 12, h: 8 } };
 const NAMES = { clips: "Clips", steps: "Steps", device: "Device", mixer: "Mixer" };
 export const block = (kind, place = {}) => ({ block: kind, name: NAMES[kind], ...SIZES[kind], x: 0, y: 0, ...place });
+
+/** A control for several addresses, none yet. */
+export const macro = () => ({ macro: [], name: "Macro", w: 2, h: 2 });
 
 /** Surfaces ready to play on, whatever the set: "grid", "mixer", "all", or "empty". */
 export function ready(kind, name) {
@@ -85,9 +89,17 @@ export function parse(text) {
         items.push({ block: o.block, name: text_(o.name) || NAMES[o.block], ...place });
         continue;
       }
-      if (!text_(o.address, 2000)?.startsWith("/")) continue;
-      const item = { address: text_(o.address, 2000), names: {}, name: text_(o.name) ?? "", source: text_(o.source) ?? "", ...place };
-      for (const [at, name] of Object.entries(o.names ?? {})) if (/^\d+$/.test(at) && typeof name === "string") item.names[at] = name.slice(0, 200);
+      const bound = o => {
+        if (!text_(o?.address, 2000)?.startsWith("/")) return undefined;
+        const names = {};
+        for (const [at, name] of Object.entries(o.names ?? {})) if (/^\d+$/.test(at) && typeof name === "string") names[at] = name.slice(0, 200);
+        return { address: text_(o.address, 2000), names, name: text_(o.name) ?? "", source: text_(o.source) ?? "" };
+      };
+      const part = (value, other) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : other;
+      const item = Array.isArray(o.macro)
+        ? { macro: o.macro.slice(0, 64).map(t => ({ ...bound(t), from: part(t?.from, 0), to: part(t?.to, 1) })).filter(t => t.address), name: text_(o.name) ?? "", ...place }
+        : { ...bound(o), ...place };
+      if (!item.macro && !item.address) continue;
       if (/^#[0-9a-f]{6}$/i.test(o.color)) item.color = o.color;
       if (o.button === true) item.button = true;
       items.push(item);

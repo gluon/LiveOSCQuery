@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 // The tests of web/layout.js and web/browse.js, run by test_surface.py. Prints the addresses browse.js gives.
 import assert from "node:assert/strict";
-import { COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, fromSet, namesIn, parse, ready, spot } from "../web/layout.js";
+import { macro, COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, fromSet, namesIn, parse, ready, spot } from "../web/layout.js";
+import { movable, placeOf, valueAt } from "../web/macro.js";
 import { browse, colorOf, everything } from "../web/browse.js";
 
 // a set as a client sees it: names and values by address
@@ -44,6 +45,23 @@ assert.equal(parse(JSON.stringify({ ...surface, at: 1766800000000 })).at, 176680
 assert.equal("at" in parse(JSON.stringify({ ...surface, at: "1" })), false);
 for (const bad of ["", "[]", "{}", '{"format":2,"pages":[]}']) assert.throws(() => parse(bad));
 
+// a macro: its targets as any control, each with its part of its range
+{
+  const target = { address: "/a", names: { 3: "Bass" }, name: "a", source: "b", from: 1, to: 0.25 }, made = { ...blank("x"), pages: [{ name: "1", items: [{ ...macro(), macro: [target], x: 0, y: 0 }] }] };
+  assert.deepEqual(parse(JSON.stringify(made)), made);
+  const [item] = parse(JSON.stringify({ format: 1, pages: [{ items: [{ macro: [{ address: "/a", from: -3, to: "x" }, { address: "no" }, null], x: 0, y: 0, w: 1, h: 1 }] }] })).pages[0].items;
+  assert.deepEqual(item.macro, [{ address: "/a", names: {}, name: "", source: "", from: 0, to: 1 }]);
+
+  const dial = { look: { low: -10, high: 10 }, from: 0.5, to: 1 }, back = { look: { low: 0, high: 127, steps: true }, from: 1, to: 0 };
+  assert.deepEqual([0, 0.5, 1].map(at => valueAt(dial, at)), [0, 5, 10]);
+  assert.deepEqual([0, 0.5, 1].map(at => valueAt(back, at)), [127, 64, 0]);
+  const list = { look: { choices: ["a", "b", "c"].map((label, i) => ({ label, value: i + 5 })) }, from: 0, to: 1 };
+  assert.deepEqual([0, 0.2, 0.3, 1].map(at => valueAt(list, at)), [5, 5, 6, 7]);
+  for (const one of [dial, back, list]) for (const at of [0, 1]) assert.equal(placeOf(one, valueAt(one, at)), at);
+  assert.equal(placeOf(dial, -10), 0, "below its part");
+  assert.deepEqual([undefined, {}, { low: 0, high: 0 }, { low: 0, high: 1, disabled: true }, { pulse: true, low: 0, high: 1 }, { low: 0, high: 1 }].map(movable), [false, false, false, false, false, true]);
+}
+
 // the surfaces that are ready: each page holds what it is given, and a file gives them back
 for (const kind of ["all", "grid", "mixer", "empty"]) {
   const made = ready(kind, "x");
@@ -83,8 +101,8 @@ assert.equal((await where(s => { s.tracks[1].name = "x"; s.tracks.push(track("Ba
 
 // what a set has to offer
 const live = client(set()), known = new Names(live), top = await browse(live, known), found = new Set();
-assert.deepEqual(top.map(e => e.label), ["Clips", "Steps", "Device", "Mixer", "Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
-const walk = async entries => { for (const e of entries) { if (e.item && !e.item.block) found.add(e.item.address); if (e.open) await walk(await e.open()); } };
+assert.deepEqual(top.map(e => e.label), ["Clips", "Steps", "Device", "Mixer", "Macro", "Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
+const walk = async entries => { for (const e of entries) { if (e.item?.address) found.add(e.item.address); if (e.open) await walk(await e.open()); } };
 await walk(top);
 for (const address of [cutoff, "/live/tracks/0/devices/0/chains/0/devices/0/parameters/1/value", "/live/tracks/0/clip_slots/0/fire", "/live/scenes/1/fire",
                        "/live/master_track/mixer_device/volume/value", "/live/return_tracks/0/mute"]) assert.ok(found.has(address), address);
@@ -95,7 +113,8 @@ assert.equal(await colorOf(live, "/live/tempo"), undefined);
 // any other device, by its tree
 const other = { async get() { return undefined; }, async description() { return undefined; }, async node() { return { CONTENTS: { synth: { CONTENTS: {
   cutoff: { FULL_PATH: "/synth/cutoff", TYPE: "f", ACCESS: 3, DESCRIPTION: "Hz" }, hidden: { FULL_PATH: "/synth/hidden", TYPE: "f", ACCESS: 0 } } } } }; } };
-const [synth] = await browse(other, new Names(other));
+const [anyMacro, synth] = await browse(other, new Names(other));
+assert.deepEqual(anyMacro.item.macro, [], "a macro, for any device");
 assert.deepEqual((await synth.open()).map(e => e.item?.address), ["/synth/cutoff", undefined]);
 
 assert.deepEqual((await everything(other)).map(({ address }) => address), ["/synth/cutoff"]);

@@ -6,10 +6,11 @@
  * saved at each change, and comes back with the set it was made for.
  */
 import { OSCQuery } from "./oscquery.js";
-import { Tile } from "./tile.js";
+import { Tile, lookOfNode } from "./tile.js";
 import { deviceHost, lookOf, parameterAt } from "./live.js";
 import { BLOCKS } from "./blocks.js";
 import { browse, colorOf, everything } from "./browse.js";
+import { Macro, movable } from "./macro.js";
 import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, fromSet, namesIn, parse, ready } from "./layout.js";
 
 const $ = id => document.getElementById(id);
@@ -148,14 +149,19 @@ async function draw() {
   for (const item of [...shown.keys()]) if (!items.includes(item)) drop(item);
   let moved = false;
   items.forEach((item, i) => {
-    const { at, look } = bound[i], key = JSON.stringify([at?.address, look, item.name, item.source]);
-    if (at && !item.block && (at.address !== item.address || JSON.stringify(at.names) !== JSON.stringify(item.names))) {
+    const { at, look, targets } = bound[i], key = JSON.stringify([at?.address, look, item.name, item.source, targets]);
+    targets?.forEach(({ now }, i) => {
+      if (!now || now.address === item.macro[i].address && JSON.stringify(now.names) === JSON.stringify(item.macro[i].names)) return;
+      Object.assign(item.macro[i], now);
+      moved = true;
+    });
+    if (at && !item.block && !item.macro && (at.address !== item.address || JSON.stringify(at.names) !== JSON.stringify(item.names))) {
       Object.assign(item, at);
       moved = true;
     }
     if (shown.has(item) && shown.get(item).key !== key) drop(item);
     if (!shown.has(item)) {
-      const element = make("div", "item"), tile = item.block ? new BLOCKS[item.block](live) : at && new Tile(live, at.address, look);
+      const element = make("div", "item"), tile = item.block ? new BLOCKS[item.block](live) : item.macro ? new Macro(live, targets, look) : at && new Tile(live, at.address, look);
       element.item = item;
       element.append(tile ? tile.element : make("div", "lost", item.name));
       if (!tile) element.firstChild.append(make("small", "", `not in this set: ${item.source || item.address}`));
@@ -176,11 +182,27 @@ async function draw() {
 
 async function bind(item, names, renamed) {
   if (item.block) return { at: { address: item.block } };
+  if (item.macro) {
+    const targets = await Promise.all(item.macro.map(async target => {
+      const now = await find(target, names, renamed).catch(() => undefined);
+      return { now, address: now?.address, look: now && await whatIs(now.address), from: target.from, to: target.to };
+    }));
+    const there = targets.filter(({ look }) => movable(look)), all = targets.length;
+    const color = item.color ?? (there[0] && await colorOf(live, there[0].address));
+    const source = !all ? "empty: choose it in Edit" : there.length < all ? `${there.length} of ${all} in this set` : `${all} control${all > 1 ? "s" : ""}`;
+    return { at: { address: "" }, targets, look: { name: item.name, source, color } };
+  }
   const at = await find(item, names, renamed).catch(() => undefined);
   if (!at) return {};
   const [parameter, color] = await Promise.all([parameterAt(live, at.address), item.color ?? colorOf(live, at.address)]);
   const look = parameter ? await lookOf(live, parameter) : item.button ? { pulse: true, low: 0 } : {};
   return { at, look: { ...look, name: item.name, source: item.source, color } };
+}
+
+/** What a macro has to know of an address. */
+async function whatIs(address) {
+  const parameter = await parameterAt(live, address);
+  return parameter ? lookOf(live, parameter) : lookOfNode(await live.node(address).catch(() => undefined));
 }
 
 function placeOf(element, { x, y, w, h }) {
@@ -261,13 +283,35 @@ function choose(item) {
   chosen = item;
   for (const element of document.querySelectorAll(".item")) element.classList.toggle("chosen", element.item === chosen);
   inspect();
+  mark();
 }
 
 function inspect() {
   $("chosen").hidden = !chosen;
   if (!chosen) return;
   $("itemName").value = chosen.name;
-  $("itemAddress").textContent = chosen.address ?? "a part of Live";
+  $("itemAddress").textContent = chosen.address ?? (chosen.macro ? "What you add now goes in this macro: + in the list, or Grab from Live." : "a part of Live");
+  $("targets").hidden = !chosen.macro;
+  $("targets").replaceChildren(...(chosen.macro ?? []).map(target => {
+    const li = make("li"), name = make("span", "", target.name), less = make("button", "", "\u2212");
+    name.title = target.source;
+    name.append(make("small", "", target.source));
+    less.ariaLabel = `Take ${target.name} out`;
+    less.onclick = () => { change(() => { chosen.macro = chosen.macro.filter(one => one !== target); }); inspect(); mark(); };
+    li.append(name, ...["from", "to"].map((end, i) => {
+      const input = Object.assign(make("input"), { type: "number", min: 0, max: 100, step: 1, value: Math.round(target[end] * 100), inputMode: "numeric" });
+      input.ariaLabel = `${target.name}, ${end}, %`;
+      input.onchange = () => {
+        const value = Math.min(100, Math.max(0, Number(input.value) || 0));
+        input.value = value;
+        change(() => { target[end] = value / 100; });
+      };
+      const cell = make("label", "", i ? "to %" : "from %");
+      cell.append(input);
+      return cell;
+    }), less);
+    return li;
+  }));
   $("colors").hidden = !!chosen.block;
   $("colors").replaceChildren(...[undefined, ...COLORS].map(color => {
     const button = make("button", "", color ? "" : "Auto");
@@ -293,17 +337,29 @@ $("itemCopy").onclick = () => {
 
 // ---- Adding: from the list, or by touching parameters in Live
 
-const has = address => surface.pages.some(({ items }) => items.some(item => item.address === address));
+const has = address => chosen?.macro ? chosen.macro.some(target => target.address === address) : surface.pages.some(({ items }) => items.some(item => item.address === address));
 
 const lasting = (items, names = new Names(live)) => Promise.all(items.map(async item =>
-  item.block ? { ...item } : { ...item, names: await namesIn(item.address, names) }));
+  item.block || item.macro ? structuredClone(item) : { ...item, names: await namesIn(item.address, names) }));
 
 async function take(items) {
   const taken = await lasting(items);
   if (!taken.length) return;
+  if (chosen?.macro && !taken.some(item => item.block || item.macro)) return takeIn(chosen, taken);
   change(() => { for (const item of taken) page = add(surface, page, item); });
+  if (taken[0].macro) choose(surface.pages[page].items.at(-1));
   mark();
   say(taken.length === 1 ? `${taken[0].name} added` : `${taken.length} controls added`);
+}
+
+async function takeIn(into, items) {
+  const can = await Promise.all(items.map(async item => !item.button && movable(await whatIs(item.address))));
+  const good = items.filter((_, i) => can[i]).slice(0, 64 - into.macro.length), one = items.length === 1 ? items[0].name : "";
+  if (!good.length) return say(`${one || "None of these"} ${one ? "has" : "have"} no range: a macro cannot move ${one ? "it" : "them"}.`);
+  change(() => { into.macro.push(...good.map(({ address, names, name, source }) => ({ address, names, name, source, from: 0, to: 1 }))); });
+  inspect();
+  mark();
+  say(`${one || `${good.length} controls`} in ${into.name}`);
 }
 
 let trail = [];                             // the lists opened, from the first: [{label, entries}]
@@ -322,7 +378,7 @@ function rows(waiting = "") {
   $("back").hidden = trail.length < 2;
   $("where").textContent = label;
   const some = entries.filter(entry => entry.label.toLowerCase().includes(wanted));
-  const items = some.filter(({ item, open }) => item && !item.block && !open).map(({ item }) => item);
+  const items = some.filter(({ item, open }) => item && !item.block && !item.macro && !open).map(({ item }) => item);
   $("all").hidden = items.length < 2;
   $("all").textContent = `Add ${wanted ? "these" : "all"} (${items.length})`;
   $("all").onclick = () => take(items.filter(({ address }) => !has(address)));

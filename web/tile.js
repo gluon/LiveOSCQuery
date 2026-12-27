@@ -21,7 +21,7 @@ export class Tile {
    * look: what the page knows better than the device, all of it optional.
    * name, and source: where it comes from, in small; low, high: its bounds; steps: true for whole numbers; choices: [{value, label}];
    * start: where two quick taps put it back; disabled; text: the address of the text to show;
-   * begin, end: addresses called when a finger takes the value and when it leaves it.
+   * unit: written after a number; begin, end: addresses called when a finger takes the value and when it leaves it.
    */
   constructor(device, address, look = {}) {
     style();
@@ -51,12 +51,7 @@ export class Tile {
 
   async #start(look) {
     if (look.low === undefined && !look.choices) {      // the device says what it is
-      const node = await this.#device.node(this.#address).catch(() => undefined) ?? {}, [range = {}] = node.RANGE ?? [];
-      const type = node.TYPE ?? "";
-      if (/^[TF]$/.test(type)) look = { choices: [{ value: false, label: "Off" }, { value: true, label: "On" }], ...look };
-      else if (range.VALS) look = { choices: range.VALS.map(value => ({ value, label: String(value) })), ...look };
-      else look = { low: range.MIN, high: range.MAX, steps: type === "i", pulse: /^[IN]$/.test(type), ...look };
-      look = { disabled: node.ACCESS === 0 || node.ACCESS === 1, ...look };
+      look = { ...lookOfNode(await this.#device.node(this.#address).catch(() => undefined)), ...look };
     }
     if (this.#ended) return;
     this.#look = look;
@@ -151,7 +146,7 @@ export class Tile {
   }
 
   #value() {
-    const { low, high, steps, start, begin, end, disabled, text } = this.#look, element = this.element;
+    const { low, high, steps, start, begin, end, disabled, text, unit = "" } = this.#look, element = this.element;
     const bounded = high > low, middle = low < 0 && Math.abs(low + high) < (high - low) / 100 ? 0.5 : 0;     // a pan: filled from its centre
     const dial = this.#dial(middle), digits = steps ? 0 : high - low >= 100 ? 0 : high - low >= 10 ? 1 : 2;
     this.#role("slider");
@@ -165,7 +160,7 @@ export class Tile {
       this._fill.style.height = `${Math.abs(at - middle) * 100}%`;
       dial(at, bounded);
       element.ariaValueNow = this.#now;
-      if (!text) this._value.textContent = typeof value === "number" ? this.#now.toFixed(digits) : String(value ?? "");
+      if (!text) this._value.textContent = typeof value === "number" ? this.#now.toFixed(digits) + unit : String(value ?? "");
     };
     if (disabled || !bounded) return;
     let from, origin, tapped = 0;
@@ -196,6 +191,15 @@ export class Tile {
       this.#write(this.#now + step * (steps ? 1 : (high - low) / 100));
     };
   }
+}
+
+/** What a device says of an address, its node, as the look of a tile. */
+export function lookOfNode(node) {
+  const { TYPE: type = "", ACCESS: access, RANGE: [range = {}] = [] } = node ?? {};
+  const look = { disabled: access === 0 || access === 1 };
+  if (/^[TF]$/.test(type)) return { ...look, choices: [{ value: false, label: "Off" }, { value: true, label: "On" }] };
+  if (range.VALS) return { ...look, choices: range.VALS.map(value => ({ value, label: String(value) })) };
+  return { ...look, low: range.MIN, high: range.MAX, steps: type === "i", pulse: /^[IN]$/.test(type) };
 }
 
 let styled = false;

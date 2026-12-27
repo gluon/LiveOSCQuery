@@ -60,6 +60,14 @@ main { flex: 1; min-height: 0; display: flex; gap: 4px; padding: 0 4px 4px; }
 #panel li.done > button:last-child { color: #35c26b; }
 #chosen { flex: none; padding: 4px 0 8px; }
 #itemAddress { margin: 0; padding: 0 4px; font-size: 12px; color: #9b9a97; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+#panel #targets { flex: 0 1 auto; max-height: 30vh; }
+#targets li { align-items: stretch; background: #17171a; }
+#targets span { flex: 1; min-width: 0; padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#targets small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+#targets label { flex: none; width: 48px; padding-top: 3px; background: #1d1d21; color: #9b9a97; font-size: 10px; text-align: center; }
+#targets input { min-height: 32px; padding: 0 4px; color: #f0efec; text-align: center; font-size: 16px; appearance: textfield; -moz-appearance: textfield; }
+#targets input::-webkit-inner-spin-button { display: none; }
+#panel #targets li > button { flex: none; }
 #colors { display: flex; gap: 4px; }
 #colors button { flex: 1; min-width: 0; min-height: 32px; padding: 0; font-size: 11px; }
 #colors button[aria-pressed=true] { outline: 2px solid #f0efec; outline-offset: -2px; }
