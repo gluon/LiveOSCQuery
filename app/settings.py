@@ -43,7 +43,7 @@ from __future__ import annotations
 import json
 import os
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 
 

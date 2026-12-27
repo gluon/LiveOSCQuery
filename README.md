@@ -23,7 +23,7 @@ The browser is one way in: [the film](https://youtu.be/0WvMTiwXfIM) (1 min 49)
 goes from the install to the phone in the hall. The app in it is 0.3.0, filmed
 on a simulated set.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.3.0,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.4.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
@@ -116,7 +116,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.3.0
+LiveOSCQuery: LiveOSCQuery 0.4.0
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
@@ -143,7 +143,7 @@ OSCQuery Inspector connected to a Live on Windows
 loads and serves there too (2026-12-25): LISTEN over UDP answers and follows,
 and writes over UDP still arrive after a client that listened closed. Its
 other changes were tried in Live on macOS only. The app of 0.3.0 was not
-tried on Windows.
+tried on Windows, nor was 0.4.0.
 
 Live's Python on Windows has no `ctypes`, which the bundled `ifaddr` needs
 to list the network interfaces, and up to 0.1.2 the script did not start
@@ -274,6 +274,12 @@ set. **Edit** changes them: add, move, size, take away.
 
 <img src="docs/img/app.png" width="800" alt="The app on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Tablet.">
 
+Two of its controls move more than one address: a **Macro**, one dial for
+several parameters, each over its own part of its range, in either direction,
+and an **XY pad**, one finger on two axes. A whole move is one Undo in Live.
+
+<img src="docs/img/app-pad.png" width="800" alt="A page made in Edit: an XY pad named Filter at X 62 %, Y 66 %, two macros named Build and Space, a dial, five volumes, and the clips of the set.">
+
 It fits a phone too:
 
 <img src="docs/img/app-phone.png" width="720" alt="Three pages on a phone held upright: Clips with three tracks and their scenes, Mixer with five tracks, Device with dials two by two.">
@@ -292,7 +298,8 @@ change of surface alone as a change of the set: it closes the set without a
 question, and Cmd-S writes nothing (Live 12.4.16). So each browser also keeps
 a copy of the last surface it showed for the file of a set: when the set comes
 back with an older one, or none, the copy comes back, and the page says so.
-With a script older than 0.3.0, a surface is kept in the browser.
+With a script older than 0.3.0, a surface is kept in the browser. A surface
+with an XY pad needs 0.4.0: the app of 0.3.0 saves it back without its axes.
 
 The files of the app are read into memory when the script starts, and no
 path from a client reaches the disk. Every answer of the app carries a
@@ -821,7 +828,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.3.0 was released on 2026-12-27: it serves an app for a
+LiveOSCQuery 0.4.0 was released on 2026-12-27: what one client moves reaches
+the others about 50 times a second instead of 2 to 6, the app has a macro and
+an XY pad, and TouchDesigner has its component. 0.3.0, the same day, serves an app for a
 tablet or a phone, under `/app/`, with its surfaces kept in the set, and
 publishes the scale chosen in Live. 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
 clients with no WebSocket, a MIDI clip's notes, the selection as addresses, a
@@ -856,6 +865,9 @@ says in one line that Live 12.0 is too old.
   phone's screen was locked. A surface changed alone, the set closed without
   saving and opened again: the browser's copy came back. Three browser tabs
   loading the app at once changed Live's CPU from 7.5 % to 7.8 % on average.
+- With 0.4.0, a parameter moved by one client followed by the others, measured
+  in Live ([docs/checks/fader.md](docs/checks/fader.md)), and the TouchDesigner
+  component ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
@@ -880,8 +892,8 @@ in Live.
 - Windows: not yet checked there: a value changed in Live received by a client
   over the WebSocket, `settings.json`, the OSCQuery Inspector connected
   to a Live on Windows
-  ([docs/checks/windows.md](docs/checks/windows.md)), and the app of 0.3.0.
-  Linux has no Live.
+  ([docs/checks/windows.md](docs/checks/windows.md)), the app of 0.3.0, and
+  0.4.0. Linux has no Live.
 - The app on a tablet for 30 minutes without a break: not tried.
 - From another machine, only a Mac reading and writing a Live on Windows
   over HTTP and OSC is checked. TouchDesigner was tried on the Mac that runs
