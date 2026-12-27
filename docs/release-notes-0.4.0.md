@@ -28,6 +28,8 @@ and is kept.
   of its range, in either direction.
 - **XY pad**, in the app: one finger on two axes, each of which moves one address
   or several.
+- In the app, the name of a track selects it in Live, in Clips and in the Mixer,
+  and the tempo is dragged or typed in the bar.
 - **TouchDesigner**: one file builds a component from TouchDesigner's own OSC
   operators. Live's values come out as CHOP channels, and channels go in to move
   Live. Nothing goes in the set
@@ -39,6 +41,11 @@ and is kept.
 
 ## Changed
 
+- In the app, a page is there at once: the others are drawn ahead, and listen to
+  nothing while they are not shown.
+- **Edit a clip**, that was Open, says what it waits for, and goes to Steps.
+- The page **Tablet** shows one QR code and three steps.
+- On a phone held upright, the tempo, Undo and Play are in sight.
 - In the app, a cross deletes a control, a page or a surface.
 - An app installed on an iPhone or an iPad (`capacitor://localhost`) is
   answered. No page in a browser can have that origin.
@@ -56,6 +63,8 @@ and is kept.
 ## Not tried
 
 - The macro and the XY pad in Live: on a simulated set only.
+- The names that select a track, the tempo in the bar and the pages drawn ahead,
+  in Live: on a simulated set only.
 - 0.4.0 in Live on Windows, and TouchDesigner on Windows or from another
   machine than Live's.
 - The app on a tablet for 30 minutes without a break.

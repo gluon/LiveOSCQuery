@@ -68,7 +68,7 @@ export class OSCQuery extends EventTarget {
   }
 
   /** The value of an address now: an array if it has several, undefined if it has none. */
-  async get(address) { return single((await this.node(address, "VALUE"))?.VALUE); }
+  async get(address) { return single((await this.#ask(address, "VALUE"))?.VALUE); }
 
   /**
    * What the device says an address is, a text; undefined if there is no such address. LiveOSCQuery gives the name

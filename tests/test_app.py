@@ -238,6 +238,8 @@ class Address(unittest.TestCase):
                 name = re.search(rf'<a href="http://test-[a-z0-9-]+\.local:{s.http_port}/app/">', text)
                 self.assertLess(name.start(), ip)           # the name first
                 self.assertEqual(text.count("<svg"), 2)
+                self.assertLess(name.start(), text.index("<details>"))      # the others are folded
+                self.assertLess(text.index("<details>"), ip)
                 self.assertIn('<a href="./">Back to the surface</a>', text)
                 self.assertIn(f"<span class=\"version\">{settings.VERSION}</span>", text)
                 self.assertNotIn("<script", text)

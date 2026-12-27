@@ -274,6 +274,10 @@ set. **Edit** changes them: add, move, size, take away.
 
 <img src="docs/img/app.png" width="800" alt="The app on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Tablet.">
 
+The name of a track, above its clips or on its strip of the mixer, selects it
+in Live, and the dials follow. The tempo in the bar is dragged up and down, or
+typed. **Edit a clip**, then a clip, opens it in Live and in Steps.
+
 Two of its controls move more than one address: a **Macro**, one dial for
 several parameters, each over its own part of its range, in either direction,
 and an **XY pad**, one finger on two axes. A whole move is one Undo in Live.
@@ -285,9 +289,10 @@ It fits a phone too:
 <img src="docs/img/app-phone.png" width="720" alt="Three pages on a phone held upright: Clips with three tracks and their scenes, Mixer with five tracks, Device with dials two by two.">
 
 The button **Tablet**, in the bar at the top, opens `/app/tablet`. On the
-computer that runs Live, it shows the address to open on a tablet, first by
-the device's name (`http://liveoscquery-<computer>.local:7120/app/`), then by
-this computer's addresses on the local network, each with its QR code;
+computer that runs Live, it shows the address to open on a phone or a tablet
+and its QR code, by the device's name
+(`http://liveoscquery-<computer>.local:7120/app/`); under "It does not open?",
+by this computer's addresses on the local network, each with its own code;
 virtual interfaces (VPN, virtual machines, containers) are left out. Opened
 from another machine, that page names no address.
 

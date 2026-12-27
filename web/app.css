@@ -1,14 +1,32 @@
 /* SPDX-FileCopyrightText: 2026 Julien Bayle
    SPDX-License-Identifier: MIT */
-/* The page of the app written by the script: Tablet, the addresses to open on a tablet. */
-.sheet { margin: 0; min-height: 100vh; background: #0a0a0b; color: #f0efec; font: 15px/1.4 system-ui, sans-serif;
+/* The page of the app written by the script: Tablet, the address to open on a phone or a tablet. */
+* { box-sizing: border-box; }
+.sheet { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: #0a0a0b; color: #f0efec;
+         font: 17px/1.45 system-ui, sans-serif;
          padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.sheet nav { max-width: 40rem; margin: 0 auto; padding: 1rem 1.5rem 0; }
-.sheet main { max-width: 40rem; margin: 0 auto; padding: 1.5rem; }
-.sheet h1 { font-size: 1.4rem; font-weight: 600; }
-.sheet h1 .version { font-weight: 400; color: #9b9a97; }
+.sheet nav { flex: none; padding: 4px; }
+.sheet nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; background: #1d1d21; font-size: 14px; text-decoration: none; }
+.sheet nav a::before { content: "\25c0"; margin-right: 10px; font-size: 11px; }
+.sheet main { flex: 1; display: grid; place-content: center; padding: 24px; }
+.sheet main > p { max-width: 32em; margin: 0; }
+.sheet h1 { margin: 0 0 20px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; }
 .sheet a { color: inherit; }
-.sheet figure { margin: 1.5rem 0; }
-.sheet figure svg { display: block; width: 15rem; height: 15rem; max-width: 100%; }
-.sheet figcaption { margin-top: .5rem; font-size: 1.1rem; overflow-wrap: anywhere; }
-.sheet .note { color: #9b9a97; font-size: .9rem; }
+.sheet .open { display: flex; align-items: center; gap: 56px; }
+.sheet .open > figure { flex: none; margin: 0; background: #fff; }
+.sheet .open > figure svg { display: block; width: min(360px, 62vh); height: min(360px, 62vh); }
+.sheet .open > div { max-width: 26em; min-width: 0; }
+.sheet ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.sheet li { counter-increment: step; display: flex; gap: 14px; margin: 0 0 12px; }
+.sheet li::before { content: counter(step); flex: none; color: #ff5a36; font-weight: 600; }
+.sheet .address { margin: 24px 0 0; color: #9b9a97; overflow-wrap: anywhere; }
+.sheet .address a { color: #f0efec; font-weight: 600; text-decoration: none; }
+.sheet details { margin-top: 20px; color: #9b9a97; font-size: 15px; }
+.sheet summary { cursor: pointer; padding: 6px 0; }
+.sheet details p { margin: 4px 0 12px; }
+.sheet details figure { display: flex; align-items: center; gap: 16px; margin: 0 0 12px; }
+.sheet details svg { flex: none; width: 128px; height: 128px; }
+.sheet .note { margin: 24px 0 0; color: #9b9a97; font-size: 14px; }
+.sheet footer { flex: none; padding: 12px 20px; color: #6f6e6b; font-size: 13px; }
+.sheet :focus-visible { outline: 2px solid #f0efec; outline-offset: 2px; }
+@media (max-width: 760px) { .sheet .open { flex-direction: column; align-items: flex-start; gap: 28px; } .sheet .open > figure svg { width: min(300px, 80vw); height: min(300px, 80vw); } }

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { macro, pad, nextAxis, COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, fromSet, namesIn, parse, ready, spot } from "../web/layout.js";
 import { Targets, movable, placeOf, valueAt } from "../web/macro.js";
 import { browse, colorOf, everything } from "../web/browse.js";
+import { Held, chosen, follow, put } from "../web/live.js";
 
 // a set as a client sees it: names and values by address
 const device = (name, ...parameters) => ({ name, parameters: parameters.map(p => ({ name: p, value: 0, min: 0, max: 1 })) });
@@ -150,3 +151,49 @@ assert.deepEqual((await everything(other)).map(({ address }) => address), ["/syn
 assert.equal(await everything(live), undefined, "Live has blocks");
 
 console.log(JSON.stringify([...found]));
+
+// a control of a page one left: it listens to nothing, and goes on where it was
+{
+  const device = new class extends EventTarget {
+    held = { "/a": 1, "/b": 1 }; calls = new Map(); writes = [];
+    async get(address) { return this.held[address]; }
+    set(address, value) { this.writes.push([address, value]); }
+    listen(address, call) {
+      const calls = this.calls.get(address) ?? this.calls.set(address, new Set()).get(address);
+      calls.add(call);
+      call(this.held[address]);
+      return () => calls.delete(call);
+    }
+    live(address, value) { this.held[address] = value; for (const call of this.calls.get(address) ?? []) call(value); }
+  }(), held = new Held(device), heard = [], count = () => [...device.calls.values()].reduce((n, calls) => n + calls.size, 0);
+  const stop = held.listen("/a", value => heard.push(value));
+  held.pause();
+  device.live("/a", 2);
+  const late = held.listen("/b", value => heard.push(`b${value}`));
+  assert.equal(count(), 0);
+  assert.deepEqual(heard, [1]);
+  held.resume();
+  held.resume();
+  assert.equal(count(), 2);
+  assert.deepEqual(heard, [1, 2, "b1"]);
+  held.pause();
+  stop();
+  late();
+  held.resume();
+  assert.equal(count(), 0);
+
+  // the device sends a client none of its own writes: the rest of the page follows a choice all the same
+  const seen = [], end = follow(held, "/a", value => seen.push(value));
+  put(held, "/a", 5);
+  assert.deepEqual(device.writes, [["/a", 5]]);
+  assert.deepEqual(seen, [2, 5]);
+  assert.equal(await chosen(device, "/a"), 5, "before Live has it");
+  device.live("/a", 3);                     // late: from before the write
+  assert.deepEqual(seen, [2, 5]);
+  await new Promise(done => setTimeout(done, 700));
+  assert.deepEqual(seen, [2, 5, 3], "Live kept something else");
+  device.live("/a", 4);
+  end();
+  put(device, "/a", 6);
+  assert.deepEqual(seen, [2, 5, 3, 4]);
+}

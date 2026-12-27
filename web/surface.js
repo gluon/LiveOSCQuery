@@ -7,7 +7,7 @@
  */
 import { OSCQuery } from "./oscquery.js";
 import { Tile, lookOfNode } from "./tile.js";
-import { deviceHost, lookOf, parameterAt } from "./live.js";
+import { Held, deviceHost, lookOf, parameterAt } from "./live.js";
 import { BLOCKS } from "./blocks.js";
 import { browse, colorOf, everything } from "./browse.js";
 import { Macro, movable } from "./macro.js";
@@ -143,25 +143,62 @@ function cross(label, act, twice = false) {
 // ---- The page: each control where it is, bound to its address in the set as it is now
 
 let draws = 0, strict = true;               // strict: this set was just opened, see find() in layout.js
-const shown = new Map();                    // item -> {element, tile, key}: one that has not changed stays, under the finger that holds it
+const shown = new Map();                    // item -> {element, tile, key, held}: one that has not changed stays, under the finger that holds it
 
 function drop(item) {
-  const { element, tile } = shown.get(item);
+  const { element, tile, rest } = shown.get(item);
+  clearTimeout(rest);
   tile?.remove();
   element.remove();
   shown.delete(item);
 }
+/** The page one plays is there; the others that were drawn wait, hidden, and listen to nothing after a while. */
+function reveal() {
+  const items = surface.pages[page].items, all = new Set(surface.pages.flatMap(({ items }) => items));
+  for (const [item, one] of [...shown]) {
+    const here = items.includes(item);
+    if (!here && (editing || !all.has(item))) { drop(item); continue; }
+    one.element.classList.toggle("away", !here);
+    clearTimeout(one.rest);
+    if (here) one.held.resume(); else one.rest = setTimeout(() => one.held.pause(), 2000);
+  }
+}
+
+let warming;
+/** The other pages are drawn too, one after the other, once this one is there: to go to one takes no time. */
+function warm() {
+  clearTimeout(warming);
+  const mine = draws;
+  warming = setTimeout(async () => {
+    if (editing || !live.connected || document.hidden) return;
+    const next = surface.pages.slice(0, 8).findIndex(({ items }, i) => i !== page && items.some(item => !shown.has(item)));
+    if (next < 0) return;
+    await fill(next, () => mine === draws);
+    if (mine === draws) warm();
+  }, 700);
+}
+
 const clear = () => { for (const item of [...shown.keys()]) drop(item); };
 
 async function draw() {
-  const mine = ++draws, items = surface.pages[page].items, names = new Names(live), renamed = !strict;
+  const mine = ++draws, items = surface.pages[page].items;
   header();
   if (!live.connected) return;
-  const bound = await Promise.all(items.map(item => bind(item, names, renamed)));
-  if (mine !== draws) return;               // drawn again meanwhile
-  strict = false;
   $("empty")?.remove();
-  for (const item of [...shown.keys()]) if (!items.includes(item)) drop(item);
+  reveal();
+  if (!await fill(page, () => mine === draws)) return;      // drawn again meanwhile
+  strict = false;
+  if (!items.length) $("page").append(Object.assign(make("p", "", editing
+    ? "Add controls from the list, or press Grab from Live and click parameters in Live."
+    : "This page is empty. Press Edit to add controls."), { id: "empty" }));
+  if (!editing) warm();
+}
+
+/** Draws what is new or changed in one page, shown or not; false if it is not wanted any more. */
+async function fill(number, wanted) {
+  const items = surface.pages[number].items, names = new Names(live), renamed = !strict;
+  const bound = await Promise.all(items.map(item => bind(item, names, renamed)));
+  if (!wanted()) return false;
   let moved = false;
   items.forEach((item, i) => {
     const { at, look, targets } = bound[i], key = JSON.stringify([at?.address, look, item.name, item.source, targets]);
@@ -176,7 +213,8 @@ async function draw() {
     }
     if (shown.has(item) && shown.get(item).key !== key) drop(item);
     if (!shown.has(item)) {
-      const element = make("div", "item"), tile = item.block ? new BLOCKS[item.block](live) : item.macro ? item.macro.length ? new (item.pad ? XY : Macro)(live, targets, look) : null : at && new Tile(live, at.address, look);
+      const element = make("div", "item"), held = new Held(live);
+      const tile = item.block ? new BLOCKS[item.block](held) : item.macro ? item.macro.length ? new (item.pad ? XY : Macro)(held, targets, look) : null : at && new Tile(held, at.address, look);
       element.item = item;
       if (item.macro) element.classList.add("macro");
       if (tile) element.append(tile.element);
@@ -190,16 +228,19 @@ async function draw() {
       if (look?.color) element.style.setProperty("--color", look.color);
       element.append(cross(item.name, () => { choose(item); remove(); }), make("div", "size"));
       $("page").append(element);
-      shown.set(item, { element, tile, key });
+      const one = { element, tile, key, held };
+      shown.set(item, one);
+      if (number !== page) {
+        element.classList.add("away");
+        one.rest = setTimeout(() => held.pause(), 2000);
+      }
     }
     const { element } = shown.get(item);
     element.classList.toggle("chosen", item === chosen);
     placeOf(element, item);
   });
   if (moved) store.save(surface);           // the numbers of the set as it is now
-  if (!items.length) $("page").append(Object.assign(make("p", "", editing
-    ? "Add controls from the list, or press Grab from Live and click parameters in Live."
-    : "This page is empty. Press Edit to add controls."), { id: "empty" }));
+  return true;
 }
 
 async function bind(item, names, renamed) {
@@ -622,7 +663,62 @@ live.addEventListener("open", async () => { // also when Live opens another set
   if (editing) enter("Set", () => browse(live, new Names(live)));
 });
 live.listen("/live/is_playing", on => { $("playLive").ariaPressed = on; });
-live.listen("/live/tempo", bpm => { $("tempo").textContent = bpm.toFixed(2); });
+
+// The tempo: dragged up and down, a beat per minute at a time, or typed. One undo step for a drag
+{
+  const field = $("tempo"), LOW = 20, HIGH = 999;
+  let tempo = 120, from = null, moved = false, frame = 0;
+  const show = () => { if (document.activeElement !== field) field.value = tempo.toFixed(2); };
+  const write = bpm => {
+    if (!Number.isFinite(bpm)) return;
+    tempo = Math.min(HIGH, Math.max(LOW, bpm));
+    show();
+    frame ||= requestAnimationFrame(() => { frame = 0; live.set("/live/tempo", tempo); });
+  };
+  live.listen("/live/tempo", bpm => { if (!from) { tempo = bpm; show(); } });
+  field.onmousedown = event => { if (document.activeElement !== field) event.preventDefault(); };
+  field.onpointerdown = event => {
+    moved = false;
+    if (event.button || document.activeElement === field) return;
+    from = { y: event.clientY, tempo };
+    field.setPointerCapture(event.pointerId);
+  };
+  field.onpointermove = event => {
+    if (!from) return;
+    const by = Math.trunc((from.y - event.clientY) / 5);
+    if (!moved && !by) return;
+    if (!moved) live.set("/live/begin_undo_step");
+    moved = true;
+    if (from.tempo + by !== tempo) write(from.tempo + by);
+  };
+  field.onlostpointercapture = () => {
+    if (from && moved) {
+      if (frame) { cancelAnimationFrame(frame); frame = 0; live.set("/live/tempo", tempo); }
+      live.set("/live/end_undo_step");
+    }
+    from = null;
+  };
+  field.onclick = () => { if (!moved && document.activeElement !== field) { field.focus(); field.select(); } };
+  field.onchange = () => write(parseFloat(field.value.replace(",", ".")));
+  field.onblur = show;
+  field.onkeydown = event => {
+    const by = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+    if (event.key === "Enter") field.blur();
+    else if (event.key === "Escape") { field.value = tempo.toFixed(2); field.blur(); }
+    else if (by) { event.preventDefault(); write(tempo + by); field.value = tempo.toFixed(2); }
+  };
+}
+$("page").addEventListener("clipopen", ({ detail: { has, midi } }) => {      // from the block Clips
+  if (!has) return say("This slot is empty: touch a clip.");
+  if (!midi) return say("Audio clip: it is open in Live. Steps shows MIDI clips.");
+  const steps = surface.pages.map(({ items }) => items.some(({ block }) => block === "steps")), to = steps[page] ? page : steps.indexOf(true);
+  say("");
+  if (to < 0) return say("The clip is open in Live. Add the block Steps to this surface to edit it here.");
+  if (to === page) return;
+  page = to;
+  draw();
+  surfaces();
+});
 $("undoLive").onclick = () => live.set("/live/undo");
 $("playLive").onclick = () => {
   const on = $("playLive").ariaPressed !== "true";

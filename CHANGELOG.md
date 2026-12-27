@@ -21,9 +21,24 @@ Every notable change of LiveOSCQuery. Format:
   does not.
 - The app: **XY pad**, one finger on two axes, each of which moves one address or
   several, as a macro does (`web/xy.js`).
+- The app: the name of a track, above its clips and on its strip of the mixer,
+  selects it in Live; the one selected is lit, and the block Device follows.
+- The app: the tempo in the bar is dragged up and down, or typed.
 
 ### Changed
 
+- The app: a page is there at once. The other pages are drawn once the first
+  one is there, and stay drawn, listening to nothing two seconds after one
+  leaves them; the mixer asks for its strips together, on the WebSocket. On a
+  simulated set, the page Mixer took 146 ms and 36 requests over HTTP each
+  time, and takes 7 ms and none.
+- The app: **Edit a clip** in Clips, that was Open, says that it waits for a
+  clip, says it when the slot is empty, and goes to the page that has Steps.
+- The page Tablet: one QR code and what to do with it; the addresses by number
+  are under "It does not open?".
+- The app on a phone held upright: Undo, the tempo and Play are beside Play and
+  Edit, the pages under them.
+- `web/oscquery.js`: `get()` reads on the WebSocket when it is connected.
 - The app: a cross deletes, wherever something can be deleted: a control, a
   page, a surface in the list, that asks once more. A page that is not empty
   can be deleted, and Undo edit brings it back.
