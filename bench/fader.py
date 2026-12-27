@@ -12,7 +12,9 @@ For each address (/tracks/1/volume, /live/tracks/0/mixer_device/volume/value,
           Live's API by a Live.Base.Timer (not a hand on the fader).
 
 Meanwhile another WebSocket client listens (LISTEN) and a UDP subscriber
-listens (/oscquery/listen). A value listener put on the parameter through
+listens (/oscquery/listen). The client that writes listens to its address
+too, as a fader does: a value it receives back that is not the last it sent
+is counted as old. A value listener put on the parameter through
 `exec` stamps when Live holds each value, with time.monotonic(): on macOS it
 is the same clock in Live's Python and here, which the run checks. Nothing in
 the app is changed: the listener and the timer are added for the run and
@@ -219,6 +221,28 @@ def one(folder, case, source):
     if source == "client":
         values = ramp(*written)
         with connect(WS, max_size=None) as ws:
+            # the writer listens to its address too, as a fader does: what it receives back is kept
+            ws.send(json.dumps({"COMMAND": "LISTEN", "DATA": address}))
+            heard, done = [], threading.Event()
+
+            def hear():
+                while not done.is_set():
+                    try:
+                        frame = ws.recv(timeout=0.2)
+                    except TimeoutError:
+                        continue
+                    except Exception:
+                        return
+                    now = time.monotonic()
+                    if isinstance(frame, str):
+                        continue
+                    for m in decode_packet(frame):
+                        if m.address == address and m.args:
+                            heard.append((now, float(m.args[0])))
+            hearing = threading.Thread(target=hear, daemon=True)
+            hearing.start()
+            time.sleep(0.5)                 # the value held, sent at once on LISTEN, out of the way
+            heard.clear()
             t0 = time.monotonic()
             for i, v in enumerate(values):
                 target = t0 + i / RATE
@@ -231,6 +255,8 @@ def one(folder, case, source):
                 ws.send(encode_message(address, [float(v)]))
                 sent.append((now, v))
             time.sleep(1.5)
+            done.set()
+            hearing.join(1)
     else:
         ex(folder, MOVE.format(vals=ramp(*moved), interval=int(1000 / RATE)))
         time.sleep(SECONDS + 2.0)
@@ -253,6 +279,13 @@ def one(folder, case, source):
                 to_live.append(t - ts)
         result["to_live_ms"] = [x * 1000 for x in to_live]
         first = sent[0][0]
+        # a value the writer receives back is old when it is not the last it sent before receiving it
+        old = 0
+        for t, v in heard:
+            before = [s for s in sent if s[0] <= t]
+            if not before or abs(before[-1][1] - v) > step / 2:
+                old += 1
+        result["writer"] = {"received": len(heard), "old": old, "values": heard}
     else:
         step = abs(moved[1] - moved[0]) / (N - 1)
         refs = sorted(((t, vals[idx - 1]) for t, *vals in rec), key=lambda r: r[1])
@@ -297,10 +330,13 @@ def summary(results):
             row[f"{kind}_p95"] = pct(d, 0.95)
             row[f"{kind}_rate"] = r[kind]["rate"]
             row[f"{kind}_matched"] = f"{r[kind]['matched']}/{r[kind]['received']}"
+        if "writer" in r:
+            row["writer_received"] = r["writer"]["received"]
+            row["writer_old"] = r["writer"]["old"]
         a = r["app"]
         row.update({k: a[k] for k in ("writes", "coalesced", "pump_calls", "live_ticks", "server_ticks",
                                       "server_tick_p50_ms", "server_tick_p95_ms")})
-        row.update({f"server_{k}": a["server"].get(k) for k in ("forwarded", "stale", "corrections")})
+        row.update({f"server_{k}": a["server"].get(k) for k in ("forwarded", "stale", "passed_on", "corrections")})
         rows.append(row)
     return rows
 

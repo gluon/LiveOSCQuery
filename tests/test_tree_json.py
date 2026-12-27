@@ -158,16 +158,16 @@ class Echo(unittest.TestCase):
         self.s.applied_write(write, (999.0,))                      # Live holds the bound
         self.assertEqual(self.step(1.1), {"writer": [("/tempo", (999.0,))], "other": [("/tempo", (999.0,))]})
 
-    def test_a_value_live_reports_while_a_newer_write_is_on_its_way_is_dropped(self):
+    def test_a_value_applied_while_a_newer_write_is_on_its_way_reaches_the_others_only(self):
         self.write(121.0)
         self.step(1.0)
         first = self.forwarded()
         self.write(122.0)
         self.step(1.1)                                          # the second write is handed over
-        self.s.applied_write(first, (121.0,))                      # Live answers the first, too late
+        self.s.applied_write(first, (121.0,))                      # Live answers the first
         sent = self.step(1.2)
-        self.assertEqual(sent, {"writer": [], "other": []})
-        self.assertEqual(self.s.stats["stale"], 1)
+        self.assertEqual(sent, {"writer": [], "other": [("/tempo", (121.0,))]})
+        self.assertEqual(self.s.stats["passed_on"], 1)
 
 
 if __name__ == "__main__":
