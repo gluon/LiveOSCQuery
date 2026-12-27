@@ -147,5 +147,22 @@ class Gesture(unittest.TestCase):
         self.assertFalse(self.s._websocket(("udp", ("198.51.100.2", 9000))))
         self.assertTrue(self.s._websocket("writer"))
 
+class PumpNap(unittest.TestCase):
+    """The pump lets the server's thread have the GIL longer while clients write."""
+
+    def test_the_nap_is_longer_while_writes_are_handed_to_live(self):
+        import types
+        import app.main as main
+        a = main.App.__new__(main.App)
+        a._handed, a._writing_until = 0, 0.0
+        a.server = types.SimpleNamespace(stats={"forwarded": 0})
+        self.assertEqual(a._nap(10.0), main.PUMP_NAP)
+        a.server.stats["forwarded"] = 3
+        self.assertEqual(a._nap(10.0), main.PUMP_NAP_WRITING)
+        self.assertEqual(a._nap(10.0 + main.PUMP_WRITING / 2), main.PUMP_NAP_WRITING)   # still the gesture
+        self.assertEqual(a._nap(10.0 + main.PUMP_WRITING * 2), main.PUMP_NAP)           # nothing handed since
+        self.assertGreater(main.PUMP_NAP_WRITING, main.PUMP_NAP)
+
+
 if __name__ == "__main__":
     unittest.main()

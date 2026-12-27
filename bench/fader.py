@@ -312,6 +312,8 @@ def one(folder, case, source):
     result["app"]["arrived_to_applied_ms"] = [(p - a) * 1000 for a, f, d, p in lat]
     result["app"]["forwarded_to_dequeued_ms"] = [(d - f) * 1000 for a, f, d, p in lat]
     result["live_times"] = [r[0] - first for r in rec]
+    result["first"] = first
+    result["live_records"] = rec
     result["sent_times"] = [s[0] - first for s in sent]
     return result
 
