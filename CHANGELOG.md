@@ -52,7 +52,12 @@ Every notable change of LiveOSCQuery. Format:
   a `GET` of the address; each write is sent to the other clients.
   `web/surface.js` keeps the surfaces there when the device has it, so that a
   surface made on the computer is on the tablet, and in the browser otherwise.
-  `tests/test_surfaces_in_set.py`.
+  `tests/test_surfaces_in_set.py`. Live does not count a change of surface
+  alone as a change of the set: it closes the set without a question, and
+  Cmd-S writes nothing (Live 12.4.16). So each browser also keeps a copy of
+  the last surface it showed for the file of a set (`/live/file_path`), and
+  brings it back when the set has an older one, or none, saying so; when the
+  set had one, Undo edit brings it back.
 - The app is the surface: `/app/` opens `web/surface.html`, on the computer as
   on a tablet, with its blocks (`web/blocks.js`, served). The button Tablet in
   its top bar opens `/app/tablet`.
@@ -101,6 +106,9 @@ Every notable change of LiveOSCQuery. Format:
   `Retry-After: 1`, until the first tree is built; `web/oscquery.js` tries
   again by itself. That was why `tests/test_fake_live.py` and
   `tests/test_web_client.py` failed now and then. `tests/test_starting.py`.
+- `web/oscquery.js` asked again over HTTP the description of an address the
+  device had just said, on the WebSocket, it does not have: each one ended
+  in a 404. It is no longer asked.
 
 ## [0.2.0] - 2026-12-25
 

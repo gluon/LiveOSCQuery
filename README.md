@@ -279,10 +279,12 @@ from another machine, that page names no address.
 
 The surfaces are kept in the set, at `/live/surfaces`, whole, blocks
 included: a surface made on the computer is on the tablet that opens the same
-set, and a change on one is on the others at once. As with any data a script
-keeps in a set, Live writes them in the file when it saves the set; a change
-of surface alone may not count for Live as a change of the set. With a
-script older than 0.3.0, a surface is kept in the browser.
+set, and a change on one is on the others at once. Live does not count a
+change of surface alone as a change of the set: it closes the set without a
+question, and Cmd-S writes nothing (Live 12.4.16). So each browser also keeps
+a copy of the last surface it showed for the file of a set: when the set comes
+back with an older one, or none, the copy comes back, and the page says so.
+With a script older than 0.3.0, a surface is kept in the browser.
 
 The files of the app are read into memory when the script starts, and no
 path from a client reaches the disk. Every answer of the app carries a

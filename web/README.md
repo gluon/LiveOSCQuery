@@ -103,8 +103,8 @@ network, `http://<address of that computer>:8000/web/surface.html`.
 - It is saved at each change, in the set, at `/live/surfaces`: every browser that
   opens the set has the same surfaces, and a change made in one is in the others
   at once (when two write at the same time, the last one wins), blocks included.
-  Live writes them in the file when it saves the set; a change of surface alone
-  may not count for Live as a change of the set. So
+  Live does not count a change of surface alone as a change of the set: it
+  closes the set without a question, and Cmd-S writes nothing. So
   each browser also has a copy of the last surface it showed for the file of that
   set: when the file has an older one, or none, the copy comes back, and the page
   says so. The page says where they are kept, under
