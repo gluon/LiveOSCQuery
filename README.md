@@ -16,6 +16,12 @@ On a tablet or a phone, open the [app](#the-app) the script serves: clips,
 steps, mixer and device, on pages you arrange. Or start from an
 [example](examples/README.md): web pages, patches for Max, Python scripts.
 
+[<img src="docs/img/film.png" width="640" alt="The film: a Live set, and its mixer in the browser of a phone.">](https://youtu.be/0WvMTiwXfIM)
+
+The browser is one way in: [the film](https://youtu.be/0WvMTiwXfIM) (1 min 49)
+goes from the install to the phone in the hall. The app in it is 0.3.0, filmed
+on a simulated set.
+
 By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.3.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
