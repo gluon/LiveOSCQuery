@@ -61,7 +61,7 @@ and is kept.
   ([the list](https://github.com/gluon/LiveOSCQuery/blob/v0.4.0/docs/checks/touchdesigner.md)).
 - Chataigne 1.10.4, ossia score 3.9.1 and VDMX5 1.0.14 with 0.3.0: what each
   does and does not do is in the README, Tested versions.
-- 447 unit tests, outside Live.
+- 449 unit tests, outside Live.
 
 ## Not tried
 
