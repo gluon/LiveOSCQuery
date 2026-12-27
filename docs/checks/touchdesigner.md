@@ -1,5 +1,46 @@
 # TouchDesigner check
 
+Two checks: the component of
+[examples/touchdesigner](../../examples/README.md#ableton-live-in-touchdesigner),
+done on 2026-12-27, then a check with an OSCQuery client component, not done
+yet.
+
+## The example component
+
+2026-12-27, TouchDesigner 2022.35280 and 2025.33230 (Non-Commercial), macOS
+15.7.7, Apple M1 Max, on the Mac that runs Live 12.4.16 with LiveOSCQuery: a
+work build after 0.3.0, the fix of a gesture to the listeners included. A
+copy of a set of four tracks, one clip on track 1. Each value changed in Live
+through its API, and read in TouchDesigner from the component's `out`.
+
+The file was not dropped by hand: a Text DAT was made with the file as its
+`file` and loaded, then run with `run()`, which is what **Run Script** does.
+
+| Point | 2022.35280 | 2025.33230 |
+| :- | :- | :- |
+| Built with no error, the channels named as written | passed: no error or warning in the component, 24 channels, `tracks/1/volume` to `tracks/4/solo`, `live/tracks/0/output_meter_level` to `live/tracks/3/output_meter_level`, `live/master_track/output_meter_level`, `live/current_song_time`, `transport/play`, `transport/tempo`; the table `tracks` held the four names | passed: the same 24 channels |
+| Volume, pan, mute, solo, meter, tempo, position received | passed: -12 dB, pan 0.5, mute 1, solo 1, tempo 120, `transport/play` 1, the position going up; mute and solo, sent as OSC true and false, came as 1 and 0. The meter of track 1 and of the main track moved, 0.763 to 0.78, while track 1's clip played; tracks 2 to 4 had no clip and stayed at 0 | passed: the same values; meter 0.536 with the clip playing |
+| A CHOP going in, `tracks/1/volume`, moves Live | passed: -20, Live showed -20.0 dB, and -20 came back on the output. The value the channel held when wired, -6, was not sent: on purpose, so that wiring a cable does not make a fader jump | passed: -18, Live showed -18.0 dB; -6 at wiring not sent |
+| fire, scene, play, stop | passed: `play()` started Live, `stop()` stopped it, `fire(1, 1)` played track 1's clip, `scene(1)` launched scene 1 | `fire(1, 1)` passed; the others not tried |
+| A track added, then deleted, followed | passed: a track added at the end came out 18 s later, one inserted second 7 s later; deleted, its channels went 12 and 20 s later, at the next reading. With a Select CHOP keeping the addresses followed, the output was watched at each frame (2508 frames): only the deleted track's channels went, no other channel was ever missing | not tried |
+| Still following after 2 minutes (a subscription lasts 60 s) | passed: tempo 121, a mute and a pan changed 2 min 45 s after the build came through; the component ran 23 minutes in all | not tried |
+| Follows Live closed, then opened again, by itself | passed: Live quit and opened again on the same set; with no action in TouchDesigner, a tempo of 133 and a mute changed in Live came through, and the server listed the component's UDP subscription again. How long it took was not measured | not tried |
+
+The first build cleared all the channels when a track was deleted (the OSC In
+CHOP's Reset Channels): for an instant only 5 of 24 were left, all back within
+2 s. That is what the Select CHOP replaced.
+
+Live's log showed no `Traceback`, `failed` or `WARNING` line from the
+component during the check.
+
+Not checked: the drop and the right-click by hand, TouchDesigner on Windows or
+on another machine than Live's, meters of tracks with clips playing at once,
+and the other addresses to follow (the parameter `Follow`).
+
+The picture in `examples/README.md` was taken in 2025.33230.
+
+## With an OSCQuery client component
+
 A check by hand, from TouchDesigner, of what `bench/phase1.py` and
 `bench/phase2.py` check from Python: discovery by name, the tempo both ways,
 the echo while dragging (parts 1 to 3), then the rest of the address space:
@@ -10,7 +51,7 @@ one is installed: it must browse `_oscjson._tcp` and follow a device by name.
 Any OSCQuery client will do for the first two parts; the third needs one whose
 parameter can be dragged.
 
-## Before
+### Before
 
 - Live runs, with LiveOSCQuery selected in Preferences, Link / Tempo /
   MIDI, Control Surface. `python3 tools/live.py log` shows
@@ -19,7 +60,7 @@ parameter can be dragged.
 - `python3 tools/live.py exec "app.reset_stats(); app.live.trace = True"`,
   so that every write applied in Live is logged.
 
-## 1. Discovery by name
+### 1. Discovery by name
 
 1. In the client, follow a device found over mDNS. Do not type an address.
 2. `LiveOSCQuery` is in the list of devices. Choose it.
@@ -29,7 +70,7 @@ from 20 to 999 whose value is Live's tempo. `python3 tools/live.py log` shows
 `listener added /tempo (song.tempo): LISTEN, 1 client(s) listening` (more
 clients if others listen already).
 
-## 2. The tempo both ways
+### 2. The tempo both ways
 
 1. Change the tempo in Live, by typing a value in its tempo field.
 2. Change the tempo parameter in TouchDesigner, by typing a value.
@@ -38,7 +79,7 @@ Expected: TouchDesigner shows Live's new tempo within about 100 ms; Live
 shows TouchDesigner's value within about 100 ms, and `tools/live.py log`
 shows `write /tempo <value> from <client>: song.tempo = <value>`.
 
-## 3. Echo while dragging
+### 3. Echo while dragging
 
 The server does not send a client the value Live reports for that client's
 own write. It sends it the value Live holds only when that value differs from
@@ -61,7 +102,7 @@ Expected:
   many values from Live were dropped as stale (`server.stale`); `tools/live.py
   log` shows no `failed`, `Traceback` or `WARNING` line.
 
-## 4. The full address space
+### 4. The full address space
 
 On a new set with at least two tracks, the first holding an instrument and
 one clip, as the base set of the benches does. Follow the addresses below
@@ -99,7 +140,7 @@ in the component; where it shows a tree, read them there.
 6. `python3 tools/live.py log` shows no `failed`, `Traceback` or `WARNING`
    line since the start of the check.
 
-## Result
+### Result
 
 Write down, for each part: passed or not, what was seen, the TouchDesigner
 version and which OSCQuery client was used, and the output of

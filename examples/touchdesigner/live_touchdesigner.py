@@ -100,8 +100,9 @@ def follow(names):
         send("/oscquery/ignore", address, port)
     for address in sorted(wanted):
         send("/oscquery/listen", address, port)
-    if state["following"] - wanted:
-        op("receive").par.resetchannelspulse.pulse()    # a track deleted: its channels go
+    # Only the channels followed go out: a track deleted, its channels go,
+    # and those of the other tracks are not interrupted.
+    op("select").par.channames = " ".join(sorted(address.lstrip("/") for address in wanted))
     state["following"] = wanted
 
 
@@ -177,7 +178,9 @@ def build(where, name="live"):
 
     receive = add(oscinCHOP, "receive", 0, 100)
     receive.par.port.expr = "parent().par.Receiveport"
-    add(outCHOP, "out", 200, 100).inputConnectors[0].connect(receive)
+    select = add(selectCHOP, "select", 200, 100)
+    select.inputConnectors[0].connect(receive)
+    add(outCHOP, "out", 400, 100).inputConnectors[0].connect(select)
 
     add(inCHOP, "in", 0, -100)
     changes = add(chopexecuteDAT, "changes", 200, -100, CHANNEL)
