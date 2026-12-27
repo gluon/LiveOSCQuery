@@ -338,7 +338,9 @@ only if it is a page of this computer (`localhost`, `127.0.0.1`, `[::1]`),
 a page served at the device's own IP address, or one of `allowed_origins`,
 or a page whose origin is the very name and port the request was sent to,
 once that name is answered (below): the app opened at
-`http://liveoscquery-<computer>.local:7120/app/`. Any other origin, `null` included, is answered 403, and the first refusal of
+`http://liveoscquery-<computer>.local:7120/app/`; or an app installed on an
+iPhone or an iPad (`capacitor://localhost`, which no page in a browser can
+send). Any other origin, `null` included, is answered 403, and the first refusal of
 each origin in a minute is a line in Live's log: `origin refused: <origin>`.
 
 The device also checks the name a request was sent to, the `Host` header,
