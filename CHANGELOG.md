@@ -11,6 +11,8 @@ Every notable change of LiveOSCQuery. Format:
 - The app: **Macro**, one control that moves several, each over its own part of
   its range, in either direction; one Undo in Live for a move of all
   (`web/macro.js`).
+- The app: **XY pad**, one finger on two axes, each of which moves one address or
+  several, as a macro does (`web/xy.js`).
 
 ### Changed
 

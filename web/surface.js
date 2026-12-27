@@ -11,7 +11,8 @@ import { deviceHost, lookOf, parameterAt } from "./live.js";
 import { BLOCKS } from "./blocks.js";
 import { browse, colorOf, everything } from "./browse.js";
 import { Macro, movable } from "./macro.js";
-import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, fromSet, macro, namesIn, parse, ready } from "./layout.js";
+import { XY } from "./xy.js";
+import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, fromSet, macro, namesIn, nextAxis, parse, ready } from "./layout.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
@@ -175,7 +176,7 @@ async function draw() {
     }
     if (shown.has(item) && shown.get(item).key !== key) drop(item);
     if (!shown.has(item)) {
-      const element = make("div", "item"), tile = item.block ? new BLOCKS[item.block](live) : item.macro ? item.macro.length ? new Macro(live, targets, look) : null : at && new Tile(live, at.address, look);
+      const element = make("div", "item"), tile = item.block ? new BLOCKS[item.block](live) : item.macro ? item.macro.length ? new (item.pad ? XY : Macro)(live, targets, look) : null : at && new Tile(live, at.address, look);
       element.item = item;
       if (item.macro) element.classList.add("macro");
       if (tile) element.append(tile.element);
@@ -206,7 +207,7 @@ async function bind(item, names, renamed) {
   if (item.macro) {
     const targets = await Promise.all(item.macro.map(async target => {
       const now = await find(target, names, renamed).catch(() => undefined);
-      return { now, address: now?.address, look: now && await whatIs(now.address), from: target.from, to: target.to };
+      return { now, address: now?.address, look: now && await whatIs(now.address), from: target.from, to: target.to, axis: target.axis };
     }));
     const there = targets.filter(({ look }) => movable(look)), all = targets.length;
     const color = item.color ?? (there[0] && await colorOf(live, there[0].address));
@@ -309,23 +310,34 @@ function choose(item) {
   mark();
 }
 
+const kind = item => item.pad ? "pad" : "macro";
+
+/** Which way of a pad moves this, X or Y: a press changes it. */
+function axisOf(target) {
+  const button = make("button", "axis", target.axis === "y" ? "Y" : "X");
+  button.ariaLabel = `${target.name}, axis ${button.textContent}: change it`;
+  button.onclick = () => { change(() => { if (target.axis === "y") delete target.axis; else target.axis = "y"; }); inspect(); };
+  return button;
+}
+
 function inspect() {
   const into = chosen?.macro;
   $("chosen").hidden = !chosen;
   $("into").hidden = !into;
   $("adding").classList.toggle("into", !!into);
-  $("grab").textContent = into ? "Grab into macro" : "Grab from Live";
+  $("grab").textContent = into ? `Grab into ${kind(chosen)}` : "Grab from Live";
   if (into) $("intoName").textContent = `Adding to ${chosen.name}`;
   if (!chosen) return;
   $("itemName").value = chosen.name;
-  $("itemAddress").textContent = chosen.address ?? (into ? into.length ? "Moves these together, each from and to a part of its range." : "One control that moves several." : "a part of Live");
+  $("itemAddress").textContent = chosen.address ?? (into ? !into.length ? chosen.pad ? "One finger moves what you put on X, left to right, and on Y, upwards." : "One control that moves several."
+    : chosen.pad ? "X: left to right. Y: upwards. Press the letter to change it." : "Moves these together, each from and to a part of its range." : "a part of Live");
   $("itemMacro").hidden = !chosen.address || !!chosen.button;
   $("targets").hidden = !chosen.macro;
   $("targets").replaceChildren(...(chosen.macro ?? []).map(target => {
     const li = make("li"), name = make("span", "", target.name);
     name.title = target.source;
     name.append(make("small", "", target.source));
-    li.append(name, ...["from", "to"].map((end, i) => {
+    li.append(name, ...(chosen.pad ? [axisOf(target)] : []), ...["from", "to"].map((end, i) => {
       const input = Object.assign(make("input"), { type: "number", min: 0, max: 100, step: 1, value: Math.round(target[end] * 100), inputMode: "numeric" });
       input.ariaLabel = `${target.name}, ${end}, %`;
       input.onchange = () => {
@@ -396,8 +408,11 @@ async function take(items) {
 async function takeIn(into, items) {
   const can = await Promise.all(items.map(async item => !item.button && movable(await whatIs(item.address))));
   const good = items.filter((_, i) => can[i]).slice(0, 64 - into.macro.length), one = items.length === 1 ? items[0].name : "";
-  if (!good.length) return say(`${one || "None of these"} ${one ? "has" : "have"} no range: a macro cannot move ${one ? "it" : "them"}.`);
-  change(() => { into.macro.push(...good.map(({ address, names, name, source }) => ({ address, names, name, source, from: 0, to: 1 }))); });
+  if (!good.length) return say(`${one || "None of these"} ${one ? "has" : "have"} no range: a ${kind(into)} cannot move ${one ? "it" : "them"}.`);
+  change(() => {
+    for (const { address, names, name, source } of good)
+      into.macro.push({ address, names, name, source, from: 0, to: 1, ...(into.pad ? nextAxis(into.macro) : {}) });
+  });
   inspect();
   mark();
   say(`${one || `${good.length} controls`} in ${into.name}`);
