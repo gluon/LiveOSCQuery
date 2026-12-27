@@ -841,11 +841,11 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.4.0 was released on 2026-12-27: what one client moves reaches
+LiveOSCQuery 0.4.0 was released on 2026-12-28: what one client moves reaches
 the others about 50 times a second instead of 2 to 6, the app has a macro and
-an XY pad, and TouchDesigner has its component. 0.3.0, the same day, serves an app for a
-tablet or a phone, under `/app/`, with its surfaces kept in the set, and
-publishes the scale chosen in Live. 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
+an XY pad and changes page at once, and TouchDesigner has its component. 0.3.0,
+on 2026-12-27, serves an app for a tablet or a phone, under `/app/`, with its
+surfaces kept in the set, and publishes the scale chosen in Live. 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
 clients with no WebSocket, a MIDI clip's notes, the selection as addresses, a
 parameter's text, Live objects given as arguments by their address
 ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to try each change in
@@ -896,7 +896,7 @@ says in one line that Live 12.0 is too old.
 **What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
 Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
 the `ossia` package; Ableton Live 12.4.17 on Windows, with clients on a Mac
-of the same network. About 430 unit tests run outside Live, against a
+of the same network. About 450 unit tests run outside Live, against a
 stand-in for it. The figures of [Performance](#performance) were measured
 in Live.
 
