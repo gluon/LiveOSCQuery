@@ -38,8 +38,9 @@ This subclass adds what the core does not do, without changing it:
   DESCRIPTION, in the core's own table.
 - A request that names its origin (a web page's, in the Origin header) is
   answered only from this computer's pages, from the address the device is
-  served at, or from an origin the settings open (allowed_origins); any
-  other, "null" included, is answered 403, on HTTP as on the WebSocket, and
+  served at, or from an origin the settings open (allowed_origins); or from
+  an app installed on an iPhone or an iPad (INSTALLED_APP), an origin no page
+  in a browser can have; any other, "null" included, is answered 403, on HTTP as on the WebSocket, and
   logged. Native clients send no Origin and are served as before. An origin
   that is the very host and port of the request's Host header is answered
   too, once that Host is (below): the app opened by the device's .local
@@ -121,6 +122,7 @@ READ_LIMIT = 15.0           # at most; the core no longer cuts a reply at 10 s (
 SLICE = 4000                # leaves handled between two pauses that let the server's tick run
 SAMPLES = 4096              # tick intervals kept for the statistics
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+INSTALLED_APP = "capacitor://localhost"     # the origin of an app installed on an iPhone or an iPad (Capacitor)
 REFUSAL_EVERY = 60.0        # seconds between two log lines for the same refused origin or host
 UDP_LISTEN, UDP_IGNORE = "/oscquery/listen", "/oscquery/ignore"
 UDP_REFUSALS = 16      # refusals of earlier sends passed over before a value is given up, one per client closed
@@ -160,13 +162,16 @@ def origin_allowed(origins, served, allowed=(), host=None):
     is localhost, 127.0.0.1 or [::1], or the IP address the request reached
     (`served`), or if it is one of `allowed`; or if it is http:// and the very
     host and port of `host`, the request's Host header, which the caller has
-    accepted (host_allowed()) before. Otherwise the origin's host is
-    compared, never the Host header: a domain name that points to 127.0.0.1
+    accepted (host_allowed()) before; or if it is INSTALLED_APP, which only
+    an installed program sends, and such a program could send no Origin at
+    all. Otherwise the origin's host is compared, never the Host header: a domain name that points to 127.0.0.1
     does not pass."""
     if not origins:
         return True
     if len(origins) > 1:
         return False
+    if origins[0].strip().lower() == INSTALLED_APP:
+        return True
     origin = normal_origin(origins[0])
     if origin is None:
         return False

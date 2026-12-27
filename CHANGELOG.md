@@ -23,6 +23,8 @@ Every notable change of LiveOSCQuery. Format:
 - The app: a cross deletes, wherever something can be deleted: a control, a
   page, a surface in the list, that asks once more. A page that is not empty
   can be deleted, and Undo edit brings it back.
+- An app installed on an iPhone or an iPad is answered: the origin
+  `capacitor://localhost`, which no page in a browser can have.
 
 ### Fixed
 

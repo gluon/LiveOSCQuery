@@ -183,6 +183,19 @@ class Answered(unittest.TestCase):
                 self.assertEqual(get(s, "/live/tempo?VALUE", origin)[0], 200, origin)
                 self.assertEqual(ws_status(s, origin), 101, origin)
 
+    def test_an_app_installed_on_an_iphone(self):
+        """Capacitor's origin on iOS, and nothing near it. On Android it is a localhost, answered above."""
+        s = device()
+        with s.start():
+            for path in ("/live/tempo?VALUE", "/?HOST_INFO"):
+                status, headers, _ = get(s, path, "capacitor://localhost")
+                self.assertEqual((status, headers["Access-Control-Allow-Origin"]), (200, "*"), path)
+            self.assertEqual(ws_status(s, "capacitor://localhost"), 101)
+            for origin in ("capacitor://evil.example", "capacitor://localhost.evil.example",
+                           "capacitor://localhost:80", "ionic://localhost", "capacitor://"):
+                self.assertEqual(get(s, "/live/tempo?VALUE", origin)[0], 403, origin)
+                self.assertEqual(ws_status(s, origin), 403, origin)
+
 
 class Rule(unittest.TestCase):
     def test_the_address_served_is_compared_not_the_host_header(self):
