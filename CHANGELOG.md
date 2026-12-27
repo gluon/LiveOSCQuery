@@ -13,7 +13,9 @@ Every notable change of LiveOSCQuery. Format:
   (`web/macro.js`).
 - `examples/touchdesigner`: Ableton Live in TouchDesigner, a component made of
   its own OSC operators, with nothing to add to the set. Live's values come out
-  as CHOP channels, and channels go in to move Live.
+  as CHOP channels, and channels go in to move Live. A track deleted takes its
+  channels away without a break in the others. Tried in TouchDesigner
+  2022.35280 and 2025.33230 (`docs/checks/touchdesigner.md`).
 - `docs/coming-from-tdableton.md`: the components of TDAbleton and
   LiveOSCQuery's addresses side by side, and what it does that LiveOSCQuery
   does not.

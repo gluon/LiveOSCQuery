@@ -82,9 +82,8 @@ class TouchDesigner(unittest.TestCase):
         self.addCleanup(self.receive.close)
         self.send, self.table = Send(), Table()
         self.addCleanup(self.send.socket.close)
-        self.reset = Par(0)
-        parts = {"send": self.send, "tracks": self.table,
-                 "receive": types.SimpleNamespace(par=types.SimpleNamespace(resetchannelspulse=self.reset))}
+        self.select = types.SimpleNamespace(par=types.SimpleNamespace(channames=""))
+        parts = {"send": self.send, "tracks": self.table, "select": self.select}
         self.par = types.SimpleNamespace(Address=Par("127.0.0.1"), Oscport=Par(7121), Httpport=Par(7120),
                                          Receiveport=Par(PORT), Tracks=Par(32), Follow=Par(""))
         self.live = types.ModuleType("logic")
@@ -150,8 +149,13 @@ class TouchDesigner(unittest.TestCase):
         self.followed()
         self.par.Tracks.value = 1
         self.live.refresh()
+        kept = self.select.par.channames.split()
+        self.assertIn("tracks/2/volume", kept)
         self.run_until(lambda: ("/oscquery/ignore", ("/tracks/2/volume", PORT)) in self.send.sent, "track 2 left")
-        self.assertEqual(self.reset.pulses, 1)
+        kept = self.select.par.channames.split()
+        self.assertNotIn("tracks/2/volume", kept)                   # its channels go
+        self.assertIn("tracks/1/volume", kept)                      # the others stay
+        self.assertEqual(kept, sorted(a.lstrip("/") for a in self.live.state["following"]))
 
     def test_live_that_does_not_answer(self):
         self.par.Httpport.value = 9

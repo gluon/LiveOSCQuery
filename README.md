@@ -748,6 +748,7 @@ round of polling 139,758 properties of that set took 9.1 s.
 | Chataigne | 1.10.4, on 0.3.0 in Live 12.4.16, 2026-12-27: found by name, connected by the address typed (`127.0.0.1`, port 7120), took the OSC port 7121 from `HOST_INFO` by itself, read the whole tree, wrote `/tracks/1/volume` (-20, Live showed -20.0 dB) and followed it, through `LISTEN`, when it was moved in Live (-6, then 0). It connected again by itself after another set was opened |
 | ossia score | 3.9.1, on 0.3.0 in Live 12.4.16, 2026-12-27: found by name in its Add device list. With the host it fills, `http://127.0.0.1:7120`, it read the tree and wrote `/tracks/1/volume` (-20, Live showed -20.0 dB), but kept no WebSocket and did not follow a change made in Live. With the host typed as `ws://127.0.0.1:7120`, it kept a WebSocket, listened to the addresses open in its Device Explorer and followed the volume when it was moved in Live (-6, then 0) |
 | VDMX | VDMX5 1.0.14, on 0.3.0 in Live 12.4.16, 2026-12-27: found by name in its OSCQuery Browser, read the tree and wrote `/tracks/1/volume` with the browser's slider (Live showed -45.556 dB). It did not follow: the browser sends no `LISTEN`, and its slider stayed put when the volume was moved in Live. A VDMX control bound to the address was not tried |
+| TouchDesigner | 2022.35280 and 2025.33230 on macOS, the component of [examples/touchdesigner](examples/README.md#ableton-live-in-touchdesigner), on a work build after 0.3.0 in Live 12.4.16, 2026-12-27. In 2022.35280: built with no error, with the channels named as written; volume, pan, mute, solo, meters, tempo, play and position received; a channel `tracks/1/volume` going in moved Live; fire, scene, play and stop; a track added, then deleted, followed with no break in the other channels; still following after 2 minutes, and again after Live was closed and opened. In 2025.33230: built, received, moved Live and fired a clip ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)) |
 | Windows | Ableton Live 12.4.17 (its Python 3.11.6), 0.1.3, 2026-12-24: loaded, served, found by name and read and written from a Mac of the same network ([docs/checks/windows.md](docs/checks/windows.md)) |
 
 For Chataigne, ossia score and VDMX, the volume was moved in Live through its API, not by hand on the fader, and each app was driven through its own interface on a copy of a set.
@@ -878,8 +879,9 @@ in Live.
   ([docs/checks/windows.md](docs/checks/windows.md)), and the app of 0.3.0.
   Linux has no Live.
 - The app on a tablet for 30 minutes without a break: not tried.
-- TouchDesigner: not checked by hand. From another machine, only a Mac
-  reading and writing a Live on Windows over HTTP and OSC is checked.
+- From another machine, only a Mac reading and writing a Live on Windows
+  over HTTP and OSC is checked. TouchDesigner was tried on the Mac that runs
+  Live, not from another machine.
 - A large set: the whole tree of a set of 1.35 million leaves is read in
   about 10 s. A work build of the ossia package refused it; the package of
   Max's Package Manager was not tried on it ([Limits](#limits)).

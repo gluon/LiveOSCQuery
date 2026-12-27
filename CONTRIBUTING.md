@@ -24,8 +24,9 @@ Look at [Troubleshooting](README.md#troubleshooting) and
 Read the log lines before you paste them: they can hold addresses of your
 network and names from your set.
 
-A setup that works is worth an issue too, above all on Windows and with
-TouchDesigner, which are not tested yet.
+A setup that works is worth an issue too, above all on Windows, which is not
+tested yet, and with TouchDesigner on Windows or on another machine than
+Live's.
 
 ## Report a security problem
 
