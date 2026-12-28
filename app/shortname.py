@@ -25,10 +25,10 @@ import os
 import socket
 import threading
 
-from prism_oscquery.net import announce
-from prism_oscquery.net.announce import REGISTER_WAIT, TTL, Announcer, _on_loop, chosen
+from prism_oscquery.net.announce import TTL, _on_loop
 
 from . import webapp
+from .announcing import WAIT, Persistent
 
 SERVICE = "_http._tcp.local."
 PORT = 80
@@ -39,7 +39,7 @@ HEAD = 16384            # bytes of a request's head
 CONNECTIONS = 32        # at a time
 
 
-class ShortName(Announcer):
+class ShortName(Persistent):
     """The core's announcer, for a host name instead of a device: `inbox`
     receives ("announced", the name got) and ("error", why).
 
@@ -48,35 +48,34 @@ class ShortName(Announcer):
     where another responder of this computer may get the answer in its place.
     Two scripts of one computer share the name: it leads to the same address."""
 
-    def _announce(self, name, port, interface):
-        announce.quiet_gone_addresses()
+    def _try(self, name, port, interface):
+        opened = self._open(interface)
         z = self._zeroconf
-        if z is None:
-            import zeroconf as z
-            self._zeroconf = z
-        self._seen = self._interfaces()
-        targets = chosen(self._seen, interface)
-        here = {ip for _, ips in targets for ip in ips}.union(*self._seen.values())
-        opened = []
+        here = {ip for _, ips in opened for ip in ips}.union(*self._seen.values())
+        registered, errors = [], []
         try:
-            for iface, ips in targets:
-                opened.append((z.Zeroconf() if iface is None else z.Zeroconf(interfaces=ips), ips))
             for label in [name] + [f"{name}-{n}" for n in range(2, NAMES + 1)]:
                 if not self._elsewhere(z, [zc for zc, _ in opened], label, here):
                     break
             else:
                 raise RuntimeError(f"{name} to {name}-{NAMES} are all taken on this network")
-            registered = [(zc, z.ServiceInfo(SERVICE, f"{label} {port}.{SERVICE}", port=port, server=f"{label}.local.",
-                                             properties={"path": webapp.PREFIX + "/"}, parsed_addresses=ips,
-                                             host_ttl=TTL, other_ttl=TTL)) for zc, ips in opened]
+            infos = [(zc, z.ServiceInfo(SERVICE, f"{label} {port}.{SERVICE}", port=port, server=f"{label}.local.",
+                                        properties={"path": webapp.PREFIX + "/"}, parsed_addresses=ips,
+                                        host_ttl=TTL, other_ttl=TTL)) for zc, ips in opened]
             pending = [_on_loop(zc, lambda zc=zc, info=info: zc.async_register_service(info, cooperating_responders=True))
-                       for zc, info in registered]
-            for future in pending:
-                future.result(REGISTER_WAIT)
+                       for zc, info in infos]
+            for one, future in zip(infos, pending):
+                try:
+                    future.result(WAIT)
+                    registered.append(one)
+                except Exception as e:
+                    errors.append((one[1], e))
+            self._some(registered, errors)
         except Exception:
-            for zc, _ in opened:
-                zc.close()
+            self._unregister(registered)
+            self._close(opened)
             raise
+        self._close(opened, registered)
         self._registered = registered
         self.inbox.put(("announced", label))
 
@@ -88,8 +87,14 @@ class ShortName(Announcer):
             one = z.AddressResolverIPv4(f"{label}.local.")
             asked.append((one, asyncio.run_coroutine_threadsafe(
                 one.async_request(zc, ASK_WAIT, question_type=z.DNSQuestionType.QM), zc.loop)))
+        errors = []
         for _, future in asked:
-            future.result(REGISTER_WAIT)
+            try:
+                future.result(WAIT)
+            except Exception as e:
+                errors.append(e)
+        if len(errors) == len(asked):
+            raise errors[0]
         return any(set(one.parsed_addresses()) - here for one, _ in asked)
 
 

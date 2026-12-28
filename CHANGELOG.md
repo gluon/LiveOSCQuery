@@ -20,6 +20,10 @@ Three reports by [ntworm](https://github.com/ntworm), from Windows.
   second address took the first for another device of the same name, and the
   device was not found by its name (`app/announcing.py`,
   [#2](https://github.com/gluon/LiveOSCQuery/issues/2)).
+- The device's name and the short name are announced again when the first try
+  fails, as it can while Live opens a set: it was tried once, and the name was
+  missing until the interfaces changed. One interface that fails, a VPN for
+  example, no longer keeps the others from being announced, and the log says why.
 - `settings.json` is read in UTF-8 with a byte order mark and in UTF-16, as
   Windows' editors and PowerShell save it. In another encoding, the defaults are
   used and the log says why; the script stopped

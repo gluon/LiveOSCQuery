@@ -193,7 +193,7 @@ class WithoutCtypes(unittest.TestCase):
     def test_an_ifaddr_that_raises_does_not_stop_the_server(self):
         child = self.start("raising")
         self.assert_answers(child)
-        self.assertTrue(child.wait_for("announcement missing: announcement failed (the adapters cannot be read)"),
+        self.assertTrue(child.wait_for("announcement missing: announcement failed (OSError: the adapters cannot be read;"),
                         child.log())
         self.assertIn(f"still answer at this machine's address, port {child.http}", child.log())
 
