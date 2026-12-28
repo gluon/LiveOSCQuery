@@ -889,10 +889,10 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 LiveOSCQuery 0.4.2 was released on 2026-12-28: one Undo takes back what a
 client creates or deletes, and the device is found on a card with two
-addresses. 0.4.1, the same day, opens the app at `myliveset.local`. 0.4.0, the same day: what one client moves reaches
-the others about 50 times a second instead of 2 to 6, the app has a macro and
-an XY pad and changes page at once, and TouchDesigner has its component. 0.3.0,
-on 2026-12-27, serves an app for a tablet or a phone, under `/app/`, with its
+addresses. 0.4.1, on 2026-12-28, opens the app at `myliveset.local`. 0.4.0, the
+same day: what one client moves reaches the others about 50 times a second
+instead of 2 to 6, the app has a macro and an XY pad and changes page at once,
+and TouchDesigner has its component. 0.3.0, on 2026-12-27, serves an app for a tablet or a phone, under `/app/`, with its
 surfaces kept in the set, and publishes the scale chosen in Live. 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
 clients with no WebSocket, a MIDI clip's notes, the selection as addresses, a
 parameter's text, Live objects given as arguments by their address
@@ -932,6 +932,9 @@ says in one line that Live 12.0 is too old.
 - With 0.4.1, in Live on macOS: `myliveset.local` opens the app, from the same
   computer and from a phone, comes back when the script is chosen
   again, and port 80 is free once Live is closed.
+- With 0.4.2, in Live on macOS: what a client creates, deletes or duplicates is
+  taken back by one Undo, for ten of Live's functions, and playing or launching
+  adds nothing to the undo history.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and

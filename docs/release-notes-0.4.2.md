@@ -19,4 +19,20 @@ who runs it in Live on Windows. Thank you.
   or UTF-16. In another encoding, the log says so and the defaults are used
   ([#3](https://github.com/gluon/LiveOSCQuery/issues/3)).
 
+## Checked
+
+- In Live on macOS, 2026-12-28: a track, a scene, a clip and a device created,
+  deleted or duplicated by a client, ten functions in all, each taken back by one
+  Undo; play, stop, a clip launched and tap tempo add nothing to the undo history.
+- Four starts of Live on macOS: found by its name each time, and
+  `myliveset.local` opens the app.
+- 469 unit tests, outside Live.
+
+## Not explained
+
+- One start of Live, with a build made on the way to this version, did not
+  announce the device, and gave no reason. It was not seen again. Since then, the
+  script tries again and writes the reason in Live's log: if you meet it, please
+  open an issue with those lines.
+
 The full list of changes is in [CHANGELOG.md](https://github.com/gluon/LiveOSCQuery/blob/v0.4.2/CHANGELOG.md).
