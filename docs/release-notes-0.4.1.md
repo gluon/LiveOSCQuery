@@ -9,6 +9,8 @@ phone or a tablet of the same network, and the app opens.
   answers only the way to the app.
 - If another computer has the name, this one is `myliveset-2.local`. If another
   program holds port 80, the port is typed too: `myliveset.local:7120/app/`.
+- [Several Lives on one network](https://github.com/gluon/LiveOSCQuery/blob/v0.4.1/README.md#several-lives-on-one-network):
+  how to give each its own name.
 - `"short_name"` in the settings changes the name, and `""` turns it off, port 80
   included.
 
