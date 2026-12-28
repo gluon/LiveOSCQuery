@@ -61,13 +61,12 @@ and is kept.
   ([the list](https://github.com/gluon/LiveOSCQuery/blob/v0.4.0/docs/checks/touchdesigner.md)).
 - Chataigne 1.10.4, ossia score 3.9.1 and VDMX5 1.0.14 with 0.3.0: what each
   does and does not do is in the README, Tested versions.
+- The macro, the XY pad, the names that select a track, the tempo in the bar and
+  the pages drawn ahead, by hand in Live on macOS, 2026-12-28.
 - 449 unit tests, outside Live.
 
 ## Not tried
 
-- The macro and the XY pad in Live: on a simulated set only.
-- The names that select a track, the tempo in the bar and the pages drawn ahead,
-  in Live: on a simulated set only.
 - 0.4.0 in Live on Windows, and TouchDesigner on Windows or from another
   machine than Live's.
 - The app on a tablet for 30 minutes without a break.
