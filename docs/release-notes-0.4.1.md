@@ -14,15 +14,14 @@ phone or a tablet of the same network, and the app opens.
 
 ## Checked
 
-- In Live on macOS, 2026-12-28, from the same computer: the name is found and
-  leads to the app's address, comes back when the script is chosen again, and
+- In Live on macOS, 2026-12-28: the name opens the app, from the same computer
+  and from a phone, comes back when the script is chosen again, and
   port 80 is free once Live is closed.
 - 459 unit tests, outside Live.
 
 ## Not tried
 
-- The short name from a phone, a tablet or another computer, and with Live on
-  Windows.
+- The short name with Live on Windows, and with two computers on one network.
 
 ## Known limits
 
