@@ -23,7 +23,7 @@ The browser is one way in: [the film](https://youtu.be/0WvMTiwXfIM) (1 min 49)
 goes from the install to the phone in the hall. The app in it is 0.3.0, filmed
 on a simulated set.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.4.0,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.4.1,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
@@ -85,12 +85,13 @@ Python, and every package the script needs is in its folder.
    serves. Allow it, or no other machine reaches Live; programs on the same
    Mac work either way. The answer is kept in System Settings, Network,
    Firewall, Options, under Ableton Live.
-7. **Open the app.** Double-click `Open the app.html` in the `LiveOSCQuery`
-   folder, or go to <http://localhost:7120/app/> in a browser. The clips of
-   your set are there: it works. Keep that page in your bookmarks. Its
-   button **Phone / Tablet** shows a QR code that opens the same on a phone or
-   a tablet. Live's status bar gives the address too, a few seconds after
-   the script starts.
+7. **Open the app.** Type `myliveset.local` in a browser, on this computer, a
+   phone or a tablet of the same network. The clips of your set are there: it
+   works. The script also writes the address in Live's status bar a few seconds
+   after it starts, where a message of Live's own may hide it. If the name does not open, on this computer go to
+   <http://localhost:7120/app/>, or double-click `Open the app.html` in the
+   `LiveOSCQuery` folder; its button **Phone / Tablet** shows a QR code for a
+   phone or a tablet.
 
    Without the app, from the Terminal:
 
@@ -123,9 +124,10 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.4.0
+LiveOSCQuery: LiveOSCQuery 0.4.1
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: app: http://localhost:7120/app/
+LiveOSCQuery: short address: http://myliveset.local
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
 ```
@@ -241,7 +243,8 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 | `announcement missing: ...` | the device is not announced over mDNS, for the reason the line gives, and is not found by its name. It still answers over HTTP, the WebSocket and OSC: connect a client to this computer's address and port 7120 |
 | `origin refused: ...` or `host refused: ...` | a web page, or a client that used a domain name, was refused ([Settings](#settings), **Web pages**). If it is yours, add its origin, or `"http://<that name>"`, to `allowed_origins` |
 | `needs Live 12.1 or later, this Live has Python 3.7` | this Live's Python is too old for the script: Live 12.0 has Python 3.7, and the script needs Live 12.1 or later |
-| Two Lives on one network | each needs its own `name` in its [settings](#settings), or a client cannot tell which one it follows |
+| `short address: port 80 not to be had` | another program of this computer has port 80, a web server for example. The app opens at `myliveset.local:7120/app/` |
+| Two Lives on one network | each needs its own `name` in its [settings](#settings), or a client cannot tell which one it follows. [Several Lives on one network](#several-lives-on-one-network) |
 
 ## How it works
 
@@ -298,8 +301,7 @@ It fits a phone too:
 
 The button **Phone / Tablet**, in the bar at the top, opens `/app/tablet`. On the
 computer that runs Live, it shows the address to open on a phone or a tablet
-and its QR code, by the device's name
-(`http://liveoscquery-<computer>.local:7120/app/`); under "It does not open?",
+and its QR code, by its short name (`http://myliveset.local`); under "It does not open?",
 by this computer's addresses on the local network, each with its own code;
 virtual interfaces (VPN, virtual machines, containers) are left out. Opened
 from another machine, that page names no address.
@@ -338,19 +340,21 @@ script's folder, so that installing a new release keeps them:
   "network": "all",
   "track_guid": true,
   "allowed_origins": [],
-  "app": true
+  "app": true,
+  "short_name": "myliveset"
 }
 ```
 
 | Key | Default | What it takes |
 | :- | :- | :- |
-| `name` | `LiveOSCQuery` | the name announced over mDNS and in `HOST_INFO`: 1 to 63 bytes, no dot. Two Lives on one network need two names |
+| `name` | `LiveOSCQuery` | the name announced over mDNS and in `HOST_INFO`: 1 to 63 bytes, no dot. Two Lives on one network [need two names](#several-lives-on-one-network) |
 | `http_port` | `7120` | HTTP and WebSocket: a whole number from 1024 to 65535 |
 | `osc_port` | `7121` | OSC over UDP: the same, not the HTTP port |
 | `network` | `all` | `"all"`: any machine on the network connects and finds the device by name. `"this machine"`: only clients on this Mac |
 | `track_guid` | `true` | `true`: a track's identity, `/tracks/<n>/guid`, is stored in the set the first time a client reads it by its own address (`GET /tracks/<n>/guid?VALUE`); reading the tree or a `LISTEN` stores nothing. Live saves it only with a change it counts: a guid alone is lost at close. `/tracks/<n>/guid_from_file` reads `true` when the guid was read from the saved set. `false`: nothing is stored, and neither address is served |
 | `allowed_origins` | `[]` | web pages that may connect besides this computer's, each as its origin: `"https://example.org"`, `"http://studio.local:8080"` (a scheme, a host, a port at most). Each one's host is also a name a client may reach the device by (the `Host` header) |
 | `app` | `true` | `true`: the app is served at `http://<this computer>:7120/app/`. `false`: `/app/` answers 404, and the rest is served as before |
+| `short_name` | `myliveset` | what one types in a browser of the network to open the app, `myliveset.local`: 1 to 60 small letters, digits and hyphens. If another computer has the name, this one [adds `-2`](#several-lives-on-one-network). It takes port 80, for that alone; if another program has it, the port is typed too: `myliveset.local:7120/app/`. `""`: no short name, and port 80 is left alone |
 
 **Web pages.** A native client (Max, TouchDesigner, the OSCQuery Inspector, a
 Python script) sends no origin and is always answered. A web page's browser
@@ -381,6 +385,48 @@ starts, or when you set the LiveOSCQuery row to None and back to LiveOSCQuery.
 What was read is the first `settings:` line in Live's log. A file that is not
 JSON, a key it does not know or a value it does not take is said in the log,
 and the default is used for it: the script starts in every case.
+
+### Several Lives on one network
+
+A class, a duo, a studio with two computers: each Live serves its own set, and
+nothing is shared between them.
+
+With no settings, the first Live to start is `myliveset.local`, the next
+`myliveset-2.local`, then `-3`. The order is the one of the day, so the same
+computer may not have the same name tomorrow. The other programs (Max,
+TouchDesigner, the OSCQuery Inspector) find a device by its `name`, and a name
+already on the network is not announced twice: the second Live is served, but
+not found by them.
+
+So give each computer its own two names, once, in its `settings.json`:
+
+```json
+{
+  "name": "Live Studio",
+  "short_name": "studio"
+}
+```
+
+```json
+{
+  "name": "Live Stage",
+  "short_name": "stage"
+}
+```
+
+Then `studio.local` opens the app of the first and `stage.local` the one of the
+second, from any browser of the network, and each is listed under its name in
+the other programs. Choose LiveOSCQuery again in Live's settings, or restart
+Live, for the file to be read.
+
+- **Which Live is it?** The address in the browser says it: `studio.local:7120`.
+- **Two Lives open on one computer**: only the first is served. The other waits
+  for the ports, and is served when the first one closes.
+- **Names in `.local` stay on the local network**: they do not go through a
+  router, and nobody reaches Live by them from the Internet.
+- **No code is asked.** Whoever is on the network and knows the name can control
+  that Live. In a venue or a school, use a network of your own, or
+  `"network": "this machine"` when no phone nor other computer has to reach it.
 
 ## What is exposed
 
@@ -881,6 +927,9 @@ says in one line that Live 12.0 is too old.
 - With 0.4.0, a parameter moved by one client followed by the others, measured
   in Live ([docs/checks/fader.md](docs/checks/fader.md)), and the TouchDesigner
   component ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
+- With 0.4.1, in Live on macOS: `myliveset.local` opens the app, from the same
+  computer and from a phone, comes back when the script is chosen
+  again, and port 80 is free once Live is closed.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
@@ -908,6 +957,10 @@ in Live.
   ([docs/checks/windows.md](docs/checks/windows.md)), the app of 0.3.0, and
   0.4.0. Linux has no Live.
 - The app on a tablet for 30 minutes without a break: not tried.
+- The short name of 0.4.1, `myliveset.local`: not tried with Live on Windows, nor
+  with two computers on one network (in a test on one machine, the second name is
+  `myliveset-2`). Its message in Live's status bar was not seen: Live's own
+  notice of an update was there.
 - From another machine, only a Mac reading and writing a Live on Windows
   over HTTP and OSC is checked. TouchDesigner was tried on the Mac that runs
   Live, not from another machine.

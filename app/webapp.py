@@ -167,11 +167,11 @@ def lan_addresses(adapters=None, route=None):
     return found
 
 
-def address_urls(port, ips, name):
+def address_urls(port, ips, name, short=None):
     """The addresses a tablet opens: by the name announced first, which stays
     when the network gives the computer another address, then by IP address,
     which needs no name to be found."""
-    urls = [f"http://{name.rstrip('.')}:{port}{PREFIX}/"] if name else []
+    urls = [short] if short else [f"http://{name.rstrip('.')}:{port}{PREFIX}/"] if name else []
     return urls + [f"http://{ip}:{port}{PREFIX}/" for ip in ips]
 
 

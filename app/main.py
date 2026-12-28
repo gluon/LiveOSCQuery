@@ -34,19 +34,20 @@ import threading
 import time
 import traceback
 
-from . import logs, paths, schema, webapp
+from . import logs, paths, schema, shortname, webapp
 from .commands import Commands
 from .introspect import live_version
 from .live import LiveSide
 from .lom import Model
 from .paths import ROOT
-from .server import LiveServer
+from .server import LiveServer, host_allowed
 from .settings import DEFAULTS, VERSION
 
 NAME = DEFAULTS["name"]
 HTTP_PORT, OSC_PORT = DEFAULTS["http_port"], DEFAULTS["osc_port"]
 RETRY = 2.0                 # seconds between two attempts to open the ports
 TELL = 3.0          # seconds after the server started before the status bar gives the app's address: Live writes there while it opens a set
+SHORT_WAIT = 6.0    # seconds more it waits for the short address, if the network has not answered yet
 SAMPLES = 4096
 PUMP_MS = 5                 # interval of the pump's Live.Base.Timer; it fires at most about 100 times a second
 PUMP_NAP = 0.0002           # seconds the pump lets the other threads have the GIL
@@ -72,7 +73,7 @@ def song_of(host):
 
 class App:
     def __init__(self, host, name=NAME, http_port=HTTP_PORT, osc_port=OSC_PORT, listen="", folder=ROOT,
-                 track_guid=True, allowed_origins=(), app=True):
+                 track_guid=True, allowed_origins=(), app=True, short_name=""):
         self.host = host
         self.log = host.log
         self.log(f"LiveOSCQuery {VERSION}")
@@ -110,6 +111,11 @@ class App:
         self._pump_failed = False
         self._handed = 0            # the server's count of writes handed to Live, at the last pump
         self._writing_until = 0.0   # until when clients count as writing (perf_counter)
+        # the short address (app/shortname.py): for a browser of the network, so with the app and the network only
+        self._short_name = short_name if files is not None and not listen else ""
+        self._short = self._door = None
+        self._short_inbox = queue.SimpleQueue()
+        self._short_pending = False     # asked for on the network, not answered yet
         self.diagnose()
         self._start()
         self.server.apply_tree(batch)       # after start(): on the server's thread, Live's not waiting
@@ -135,9 +141,11 @@ class App:
         self.logs.drain()
         if self.server.owner is None and start >= self._retry_at:
             self._start()
-        if self._tell_at is not None and start >= self._tell_at:
+        self._short_events()
+        if self._tell_at is not None and start >= self._tell_at + (SHORT_WAIT if self._short_pending else 0):
             self._tell_at = None
-            self.host.show(f"{self.server.name}: open http://localhost:{self.server.http_port}{webapp.PREFIX}/ in a browser")
+            where = self.server.short_url or f"http://localhost:{self.server.http_port}{webapp.PREFIX}/"
+            self.host.show(f"{self.server.name}: open {where} in a browser")
         self.live.tick()
         self.commands.poll()
         self.logs.drain()
@@ -148,6 +156,11 @@ class App:
             self._timer.stop()
             self._timer = None
         self.live.disconnect()
+        if self._short is not None:
+            self._short.close()             # its thread says goodbye on the network, not waited for
+        if self._door is not None:
+            self._door.close()
+        self._short = self._door = None
         start = time.perf_counter()
         self.server.close()
         self.log(f"server closed in {(time.perf_counter() - start) * 1000:.0f} ms")
@@ -219,6 +232,34 @@ class App:
         if self.server.app is not None:
             self.log(f"app: http://localhost:{self.server.http_port}{webapp.PREFIX}/")
             self._tell_at = time.perf_counter() + TELL
+            self._start_short()
+
+    def _start_short(self):
+        """The short address, once: port 80 if it is free, and the name on the network."""
+        if not self._short_name or self._short is not None:
+            return
+        try:
+            self._door = shortname.Door(self.server.http_port, lambda host: host_allowed([host]))
+        except OSError as e:
+            self.log(f"short address: port {shortname.PORT} not to be had ({e.strerror or e}); the port is typed too")
+        try:
+            self._short = shortname.ShortName(self._short_inbox)
+            self._short_pending = True
+            self._short.announce(self._short_name, self._door.port if self._door else self.server.http_port)
+        except Exception as e:
+            self.log(f"short address: none ({e!r})")
+
+    def _short_events(self):
+        while not self._short_inbox.empty():
+            kind, detail = self._short_inbox.get_nowait()
+            self._short_pending = False
+            if kind == "announced":
+                rest = "" if self._door else f":{self.server.http_port}{webapp.PREFIX}/"
+                self.server.short_url = f"http://{detail}.local{rest}"
+                self.log(f"short address: {self.server.short_url}")
+            elif kind == "error":
+                self.server.short_url = None
+                self.log(f"short address: none ({detail})")
 
     # -- measurements ----------------------------------------------------------
 

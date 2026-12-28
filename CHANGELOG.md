@@ -4,6 +4,19 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-28
+
+### Added
+
+- **`myliveset.local`**, typed in a browser of the network, opens the app: a
+  host name announced over mDNS, and port 80, which answers only the way to
+  `/app/` on the HTTP port (`app/shortname.py`). If another computer has the
+  name, this one is `myliveset-2.local`; if another program holds port 80, the
+  address is `myliveset.local:7120/app/`. Live's status bar and the page
+  Phone / Tablet give the one that works. `"short_name"` in the settings changes
+  it, and `""` turns it off, port 80 included; there is none with
+  `"network": "this machine"` nor without the app.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added
