@@ -6,12 +6,23 @@ phone or a tablet of the same network, and the app opens.
 ## Added
 
 - **`myliveset.local`**: a name announced on the network, and port 80, which
-  answers only the way to the app. Live's status bar gives the address a few
-  seconds after the script starts.
+  answers only the way to the app.
 - If another computer has the name, this one is `myliveset-2.local`. If another
   program holds port 80, the port is typed too: `myliveset.local:7120/app/`.
 - `"short_name"` in the settings changes the name, and `""` turns it off, port 80
   included.
+
+## Checked
+
+- In Live on macOS, 2026-12-28, from the same computer: the name is found and
+  leads to the app's address, comes back when the script is chosen again, and
+  port 80 is free once Live is closed.
+- 459 unit tests, outside Live.
+
+## Not tried
+
+- The short name from a phone, a tablet or another computer, and with Live on
+  Windows.
 
 ## Known limits
 

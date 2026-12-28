@@ -87,8 +87,8 @@ Python, and every package the script needs is in its folder.
    Firewall, Options, under Ableton Live.
 7. **Open the app.** Type `myliveset.local` in a browser, on this computer, a
    phone or a tablet of the same network. The clips of your set are there: it
-   works. Live's status bar gives the address a few seconds after the script
-   starts. If the name does not open, on this computer go to
+   works. The script also writes the address in Live's status bar a few seconds
+   after it starts, where a message of Live's own may hide it. If the name does not open, on this computer go to
    <http://localhost:7120/app/>, or double-click `Open the app.html` in the
    `LiveOSCQuery` folder; its button **Phone / Tablet** shows a QR code for a
    phone or a tablet.
@@ -885,6 +885,9 @@ says in one line that Live 12.0 is too old.
 - With 0.4.0, a parameter moved by one client followed by the others, measured
   in Live ([docs/checks/fader.md](docs/checks/fader.md)), and the TouchDesigner
   component ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
+- With 0.4.1, in Live on macOS, from the same computer: `myliveset.local` is
+  found and leads to the app's address, comes back when the script is chosen
+  again, and port 80 is free once Live is closed.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
@@ -912,8 +915,9 @@ in Live.
   ([docs/checks/windows.md](docs/checks/windows.md)), the app of 0.3.0, and
   0.4.0. Linux has no Live.
 - The app on a tablet for 30 minutes without a break: not tried.
-- The short name of 0.4.1, `myliveset.local`: tried on Linux with a stand-in for
-  Live, not yet in Live on macOS or Windows, nor from a phone.
+- The short name of 0.4.1, `myliveset.local`: not tried from a phone or another
+  computer, nor with Live on Windows. Its message in Live's status bar was not
+  seen: Live's own notice of an update was there.
 - From another machine, only a Mac reading and writing a Live on Windows
   over HTTP and OSC is checked. TouchDesigner was tried on the Mac that runs
   Live, not from another machine.
