@@ -4,6 +4,27 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-28
+
+Three reports by [ntworm](https://github.com/ntworm), from Windows.
+
+### Fixed
+
+- What a client creates, deletes, duplicates or edits by calling one of Live's
+  functions (`/live/create_midi_track`, `/live/delete_track`...) is taken back by
+  one Undo: each such call has an undo step of its own. Without one, Live
+  recorded nothing of it, called from the script's timer
+  ([#1](https://github.com/gluon/LiveOSCQuery/issues/1)).
+- The device is announced when two addresses of the computer are on one network:
+  a card with two IPv4 addresses on Windows, or Wi-Fi and Ethernet together. The
+  second address took the first for another device of the same name, and the
+  device was not found by its name (`app/announcing.py`,
+  [#2](https://github.com/gluon/LiveOSCQuery/issues/2)).
+- `settings.json` is read in UTF-8 with a byte order mark and in UTF-16, as
+  Windows' editors and PowerShell save it. In another encoding, the defaults are
+  used and the log says why; the script stopped
+  ([#3](https://github.com/gluon/LiveOSCQuery/issues/3)).
+
 ## [0.4.1] - 2026-12-28
 
 ### Added

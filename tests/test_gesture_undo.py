@@ -46,6 +46,47 @@ class Gesture(unittest.TestCase):
     def open(self):
         return self.song._undo_open
 
+    # 0. a function that changes the content of the set has a step of its own
+
+    def test_a_clip_created_or_deleted_is_one_undo_step(self):
+        slots = self.song.tracks[0].clip_slots
+        empty = next(i for i, slot in enumerate(slots) if not slot.has_clip)
+        for function, values, there in (("create_clip", (4.0,), True), ("delete_clip", (), False)):
+            self.song.journal.clear()
+            self.d.send("w", f"/live/tracks/0/clip_slots/{empty}/{function}", *values)
+            self.assertEqual(slots[empty].has_clip, there)
+            self.assertEqual(self.song.journal, ["begin_undo_step", "end_undo_step"], function)
+
+    def test_the_step_is_closed_when_live_refuses(self):
+        self.d.send("w", "/live/delete_track", 99)
+        self.assertEqual((self.open(), self.song.journal), (0, ["begin_undo_step", "end_undo_step"]))
+
+    def test_the_transport_has_none(self):
+        for address in ("/live/start_playing", "/live/stop_playing", "/live/undo"):
+            self.d.send("w", address)
+        self.assertNotIn("begin_undo_step", self.song.journal)
+
+    def test_a_step_held_by_the_client_is_left_to_it(self):
+        self.d.send("w", "/live/begin_undo_step")
+        self.d.send("w", "/live/create_midi_track", 0)
+        self.d.send("w", "/live/create_midi_track", 0)
+        self.d.send("w", "/live/end_undo_step")
+        self.assertEqual(self.song.journal, ["begin_undo_step", "end_undo_step"])
+        self.d.send("w", "/live/begin_undo_step")       # and the client goes away
+        self.d.now += 61
+        self.song.journal.clear()
+        self.d.send("w", "/live/create_midi_track", 0)
+        self.assertEqual(self.song.journal, ["begin_undo_step", "end_undo_step"])
+
+    def test_the_functions_that_edit(self):
+        from app.live import EDITS
+        for name in ("create_clip", "delete_track", "duplicate_clip_to", "insert_device", "capture_midi", "crop", "remove_notes",
+                     "clear_all_envelopes", "add_new_notes", "store_variation", "move_device", "set_or_delete_cue"):
+            self.assertTrue(EDITS.match(name), name)
+        for name in ("fire", "stop", "start_playing", "undo", "redo", "tap_tempo", "jump_by", "scrub", "move_playing_pos",
+                     "select_device", "begin_undo_step", "store_chosen_bank", "set_fire_button_state", "cropped"):
+            self.assertFalse(EDITS.match(name), name)
+
     # 1. the step opens at begin_gesture only
 
     def test_fifty_writes_in_a_gesture_are_one_undo_step(self):

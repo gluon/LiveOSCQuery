@@ -47,7 +47,7 @@ import json
 import os
 import re
 
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 
 
 
@@ -133,14 +133,16 @@ def read(path=PATH):
     settings, notes = dict(DEFAULTS), []
     real, path = path, shown(path)
     try:
-        with open(real, encoding="utf-8") as f:
+        with open(real, "rb") as f:
             text = f.read()
     except FileNotFoundError:
         return settings, [f"settings: no file at {path}, defaults used"]
     except OSError as e:
         return settings, [f"settings: {path} not read ({e.strerror}), defaults used"]
     try:
-        given = json.loads(text)
+        given = json.loads(text)            # UTF-8 or UTF-16, with a mark at the start or not
+    except UnicodeError:
+        return settings, [f"settings: {path} is not saved as UTF-8, defaults used; save it again with the encoding UTF-8"]
     except ValueError as e:
         return settings, [f"settings: {path} is not JSON ({e}), defaults used"]
     if not isinstance(given, dict):

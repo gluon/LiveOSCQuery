@@ -28,6 +28,11 @@ seconds is ended by the script, with end_gesture in Live: a client that went
 away does not leave the step open. A client's own begin_undo_step and
 end_undo_step are functions as any other.
 
+A function that changes the content of the set (EDITS: create_midi_track,
+delete_track, duplicate_clip_to...) is called in an undo step of its own, unless
+a client's own step is open: from the script's timer, Live records none of it
+without one.
+
 What is listened or polled is kept on the model's nodes, by property name:
 a node that moves in the tree carries it along, and nothing is kept per
 address.
@@ -45,6 +50,7 @@ from __future__ import annotations
 import collections
 import functools
 import queue
+import re
 import time
 
 from . import schema
@@ -56,7 +62,14 @@ LISTEN_BUDGET = 0.004       # seconds of adding and removing listeners per tick
 POLL_BUDGET = 0.004         # seconds of polling per Live tick, round robin over what is polled
 LOG_LINES = 64              # listener lines logged one by one per tick; the rest summed up when done
 GESTURE_IDLE = 5.0          # seconds with no write after which the script ends a gesture
+CLIENT_STEP = 60.0          # seconds after which a client that did not end its undo step is taken for gone
 GESTURES = ("begin_gesture", "end_gesture")
+# Live's functions that change the content of the set: each is called in an undo step of its own.
+# Called from the script's timer without one, Live does not record them, and no Undo takes them back
+EDITS = re.compile(r"(add|apply|clear|copy|create|delete|duplicate|insert|recall|remove|replace)_"
+                   r"|(capture_and_insert_scene|capture_midi|crop|move_device|move_slice|move_warp_marker|quantize"
+                   r"|quantize_pitch|randomize_macros|store_variation|reset_slices|reverse|set_modulation_value|set_notes"
+                   r"|set_or_delete_cue|warp_as|warp_double|warp_half)$")
 
 
 def _fmt(values):
@@ -92,6 +105,7 @@ class LiveSide:
         self.poll_cycles = collections.deque(maxlen=SAMPLES)    # seconds to poll everything once
         self._aliases = {}                      # (node, path, name) -> the schema's aliases of the property
         self._gestures = {}                     # parameter's node -> [begin_gesture calls open, last write]
+        self._client_step = None                # when a client called begin_undo_step, if it has not ended it
         self._step = False                      # an undo step of Live opened for the gestures
         self.clock = time.monotonic
 
@@ -471,8 +485,18 @@ class LiveSide:
         gesture = func.name in GESTURES and func.node.cls.endswith("DeviceParameter")
         if not gesture:
             self._close_step()
+        if func.name in ("begin_undo_step", "end_undo_step"):
+            self._client_step = self.clock() if func.name == "begin_undo_step" else None
+        held = self._client_step is not None and self.clock() - self._client_step < CLIENT_STEP
+        edits = not gesture and not held and EDITS.match(func.name) is not None
         try:
-            func.call(values, self.model)
+            if edits:
+                self._open_step()
+            try:
+                func.call(values, self.model)
+            finally:
+                if edits:
+                    self._close_step()
             self.counts["calls"] += 1
             if gesture:
                 self._gesture(func.node, func.name)

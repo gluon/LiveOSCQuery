@@ -23,7 +23,7 @@ The browser is one way in: [the film](https://youtu.be/0WvMTiwXfIM) (1 min 49)
 goes from the install to the phone in the hall. The app in it is 0.3.0, filmed
 on a simulated set.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.4.1,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.4.2,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
@@ -124,7 +124,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.4.1
+LiveOSCQuery: LiveOSCQuery 0.4.2
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: app: http://localhost:7120/app/
 LiveOSCQuery: short address: http://myliveset.local
@@ -379,7 +379,7 @@ first refusal of each in a minute is a line in Live's log: `host refused:
 <host>`. A native client that reaches the device by a domain name of yours
 needs that name in `allowed_origins`, as `"http://studio.example.org"`.
 
-There is no file until you write one, and every key may be left out: a key
+Save it as UTF-8 (UTF-16 is read too). There is no file until you write one, and every key may be left out: a key
 left out keeps its default. The file is read when the script starts: when Live
 starts, or when you set the LiveOSCQuery row to None and back to LiveOSCQuery.
 What was read is the first `settings:` line in Live's log. A file that is not
@@ -462,7 +462,7 @@ table, and where Live differs from the schema, is in
 | `/tracks/1/name`, `guid`, `guid_from_file`, `volume`, `pan`, `mute`, `solo`, `arm` | the first track, in the schema; `/tracks/1/sends/1/volume`, `/tracks/1/fx/1/params/1`, … below it |
 | `/master/volume`, `/master/pan`, `/master/fx/1/…` | the main track, in the schema |
 | `/live/tempo`, `/live/is_playing`, `/live/metronome`, `/live/loop`, … | the song's properties, read/write where Live allows it |
-| `/live/start_playing`, `/live/stop_playing`, `/live/undo`, `/live/create_midi_track`, `/live/delete_track`, … | Live's functions, written to call them (`ACCESS` 2, no value) |
+| `/live/start_playing`, `/live/stop_playing`, `/live/undo`, `/live/create_midi_track`, `/live/delete_track`, … | Live's functions, written to call them (`ACCESS` 2, no value). One that creates, deletes or edits is one Undo in Live |
 | `/live/tracks/0`, `/live/tracks/1`, … | the tracks, in Live's order |
 | `/live/return_tracks/0`, … | the return tracks |
 | `/live/master_track` | the main track |
@@ -887,7 +887,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.4.0 was released on 2026-12-28: what one client moves reaches
+LiveOSCQuery 0.4.2 was released on 2026-12-28: one Undo takes back what a
+client creates or deletes, and the device is found on a card with two
+addresses. 0.4.1, the same day, opens the app at `myliveset.local`. 0.4.0, the same day: what one client moves reaches
 the others about 50 times a second instead of 2 to 6, the app has a macro and
 an XY pad and changes page at once, and TouchDesigner has its component. 0.3.0,
 on 2026-12-27, serves an app for a tablet or a phone, under `/app/`, with its
