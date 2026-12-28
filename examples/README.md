@@ -24,6 +24,7 @@ python3 tools/demo_set.py
 | [Clips and steps, on a grid of pads](#the-set-on-a-grid-of-pads) | web page |
 | [Mixer, selected device, clip notes](#patches-for-max-nothing-to-install) | Max, nothing to install |
 | [Tempo, track 1, scenes](#a-patch-for-max-with-the-ossia-package) | Max, with the ossia package |
+| [Live in TouchDesigner](#ableton-live-in-touchdesigner) | TouchDesigner, nothing to install |
 | [A fade](#a-fade-in-python) | Python |
 | [A clip that changes by itself](#a-clip-that-changes-by-itself-in-python) | Python |
 
@@ -178,6 +179,46 @@ shows every address of your set.
 time. A work build of the ossia package, with Max 9.2.1, refused a tree of
 268.8 MB on 2026-12-21; the package from the Package Manager was not tried on
 a tree of that size.
+
+## Ableton Live in TouchDesigner
+
+[`touchdesigner/live_touchdesigner.py`](touchdesigner/live_touchdesigner.py)
+builds a component, `live`, out of TouchDesigner's own OSC operators. Nothing
+goes in the Live set: no Max for Live, no device on the tracks.
+
+1. Drop the file in a network. It becomes a Text DAT.
+2. Right-click it, **Run Script**. The component `live` appears beside it.
+
+<img src="img/touchdesigner.png" width="880" alt="In TouchDesigner 2025, the Text DAT live_touchdesigner, a Constant CHOP volume_in holding a channel tracks/1/volume at -18 wired into the component live, and a Null CHOP after it listing what Live sends: the song position, the meters, tracks/1/volume at -18, tracks/2/volume at -12, tracks/3/mute at 1, transport/play at 1, transport/tempo at 120. On the right, the component's parameters: Live's address 127.0.0.1, the OSC port 7121, the HTTP port 7120, the port to receive on 9010, 32 tracks at most.">
+
+- **Its output** holds the values of Live, one channel each, named by its
+  address: the volume in dB, pan, mute, solo and meter of each track, the
+  tempo, the position in beats. `tracks/1/volume` is the volume of track 1.
+- **Its input** moves Live: a channel named `tracks/1/volume` is written to Live
+  each time it changes. An LFO, a sensor, an analysis, whatever a CHOP gives.
+  The value a channel holds when you wire it is not sent, only its changes
+  after: wiring a cable does not make a fader jump.
+- **Other addresses to follow**, in its parameters: any address of the set,
+  `/tracks/1/fx/1/params/2` for the second parameter of the first device. The
+  [OSCQuery Inspector](https://github.com/gluon/oscq-inspector) shows them all.
+- The table `live/tracks` has the names of the tracks.
+- From a script:
+
+```python
+live = op('live/logic').module
+live.write('/tracks/1/volume', -6)      # dB
+live.fire(1, 2)                         # track 1, scene 2
+live.scene(3)
+```
+
+The tracks are read again every 20 seconds, and with **Read the tracks again**.
+Only the addresses followed come out: when a track is deleted, its channels
+go at the next reading, and those of the other tracks go on without a break.
+For Live on another computer, type its address in the component's parameters.
+A value written comes back on the output, as every value of Live does.
+
+If you use TDAbleton: [what replaces what, and what it does that this does
+not](../docs/coming-from-tdableton.md).
 
 ## A fade in Python
 

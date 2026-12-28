@@ -12,6 +12,11 @@ server's thread, which ticks every 16.7 ms on its own, ticked every 100 ms
 (p50), up to 500 ms. The pump, a Live.Base.Timer on Live's thread, releases the
 GIL for PUMP_NAP seconds about 100 times a second, and drains what the server
 asks of Live, so that writes reach Live without waiting for the 100 ms tick.
+While clients write (the server handed a write in the last PUMP_WRITING
+seconds), it releases it for PUMP_NAP_WRITING: the server's thread then reads the writes,
+and sends every value Live holds to the clients that listen, at the pace a
+fader moves (measured in Live 12.4.16: 37 to 41 values a second of 60 written
+at PUMP_NAP, 53 at 0.6 ms).
 
 The address space is Live's object model from the song (app/lom.py). A file
 .step at the root, holding a number of lom.STEPS, limits it to a step of
@@ -41,9 +46,12 @@ from .settings import DEFAULTS, VERSION
 NAME = DEFAULTS["name"]
 HTTP_PORT, OSC_PORT = DEFAULTS["http_port"], DEFAULTS["osc_port"]
 RETRY = 2.0                 # seconds between two attempts to open the ports
+TELL = 3.0          # seconds after the server started before the status bar gives the app's address: Live writes there while it opens a set
 SAMPLES = 4096
 PUMP_MS = 5                 # interval of the pump's Live.Base.Timer; it fires at most about 100 times a second
 PUMP_NAP = 0.0002           # seconds the pump lets the other threads have the GIL
+PUMP_NAP_WRITING = 0.0006   # the same while clients write
+PUMP_WRITING = 0.1          # seconds after the last write handed to Live during which clients count as writing
 
 
 def _summary(samples):
@@ -93,12 +101,15 @@ class App:
         self.started = time.perf_counter()
         self._retry_at = 0.0
         self._start_failures = 0
+        self._tell_at = None        # when to say the app's address in Live's status bar
         self._last_tick = None
         self.tick_periods = collections.deque(maxlen=SAMPLES)
         self.tick_durations = collections.deque(maxlen=SAMPLES)
         self.pump_durations = collections.deque(maxlen=SAMPLES)
         self.pump_drains = True
         self._pump_failed = False
+        self._handed = 0            # the server's count of writes handed to Live, at the last pump
+        self._writing_until = 0.0   # until when clients count as writing (perf_counter)
         self.diagnose()
         self._start()
         self.server.apply_tree(batch)       # after start(): on the server's thread, Live's not waiting
@@ -124,6 +135,9 @@ class App:
         self.logs.drain()
         if self.server.owner is None and start >= self._retry_at:
             self._start()
+        if self._tell_at is not None and start >= self._tell_at:
+            self._tell_at = None
+            self.host.show(f"{self.server.name}: open http://localhost:{self.server.http_port}{webapp.PREFIX}/ in a browser")
         self.live.tick()
         self.commands.poll()
         self.logs.drain()
@@ -158,13 +172,14 @@ class App:
             return None             # outside Live the threads run by themselves
         timer = Live.Base.Timer(callback=self._pump, interval=PUMP_MS, repeat=True)
         timer.start()
-        self.log(f"pump: Live.Base.Timer every {PUMP_MS} ms, GIL released {PUMP_NAP * 1000:g} ms each time")
+        self.log(f"pump: Live.Base.Timer every {PUMP_MS} ms, GIL released {PUMP_NAP * 1000:g} ms each time, "
+                 f"{PUMP_NAP_WRITING * 1000:g} ms while clients write")
         return timer
 
     def _pump(self):
         start = time.perf_counter()
         try:
-            time.sleep(PUMP_NAP)
+            time.sleep(self._nap())
             if self.pump_drains:
                 self.live.tick(poll=False)
         except Exception:
@@ -172,6 +187,17 @@ class App:
                 self._pump_failed = True
                 self.log("pump failed\n" + traceback.format_exc())
         self.pump_durations.append(time.perf_counter() - start)
+
+    def _nap(self, now=None):
+        """PUMP_NAP_WRITING if the server handed a write to Live in the last
+        PUMP_WRITING seconds, PUMP_NAP otherwise. The server's thread ticks
+        about 50 times a second and the pump about 100: a call with no new
+        write is still inside a gesture."""
+        now = time.perf_counter() if now is None else now
+        handed = self.server.stats["forwarded"]
+        if handed != self._handed:
+            self._handed, self._writing_until = handed, now + PUMP_WRITING
+        return PUMP_NAP_WRITING if now < self._writing_until else PUMP_NAP
 
     # -- serving ---------------------------------------------------------------
 
@@ -190,6 +216,9 @@ class App:
         self.log(f"serving {self.server.name}: HTTP and WebSocket on port {self.server.http_port}, "
                  f"OSC over UDP on port {self.server.osc_port}, started in "
                  f"{(time.perf_counter() - start) * 1000:.0f} ms")
+        if self.server.app is not None:
+            self.log(f"app: http://localhost:{self.server.http_port}{webapp.PREFIX}/")
+            self._tell_at = time.perf_counter() + TELL
 
     # -- measurements ----------------------------------------------------------
 

@@ -8,7 +8,8 @@
  *     {format: 1, id, name, pages: [{name, items: [{address, names, name, source, color, button, x, y, w, h}]}]}
  *
  * An item with `block` in place of `address` is a part of Live, see blocks.js. One with `macro`, a list of
- * {address, names, name, source, from, to}, moves them all, see macro.js.
+ * {address, names, name, source, from, to}, moves them all, see macro.js. With `pad: true` too, it is a pad for one
+ * finger, see xy.js: each of them may have `axis: "y"`, and is on x without it.
  *
  * `names` is what makes a surface last. An address counts: /live/tracks/3 is
  * another track once one is added before it. So each control also keeps the
@@ -30,6 +31,12 @@ export const block = (kind, place = {}) => ({ block: kind, name: NAMES[kind], ..
 
 /** A control for several addresses, none yet. */
 export const macro = () => ({ macro: [], name: "Macro", w: 2, h: 2 });
+
+/** The same for one finger, with two axes. */
+export const pad = () => ({ macro: [], pad: true, name: "XY pad", w: 4, h: 4 });
+
+/** The axis of the next thing added to a pad: x first, then y, then the one that has fewer. */
+export const nextAxis = targets => { const ups = targets.filter(({ axis }) => axis === "y").length; return ups < targets.length - ups ? { axis: "y" } : {}; };
 
 /** Surfaces ready to play on, whatever the set: "grid", "mixer", "all", or "empty". */
 export function ready(kind, name) {
@@ -97,7 +104,7 @@ export function parse(text) {
       };
       const part = (value, other) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : other;
       const item = Array.isArray(o.macro)
-        ? { macro: o.macro.slice(0, 64).map(t => ({ ...bound(t), from: part(t?.from, 0), to: part(t?.to, 1) })).filter(t => t.address), name: text_(o.name) ?? "", ...place }
+        ? { macro: o.macro.slice(0, 64).map(t => ({ ...bound(t), from: part(t?.from, 0), to: part(t?.to, 1), ...(o.pad === true && t?.axis === "y" ? { axis: "y" } : {}) })).filter(t => t.address), ...(o.pad === true ? { pad: true } : {}), name: text_(o.name) ?? "", ...place }
         : { ...bound(o), ...place };
       if (!item.macro && !item.address) continue;
       if (/^#[0-9a-f]{6}$/i.test(o.color)) item.color = o.color;

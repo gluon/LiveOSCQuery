@@ -51,6 +51,13 @@ function described(at, parameter) {
     text: `${at}/value_text`, begin: `${at}/begin_gesture`, end: `${at}/end_gesture` } };
 }
 
+/** The volume or the pan of a track, `at` its mixer_device: Live gives them all the same range, nothing has to be asked. */
+export function mixerParameter(at, leaf, name) {
+  const pan = leaf === "panning";
+  return described(`${at}/${leaf}`, { CONTENTS: Object.fromEntries(Object.entries({ name, min: pan ? -1 : 0, max: 1, default_value: pan ? 0 : 0.85,
+    is_quantized: false, is_enabled: true }).map(([key, value]) => [key, { VALUE: [value] }])) });
+}
+
 /** The look of a parameter of parametersOf(), with the names of its values if it has some. */
 export async function lookOf(live, { quantized, steps, look }) {
   if (!steps) return look;
@@ -78,4 +85,71 @@ export function intervals(text) {
     const steps = JSON.parse(text);
     return Array.isArray(steps) && steps.length && steps.every(Number.isInteger) ? steps : undefined;
   } catch { return undefined; }
+}
+
+const puts = new WeakMap();                 // client -> Map of address -> {value, at}
+const recent = (live, address) => {
+  const put = puts.get(live.device ?? live)?.get(address);
+  return put && performance.now() - put.at < 500 ? put.value : undefined;
+};
+const tell = (live, address, value) => live.dispatchEvent(new CustomEvent("put", { detail: { address, value } }));
+
+/** Writes a choice (the selected track, the open clip) that other parts of the same page follow: the device sends a client none of its own writes. */
+export function put(live, address, value) {
+  live = live.device ?? live;
+  if (!puts.has(live)) puts.set(live, new Map());
+  puts.get(live).set(address, { value, at: performance.now() });
+  live.set(address, value);
+  tell(live, address, value);
+  setTimeout(async () => {                  // what Live kept, if it is something else
+    if (recent(live, address) !== undefined) return;
+    const now = await live.get(address).catch(() => undefined);
+    if (now !== undefined && now !== value && puts.get(live).get(address).value === value) tell(live, address, now);
+  }, 600);
+}
+
+/** The value of such an address now: what this page just wrote, before Live has it. */
+export const chosen = async (live, address) => recent(live, address) ?? live.get(address);
+
+/** listen(), and what put() writes. Returns what stops it. */
+export function follow(live, address, call) {
+  const stop = live.listen(address, value => { const mine = recent(live, address); if (mine === undefined || mine === value) call(value); });
+  const heard = ({ detail }) => { if (detail.address === address) call(detail.value); };
+  live.addEventListener("put", heard);
+  return () => { stop(); live.removeEventListener("put", heard); };
+}
+
+/**
+ * The client as one control of a page uses it: pause() stops everything the control listens to, and resume() starts
+ * it again. A page that is left stays drawn, at no cost for the device, and is there at once when one comes back.
+ */
+export class Held {
+  #calls = new Set(); #paused = false;
+  constructor(device) { this.device = device; }
+
+  listen(address, call) {
+    const one = { address, call, stop: this.#paused ? null : this.device.listen(address, call) };
+    this.#calls.add(one);
+    return () => { one.stop?.(); one.stop = null; this.#calls.delete(one); };
+  }
+
+  pause() {
+    this.#paused = true;
+    for (const one of this.#calls) { one.stop?.(); one.stop = null; }
+  }
+
+  resume() {
+    if (!this.#paused) return;
+    this.#paused = false;
+    for (const one of [...this.#calls]) if (this.#calls.has(one)) one.stop ??= this.device.listen(one.address, one.call);
+  }
+
+  get connected() { return this.device.connected; }
+  get(address) { return this.device.get(address); }
+  set(address, ...values) { return this.device.set(address, ...values); }
+  node(address, attribute) { return this.device.node(address, attribute); }
+  description(address) { return this.device.description(address); }
+  addEventListener(...all) { this.device.addEventListener(...all); }
+  removeEventListener(...all) { this.device.removeEventListener(...all); }
+  dispatchEvent(event) { return this.device.dispatchEvent(event); }
 }

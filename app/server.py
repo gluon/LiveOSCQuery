@@ -11,14 +11,20 @@ This subclass adds what the core does not do, without changing it:
   transitions of the addresses it publishes itself, which the core never sees
   added or removed.
 - Every value a client writes goes to Live's thread through a queue
-  (on_write(defer=True)), with the time it arrived and its number. A value
-  Live reports for an address while a newer write of it is still on its way
-  to Live is stale and dropped: a client that drags a value does not see it
-  jump back.
+  (on_write(defer=True)), with the time it arrived and its number.
 - Once Live has applied a write, the core's applied() sends the value Live
   holds to the clients that listen, and to the writer only if it differs from
   what it wrote (a bound, a refusal). The echo rule this project wrote in
   phase 3 is the core's own since 0.5.0.
+- A value Live holds goes to every client that listens, even while a newer
+  write of the address is on its way to Live, except to a WebSocket client
+  that has a write of the address on its way: a client that drags a value
+  does not see it jump back, and the others follow the whole gesture. Two
+  clients writing one address at once are each held to that rule. The answer
+  to the writer about a bound or a refusal is for its last write only. What
+  Live's listener reports for a write before Live's answer to that write is
+  not sent: the answer carries the value, once. A UDP destination or sender
+  has no write on its way: it hears every value, its own writes included.
 - An HTTP query that needs a value (the tree, a node, ?VALUE) waits for the
   value Live reads at its next tick, for the addresses that no Live listener
   keeps up to date.
@@ -32,8 +38,9 @@ This subclass adds what the core does not do, without changing it:
   DESCRIPTION, in the core's own table.
 - A request that names its origin (a web page's, in the Origin header) is
   answered only from this computer's pages, from the address the device is
-  served at, or from an origin the settings open (allowed_origins); any
-  other, "null" included, is answered 403, on HTTP as on the WebSocket, and
+  served at, or from an origin the settings open (allowed_origins); or from
+  an app installed on an iPhone or an iPad (INSTALLED_APP), an origin no page
+  in a browser can have; any other, "null" included, is answered 403, on HTTP as on the WebSocket, and
   logged. Native clients send no Origin and are served as before. An origin
   that is the very host and port of the request's Host header is answered
   too, once that Host is (below): the app opened by the device's .local
@@ -115,6 +122,7 @@ READ_LIMIT = 15.0           # at most; the core no longer cuts a reply at 10 s (
 SLICE = 4000                # leaves handled between two pauses that let the server's tick run
 SAMPLES = 4096              # tick intervals kept for the statistics
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+INSTALLED_APP = "capacitor://localhost"     # the origin of an app installed on an iPhone or an iPad (Capacitor)
 REFUSAL_EVERY = 60.0        # seconds between two log lines for the same refused origin or host
 UDP_LISTEN, UDP_IGNORE = "/oscquery/listen", "/oscquery/ignore"
 UDP_REFUSALS = 16      # refusals of earlier sends passed over before a value is given up, one per client closed
@@ -122,6 +130,7 @@ UDP_EXPIRY = 60.0           # seconds a subscription over UDP lasts unless the s
 UDP_DESTINATIONS = 64       # destinations (IP address and port) subscribed over UDP at once
 UDP_SUBSCRIPTIONS = 4096    # addresses subscribed over UDP at once, every destination together
 UDP_MAX = 9216              # bytes of the largest datagram sent: macOS's default net.inet.udp.maxdgram
+ON_ITS_WAY = 2.0            # seconds a write handed to Live counts as on its way when Live never answers it
 
 
 def normal_origin(origin):
@@ -153,13 +162,16 @@ def origin_allowed(origins, served, allowed=(), host=None):
     is localhost, 127.0.0.1 or [::1], or the IP address the request reached
     (`served`), or if it is one of `allowed`; or if it is http:// and the very
     host and port of `host`, the request's Host header, which the caller has
-    accepted (host_allowed()) before. Otherwise the origin's host is
-    compared, never the Host header: a domain name that points to 127.0.0.1
+    accepted (host_allowed()) before; or if it is INSTALLED_APP, which only
+    an installed program sends, and such a program could send no Origin at
+    all. Otherwise the origin's host is compared, never the Host header: a domain name that points to 127.0.0.1
     does not pass."""
     if not origins:
         return True
     if len(origins) > 1:
         return False
+    if origins[0].strip().lower() == INSTALLED_APP:
+        return True
     origin = normal_origin(origins[0])
     if origin is None:
         return False
@@ -663,6 +675,8 @@ class LiveServer(OscQueryServer):
         self.generation = 0
         self._forwarded = {}        # address -> number of the last write sent to Live
         self._bounded = {}          # address -> number of the last write the core had to clamp
+        self._answered = {}         # address -> number of the last write Live answered
+        self._on_its_way = {}       # address -> {WebSocket client: (number of its last write handed, when)}
         self._fresh = set()         # addresses Live keeps up to date: a listener or polling
         self._reads = {}            # target of an HTTP query -> the reading of its values under way
         self._waiting = set()       # futures of the readings waiting for Live
@@ -677,7 +691,7 @@ class LiveServer(OscQueryServer):
         self._udp_check = 0.0       # when expiries are looked at next
         self._udp_said = {}         # what was logged about UDP -> when, once per REFUSAL_EVERY
         self.stats = dict.fromkeys(("forwarded", "calls", "stale", "corrections", "reads", "read_timeouts",
-                                    "announced_again", "udp_sent", "udp_too_large"), 0)
+                                    "announced_again", "udp_sent", "udp_too_large", "passed_on"), 0)
 
     @property
     def leaves(self):
@@ -734,6 +748,9 @@ class LiveServer(OscQueryServer):
         if write.address not in self.core.leaves:
             return
         self._forwarded[write.address] = write.number
+        if self._websocket(write.client):
+            when = write.arrived if write.arrived is not None else time.monotonic()     # the core's clock
+            self._on_its_way.setdefault(write.address, {})[write.client] = (write.number, when)
         if write.address in self.core.bounded:
             self._bounded[write.address] = write.number
         self.stats["forwarded"] += 1
@@ -770,7 +787,7 @@ class LiveServer(OscQueryServer):
         if self._set_since:
             since, self._set_since = self._set_since, {}
             self.core.frame_values(since)
-        self._do(self.core.flush_out())
+        self._do(self._flush_out(now))
 
     def _announce_events(self):
         """The core's, counting the times it announced the device again: it
@@ -802,7 +819,9 @@ class LiveServer(OscQueryServer):
                 super()._do([a])
 
     def _from_live(self, address, values, number):
-        if number < self._forwarded.get(address, 0):
+        if self._answered.get(address, 0) < number <= self._forwarded.get(address, 0):
+            # Live's listener reports the write `number` before Live answers it (LiveSide._write
+            # reads after the setter): the answer carries the value to the listeners, once
             self.stats["stale"] += 1
             return
         shape = self.core.leaves.shape(address)
@@ -819,15 +838,20 @@ class LiveServer(OscQueryServer):
     def _applied_write(self, write, values):
         """Live applied a write: the core decides who hears the value it
         holds, the writer only if it differs from what it wrote."""
-        if write.number < self._forwarded.get(write.address, 0):
-            self.stats["stale"] += 1
-            return
+        mine = self._answered_write(write)
         shape = self.core.leaves.shape(write.address)
         if shape is None or shape.function:
             return
         try:
             values = shape.coerce(flat(values)[0])
         except (ValueError, TypeError, IndexError):
+            return
+        if mine:
+            # the writer has a newer write on its way: the others hear this value, the writer
+            # does not (_flush_out), nor any answer about it; its last write's answer is its own
+            self.stats["passed_on"] += 1
+            self._values[write.address] = values
+            self.core.frame_values({write.address: values})
             return
         bounded = self._bounded.pop(write.address, None) == write.number
         if values != write.values:
@@ -839,6 +863,53 @@ class LiveServer(OscQueryServer):
             # a value outside the RANGE and must read the bound it got, whether it listens or not
             self.core._reply(write.client, write.address)
             self.stats["corrections"] += 1
+
+    def _websocket(self, client):
+        """A WebSocket client: not a destination subscribed over UDP, nor a
+        UDP sender of its own (("udp", peer), as the core names it)."""
+        return client is not None and client not in self._udp_clients \
+            and not (isinstance(client, tuple) and client[:1] == ("udp",))
+
+    def _answered_write(self, write):
+        """Live answered `write`: every write of its address handed before it
+        is done, applied or coalesced away. Whether its writer still has a
+        newer write of the address on its way."""
+        address = write.address
+        if write.number > self._answered.get(address, 0):
+            self._answered[address] = write.number
+        waiting = self._on_its_way.get(address)
+        if not waiting:
+            return False
+        for client in [c for c, (number, _) in waiting.items() if number <= write.number]:
+            del waiting[client]
+        if not waiting:
+            del self._on_its_way[address]
+            return False
+        return write.client in waiting
+
+    def _flush_out(self, now):
+        """The core's flush_out(), a WebSocket client with a write of an
+        address on its way to Live left out of that address's values for this
+        frame. A write Live never answers (its address left the tree) stops
+        counting after ON_ITS_WAY seconds."""
+        held = []
+        for address in list(self._on_its_way):
+            waiting = self._on_its_way[address]
+            for client, (_, when) in list(waiting.items()):
+                if now - when > ON_ITS_WAY:
+                    del waiting[client]
+                    continue
+                paths = self.core.clients.get(client)
+                if paths is not None and address in paths:
+                    paths.discard(address)
+                    held.append((paths, address))
+            if not waiting:
+                del self._on_its_way[address]
+        try:
+            return self.core.flush_out()
+        finally:
+            for paths, address in held:
+                paths.add(address)
 
     def _apply_tree(self, batch):
         start = time.perf_counter()
@@ -859,7 +930,7 @@ class LiveServer(OscQueryServer):
                     pass
         removed, renames = batch["removed"], batch["renamed"]
         if removed:
-            for d in (self._values, self._forwarded):
+            for d in (self._values, self._forwarded, self._answered, self._on_its_way):
                 for a in [a for a in d if any(_under(a, r) for r in removed)]:
                     del d[a]
             self._fresh = {a for a in self._fresh if not any(_under(a, r) for r in removed)}
@@ -868,6 +939,8 @@ class LiveServer(OscQueryServer):
             move = Mover(renames)
             self._values = {move(a): v for a, v in self._values.items()}
             self._forwarded = {move(a): v for a, v in self._forwarded.items()}
+            self._answered = {move(a): v for a, v in self._answered.items()}
+            self._on_its_way = {move(a): v for a, v in self._on_its_way.items()}
             self._fresh = {move(a) for a in self._fresh}
             self._set_since = {move(a): v for a, v in self._set_since.items()}
         self._values.update(values)

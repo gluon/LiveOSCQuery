@@ -242,14 +242,17 @@ try {
     await until("its next change", () => names.at(-1) === "Newer");
   });
 
-  await test("200 addresses at once, six requests at a time", async () => {
+  await test("200 addresses at once: on the WebSocket, or six requests at a time", async () => {
     const { fetch } = globalThis;
     let now = 0, most = 0;
     globalThis.fetch = (...args) => { most = Math.max(most, ++now); return fetch(...args).finally(() => now--); };
-    const all = await Promise.all(Array.from({ length: 200 }, () => a.get(VOLUME)));
+    const values = await Promise.all(Array.from({ length: 200 }, () => a.get(VOLUME)));
+    assert.equal(most, 0);
+    assert.equal(values.filter(v => typeof v === "number").length, 200);
+    const nodes = await Promise.all(Array.from({ length: 200 }, () => a.node(VOLUME, "VALUE")));
     globalThis.fetch = fetch;
     assert.equal(most, 6);
-    assert.equal(all.filter(v => typeof v === "number").length, 200);
+    assert.equal(nodes.filter(({ VALUE: [v] }) => typeof v === "number").length, 200);
   });
 
   await test("Live quit and started again: connected again, listeners kept", async () => {

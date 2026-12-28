@@ -19,7 +19,7 @@ come first, as for every request.
 
 The app is the surface, web/surface.html, served at /app/ (PAGES): its
 pages hold the clips, the steps, the mixer and the device (web/blocks.js).
-The button Tablet in its top bar opens /app/tablet, written here at each
+The button Phone / Tablet in its top bar opens /app/tablet, written here at each
 request.
 
 Tablet, opened on this computer (localhost, 127.0.0.1, [::1]), shows the
@@ -55,6 +55,7 @@ FILES = {
     "tile.js": "web/tile.js",
     "blocks.js": "web/blocks.js",
     "macro.js": "web/macro.js",
+    "xy.js": "web/xy.js",
     "browse.js": "web/browse.js",
     "layout.js": "web/layout.js",
     "surface.css": "web/surface.css",
@@ -179,26 +180,35 @@ def page(title, version, body):
     return (f'<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
             f'<title>{e(title)}</title>\n<link rel="stylesheet" href="app.css">\n</head>\n<body class="sheet">\n'
-            f'<nav><a href="./">Back to the surface</a></nav>\n<main>\n'
-            f'<h1>{e(title)} <span class="version">{e(version)}</span></h1>\n{body}</main>\n</body>\n</html>\n')
+            f'<nav><a href="./">Back to the surface</a></nav>\n<main>\n{body}</main>\n'
+            f'<footer>{e(title)} <span class="version">{e(version)}</span></footer>\n</body>\n</html>\n')
 
 
 def tablet_page(title, version, urls, this_machine, here, port):
     """Tablet: where a tablet opens the app. The addresses are shown on this
     computer only (`here`), and none when the settings keep the device to it."""
     e = html.escape
+    head = "<h1>On a phone or a tablet</h1>\n"
     if not here:
-        body = (f"<p>The addresses to open are shown on the computer that runs Live, at "
+        body = head + (f"<p>The addresses to open are shown on the computer that runs Live, at "
                 f"http://localhost:{int(port)}{PREFIX}/tablet.</p>\n")
     elif this_machine:
-        body = ('<p>The settings keep the device to this computer ("network": "this machine"): '
+        body = head + ('<p>The settings keep the device to this computer ("network": "this machine"): '
                 'a tablet cannot open the app. Set "network" to "all" in settings.json to open it.</p>\n')
     elif not urls:
-        body = "<p>No network address was found on this computer: a tablet cannot open the app.</p>\n"
+        body = head + "<p>No network address was found on this computer: a tablet cannot open the app.</p>\n"
     else:
-        body = "<p>On a tablet on the same network, open:</p>\n"
-        for url in urls:
-            body += (f'<figure>{qr.svg(url)}<figcaption><a href="{e(url)}">{e(url)}</a></figcaption></figure>\n')
+        link = lambda url: f'<a href="{e(url)}">{e(url.removeprefix("http://"))}</a>'
+        body = (f'<div class="open">\n<figure>{qr.svg(urls[0])}</figure>\n<div>\n{head}<ol>\n'
+                '<li>Join the same network as this computer.</li>\n'
+                '<li>Point the camera at the code, and open the link.</li>\n'
+                '<li>For the full screen, add the page to the Home Screen, from the Share menu.</li>\n</ol>\n'
+                f'<p class="address">or type {link(urls[0])}</p>\n')
+        if urls[1:]:
+            body += '<details>\n<summary>It does not open?</summary>\n<p>Some devices do not find a computer by its name. Try its address:</p>\n'
+            for url in urls[1:]:
+                body += f'<figure>{qr.svg(url)}<figcaption>{link(url)}</figcaption></figure>\n'
+            body += '</details>\n'
         body += ('<p class="note">Anyone on this network with the address can control Live: '
-                 'LiveOSCQuery asks no code.</p>\n')
+                 'LiveOSCQuery asks no code.</p>\n</div>\n</div>\n')
     return page(title, version, body)

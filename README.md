@@ -1,7 +1,8 @@
 # LiveOSCQuery
 
 LiveOSCQuery lets other programs see and control an Ableton Live set: Max,
-Chataigne, ossia score, VDMX, a Python script, a web browser, or any tool that speaks
+TouchDesigner, Chataigne, ossia score, VDMX, a Python script, a web browser, or
+any tool that speaks
 [OSCQuery](https://github.com/Vidvox/OSCQueryProposal). OSC is a simple
 message format many creative tools use to send values to each other, such as
 `/live/tempo 128`. OSCQuery adds what plain OSC lacks. A program finds Live
@@ -22,7 +23,7 @@ The browser is one way in: [the film](https://youtu.be/0WvMTiwXfIM) (1 min 49)
 goes from the install to the phone in the hall. The app in it is 0.3.0, filmed
 on a simulated set.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.3.0,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.4.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
@@ -43,7 +44,7 @@ Python, and every package the script needs is in its folder.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/install-dark.png">
-  <img src="docs/img/install.png" width="760" alt="The install in seven steps: download the zip, unzip it to one folder named LiveOSCQuery, quit Live, move the folder into ~/Music/Ableton/User Library/Remote Scripts, start Live and pick LiveOSCQuery as a Control Surface, allow incoming connections if macOS asks, and check that localhost:7120/?HOST_INFO answers.">
+  <img src="docs/img/install.png" width="760" alt="The install in seven steps: download the zip, unzip it to one folder named LiveOSCQuery, quit Live, move the folder into ~/Music/Ableton/User Library/Remote Scripts, start Live and pick LiveOSCQuery as a Control Surface, allow incoming connections if macOS asks, and open the app at localhost:7120/app/.">
 </picture>
 
 1. **Download** `LiveOSCQuery-<version>.zip` from the
@@ -52,8 +53,8 @@ Python, and every package the script needs is in its folder.
    `python3 tools/package.py`, which writes `dist/LiveOSCQuery-<version>.zip`
    ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), A release).
 2. **Unzip it** (double-click it in the Finder). It holds one folder,
-   `LiveOSCQuery`, with `__init__.py`, `app`, `vendor`, `docs` (this
-   README's images), `LICENSE.md`, `THIRD-PARTY.md`, `README.md` and
+   `LiveOSCQuery`, with `__init__.py`, `Open the app.html`, `app`, `web`,
+   `vendor`, `docs` (this README's images), `LICENSE.md`, `THIRD-PARTY.md`, `README.md` and
    `CHANGELOG.md` inside. Keep
    the folder whole and keep its name: `vendor` holds the packages the
    script needs, which Live's Python does not ship.
@@ -84,7 +85,14 @@ Python, and every package the script needs is in its folder.
    serves. Allow it, or no other machine reaches Live; programs on the same
    Mac work either way. The answer is kept in System Settings, Network,
    Firewall, Options, under Ableton Live.
-7. **Check that it works.** In the Terminal:
+7. **Open the app.** Double-click `Open the app.html` in the `LiveOSCQuery`
+   folder, or go to <http://localhost:7120/app/> in a browser. The clips of
+   your set are there: it works. Keep that page in your bookmarks. Its
+   button **Phone / Tablet** shows a QR code that opens the same on a phone or
+   a tablet. Live's status bar gives the address too, a few seconds after
+   the script starts.
+
+   Without the app, from the Terminal:
 
    ```bash
    curl -s "http://localhost:7120/?HOST_INFO"
@@ -115,8 +123,9 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.3.0
+LiveOSCQuery: LiveOSCQuery 0.4.0
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
+LiveOSCQuery: app: http://localhost:7120/app/
 LiveOSCQuery: load: started in ... ms
 LiveOSCQuery: prism_oscquery INFO: announcement: announced LiveOSCQuery
 ```
@@ -142,7 +151,7 @@ OSCQuery Inspector connected to a Live on Windows
 loads and serves there too (2026-12-25): LISTEN over UDP answers and follows,
 and writes over UDP still arrive after a client that listened closed. Its
 other changes were tried in Live on macOS only. The app of 0.3.0 was not
-tried on Windows.
+tried on Windows, nor was 0.4.0.
 
 Live's Python on Windows has no `ctypes`, which the bundled `ifaddr` needs
 to list the network interfaces, and up to 0.1.2 the script did not start
@@ -175,7 +184,7 @@ ctypes`. The interfaces are then named after their address.
    ask whether Live may communicate on networks. Allow it for the networks
    you use, or no other machine reaches Live; programs on the same PC work
    either way.
-6. **Check that it works.** In PowerShell:
+6. **Open the app**, as in step 7 above. Without it, from PowerShell:
 
    ```powershell
    curl.exe -s "http://localhost:7120/?HOST_INFO"
@@ -238,7 +247,7 @@ grep "LiveOSCQuery: " ~/Library/Preferences/Ableton/Live\ */Log.txt | tail -20
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-it-works-dark.png">
-  <img src="docs/img/how-it-works.png" width="880" alt="Inside Ableton Live, the LiveOSCQuery script reads and writes your set, and its OSCQuery server listens on ports 7120 and 7121. Clients such as Max, Chataigne, ossia score, a web browser or any OSCQuery client read the tree over HTTP, get live changes over a WebSocket, and write over OSC. The server announces itself over mDNS, so clients find it by its name, LiveOSCQuery, with no address to type.">
+  <img src="docs/img/how-it-works.png" width="880" alt="Inside Ableton Live, the LiveOSCQuery script reads and writes your set, and its OSCQuery server listens on ports 7120 and 7121. Clients such as Max, TouchDesigner, Chataigne, ossia score, a web browser or any OSCQuery client read the tree over HTTP, get live changes over a WebSocket, and write over OSC. The server announces itself over mDNS, so clients find it by its name, LiveOSCQuery, with no address to type.">
 </picture>
 
 - **One component.** The server runs inside Live, in the control surface
@@ -271,16 +280,27 @@ the clips and scenes, the steps of the MIDI clip open in Live, the mixer and
 the device selected in Live, as blocks, beside any control taken from the
 set. **Edit** changes them: add, move, size, take away.
 
-<img src="docs/img/app.png" width="800" alt="The app on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Tablet.">
+<img src="docs/img/app.png" width="800" alt="The app on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Phone / Tablet.">
+
+The name of a track, above its clips or on its strip of the mixer, selects it
+in Live, and the dials follow. The tempo in the bar is dragged up and down, or
+typed. **Edit a clip**, then a clip, opens it in Live and in Steps.
+
+Two of its controls move more than one address: a **Macro**, one dial for
+several parameters, each over its own part of its range, in either direction,
+and an **XY pad**, one finger on two axes. A whole move is one Undo in Live.
+
+<img src="docs/img/app-pad.png" width="800" alt="A page made in Edit: an XY pad named Filter at X 62 %, Y 66 %, two macros named Build and Space, a dial, five volumes, and the clips of the set.">
 
 It fits a phone too:
 
 <img src="docs/img/app-phone.png" width="720" alt="Three pages on a phone held upright: Clips with three tracks and their scenes, Mixer with five tracks, Device with dials two by two.">
 
-The button **Tablet**, in the bar at the top, opens `/app/tablet`. On the
-computer that runs Live, it shows the address to open on a tablet, first by
-the device's name (`http://liveoscquery-<computer>.local:7120/app/`), then by
-this computer's addresses on the local network, each with its QR code;
+The button **Phone / Tablet**, in the bar at the top, opens `/app/tablet`. On the
+computer that runs Live, it shows the address to open on a phone or a tablet
+and its QR code, by the device's name
+(`http://liveoscquery-<computer>.local:7120/app/`); under "It does not open?",
+by this computer's addresses on the local network, each with its own code;
 virtual interfaces (VPN, virtual machines, containers) are left out. Opened
 from another machine, that page names no address.
 
@@ -291,7 +311,8 @@ change of surface alone as a change of the set: it closes the set without a
 question, and Cmd-S writes nothing (Live 12.4.16). So each browser also keeps
 a copy of the last surface it showed for the file of a set: when the set comes
 back with an older one, or none, the copy comes back, and the page says so.
-With a script older than 0.3.0, a surface is kept in the browser.
+With a script older than 0.3.0, a surface is kept in the browser. A surface
+with an XY pad needs 0.4.0: the app of 0.3.0 saves it back without its axes.
 
 The files of the app are read into memory when the script starts, and no
 path from a client reaches the disk. Every answer of the app carries a
@@ -338,7 +359,9 @@ only if it is a page of this computer (`localhost`, `127.0.0.1`, `[::1]`),
 a page served at the device's own IP address, or one of `allowed_origins`,
 or a page whose origin is the very name and port the request was sent to,
 once that name is answered (below): the app opened at
-`http://liveoscquery-<computer>.local:7120/app/`. Any other origin, `null` included, is answered 403, and the first refusal of
+`http://liveoscquery-<computer>.local:7120/app/`; or an app installed on an
+iPhone or an iPad (`capacitor://localhost`, which no page in a browser can
+send). Any other origin, `null` included, is answered 403, and the first refusal of
 each origin in a minute is a line in Live's log: `origin refused: <origin>`.
 
 The device also checks the name a request was sent to, the `Host` header,
@@ -599,7 +622,9 @@ oscdump 9000        # the volume now, then each change (oscsend and oscdump come
 - **Its own writes come back to it.** A value written over UDP carries no
   client: the device cannot tell it comes from the subscriber, and sends the
   subscriber the value Live holds after its write, as to every other
-  listener. A WebSocket client gets no such echo.
+  listener: during a drag, each value Live holds, about 50 a second for 60
+  written ([docs/checks/fader.md](docs/checks/fader.md)). A WebSocket client
+  gets no such echo.
 - **One Live listener**, as for the WebSocket clients: a property listened
   to by a WebSocket client and by two UDP subscribers has one listener in
   Live, removed when the last of them stops or its subscription expires, or
@@ -747,6 +772,7 @@ round of polling 139,758 properties of that set took 9.1 s.
 | Chataigne | 1.10.4, on 0.3.0 in Live 12.4.16, 2026-12-27: found by name, connected by the address typed (`127.0.0.1`, port 7120), took the OSC port 7121 from `HOST_INFO` by itself, read the whole tree, wrote `/tracks/1/volume` (-20, Live showed -20.0 dB) and followed it, through `LISTEN`, when it was moved in Live (-6, then 0). It connected again by itself after another set was opened |
 | ossia score | 3.9.1, on 0.3.0 in Live 12.4.16, 2026-12-27: found by name in its Add device list. With the host it fills, `http://127.0.0.1:7120`, it read the tree and wrote `/tracks/1/volume` (-20, Live showed -20.0 dB), but kept no WebSocket and did not follow a change made in Live. With the host typed as `ws://127.0.0.1:7120`, it kept a WebSocket, listened to the addresses open in its Device Explorer and followed the volume when it was moved in Live (-6, then 0) |
 | VDMX | VDMX5 1.0.14, on 0.3.0 in Live 12.4.16, 2026-12-27: found by name in its OSCQuery Browser, read the tree and wrote `/tracks/1/volume` with the browser's slider (Live showed -45.556 dB). It did not follow: the browser sends no `LISTEN`, and its slider stayed put when the volume was moved in Live. A VDMX control bound to the address was not tried |
+| TouchDesigner | 2022.35280 and 2025.33230 on macOS, the component of [examples/touchdesigner](examples/README.md#ableton-live-in-touchdesigner), on a work build after 0.3.0 in Live 12.4.16, 2026-12-27. In 2022.35280: built with no error, with the channels named as written; volume, pan, mute, solo, meters, tempo, play and position received; a channel `tracks/1/volume` going in moved Live; fire, scene, play and stop; a track added, then deleted, followed with no break in the other channels; still following after 2 minutes, and again after Live was closed and opened. In 2025.33230: built, received, moved Live and fired a clip ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)) |
 | Windows | Ableton Live 12.4.17 (its Python 3.11.6), 0.1.3, 2026-12-24: loaded, served, found by name and read and written from a Mac of the same network ([docs/checks/windows.md](docs/checks/windows.md)) |
 
 For Chataigne, ossia score and VDMX, the volume was moved in Live through its API, not by hand on the fader, and each app was driven through its own interface on a copy of a set.
@@ -757,7 +783,7 @@ Linux has no Live.
 
 Against the OSCQuery proposal at `e3d8e3b` (line numbers of its `README.md`):
 
-- l. 149, echo: a client does not receive the value Live reports for its own write. It receives the value Live holds only when that value differs from what it wrote (a bound, a refusal), whether it listens or not. Every other listening client receives every change. The proposal sends a written value to every listening client, the writer included. This is the core's own rule since prism-oscquery 0.5.0 (`applied()`), no longer written here.
+- l. 149, echo: a client does not receive the value Live reports for its own write. It receives the value Live holds only when that value differs from what it wrote (a bound, a refusal), for its last write of that address, whether it listens or not. Every other listening client receives every change, during a gesture too. The proposal sends a written value to every listening client, the writer included. This is the core's own rule since prism-oscquery 0.5.0 (`applied()`), no longer written here.
 - l. 158 to 167: followed. A structure change gives one `PATH_REMOVED`, `PATH_RENAMED` or `PATH_ADDED` per container, not per method, then one `PATH_CHANGED` with the highest common path of the batch (l. 160). The core's `ATTRIBUTES_CHANGED` after `PATH_ADDED` is not sent for these containers.
 - l. 96 to 101: Live functions are methods with `ACCESS` 2 and no `VALUE`; `?VALUE` on them is 204. A function without required argument has `TYPE` `I`; one with required arguments has the `TYPE` of their values. Writing calls it.
 - l. 103: numbers have a `RANGE` only where Live gives one (a device parameter's value, the song's tempo, a scene's tempo). A `RANGE` says what a client may write, and a write is bounded to it; a value Live reports is published as Live reports it, even outside the range (a scene with no tempo of its own reads -1). A string Live takes only certain values of carries them as `RANGE` `VALS` (`scale_name`), when the object model table was built in the Live that is running.
@@ -804,7 +830,8 @@ oscsend 127.0.0.1 7121 /live/tracks/0/clip_slots/0/duplicate_clip_to s /live/tra
 
 Coming from AbletonOSC: its addresses and LiveOSCQuery's side by side, and
 what it does that LiveOSCQuery does not, in
-[docs/coming-from-abletonosc.md](docs/coming-from-abletonosc.md).
+[docs/coming-from-abletonosc.md](docs/coming-from-abletonosc.md). The same for
+TDAbleton, in [docs/coming-from-tdableton.md](docs/coming-from-tdableton.md).
 
 Extensions of this project, declared in `HOST_INFO`: `UDP_LISTEN`, a
 subscription over UDP with `/oscquery/listen` and `/oscquery/ignore` on the
@@ -814,9 +841,11 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.3.0 was released on 2026-12-27: it serves an app for a
-tablet or a phone, under `/app/`, with its surfaces kept in the set, and
-publishes the scale chosen in Live. 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
+LiveOSCQuery 0.4.0 was released on 2026-12-28: what one client moves reaches
+the others about 50 times a second instead of 2 to 6, the app has a macro and
+an XY pad and changes page at once, and TouchDesigner has its component. 0.3.0,
+on 2026-12-27, serves an app for a tablet or a phone, under `/app/`, with its
+surfaces kept in the set, and publishes the scale chosen in Live. 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
 clients with no WebSocket, a MIDI clip's notes, the selection as addresses, a
 parameter's text, Live objects given as arguments by their address
 ([docs/checks/0.2.0.md](docs/checks/0.2.0.md) is how to try each change in
@@ -849,6 +878,9 @@ says in one line that Live 12.0 is too old.
   phone's screen was locked. A surface changed alone, the set closed without
   saving and opened again: the browser's copy came back. Three browser tabs
   loading the app at once changed Live's CPU from 7.5 % to 7.8 % on average.
+- With 0.4.0, a parameter moved by one client followed by the others, measured
+  in Live ([docs/checks/fader.md](docs/checks/fader.md)), and the TouchDesigner
+  component ([docs/checks/touchdesigner.md](docs/checks/touchdesigner.md)).
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
@@ -864,7 +896,7 @@ says in one line that Live 12.0 is too old.
 **What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
 Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
 the `ossia` package; Ableton Live 12.4.17 on Windows, with clients on a Mac
-of the same network. About 430 unit tests run outside Live, against a
+of the same network. About 450 unit tests run outside Live, against a
 stand-in for it. The figures of [Performance](#performance) were measured
 in Live.
 
@@ -873,11 +905,12 @@ in Live.
 - Windows: not yet checked there: a value changed in Live received by a client
   over the WebSocket, `settings.json`, the OSCQuery Inspector connected
   to a Live on Windows
-  ([docs/checks/windows.md](docs/checks/windows.md)), and the app of 0.3.0.
-  Linux has no Live.
+  ([docs/checks/windows.md](docs/checks/windows.md)), the app of 0.3.0, and
+  0.4.0. Linux has no Live.
 - The app on a tablet for 30 minutes without a break: not tried.
-- TouchDesigner: not checked by hand. From another machine, only a Mac
-  reading and writing a Live on Windows over HTTP and OSC is checked.
+- From another machine, only a Mac reading and writing a Live on Windows
+  over HTTP and OSC is checked. TouchDesigner was tried on the Mac that runs
+  Live, not from another machine.
 - A large set: the whole tree of a set of 1.35 million leaves is read in
   about 10 s. A work build of the ossia package refused it; the package of
   Max's Package Manager was not tried on it ([Limits](#limits)).

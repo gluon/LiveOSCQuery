@@ -10,7 +10,7 @@
  * with `open` for what holds more, and `item` for what a surface can show.
  * Ableton Live is shown as Live shows it, any other OSCQuery device by its tree.
  */
-import { SIZES, block, macro } from "./layout.js";
+import { SIZES, block, macro, pad } from "./layout.js";
 import { hex, parametersOf } from "./live.js";
 
 const get = (live, address) => live.get(address).catch(() => undefined);
@@ -20,7 +20,8 @@ const named = (name, kind, n) => name && name !== kind ? name : `${kind} ${n + 1
 
 export async function browse(live, names) {
   const entries = await (await get(live, "/live/tempo") === undefined ? tree(live, "/") : set(live, names));
-  entries.splice(entries.filter(({ item }) => item?.block).length, 0, { label: "Macro", hint: "one control for several", item: macro() });     // after the blocks
+  entries.splice(entries.filter(({ item }) => item?.block).length, 0, { label: "Macro", hint: "one control for several", item: macro() },
+    { label: "XY pad", hint: "one finger, two axes", item: pad() });     // after the blocks
   return entries;
 }
 

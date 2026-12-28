@@ -5,7 +5,7 @@ Status: decided by Julien Bayle on 2026-12-25, but for the app's name.
 **What 0.3.0 serves.** The app is the surface, `web/surface.html`, at `/app/`,
 on the computer as on a tablet: its pages hold the clips, the steps, the mixer
 and the device as blocks (`web/blocks.js`), and it is changed in its Edit mode.
-The button Tablet in its top bar opens `/app/tablet`, the addresses to open on
+The button Phone / Tablet in its top bar opens `/app/tablet`, the addresses to open on
 a tablet and their QR codes, the `.local` name first, then the addresses of
 the local network, virtual interfaces left out. The surfaces are kept in the
 set, at `/live/surfaces`, blocks included. The pages of `examples/web/` stay
@@ -160,7 +160,7 @@ would show a warning to every user.
 
 - **iOS**: the local network permission, `_oscjson._tcp` declared to find Live
   by itself, an exception for unencrypted local connections, and the origin
-  `capacitor://localhost`, which LiveOSCQuery refuses today.
+  `capacitor://localhost`, which LiveOSCQuery answers since 0.4.0.
 - **Android**: `ACCESS_LOCAL_NETWORK` asked at run time once the app targets
   [Android 17](https://developer.android.com/privacy-and-security/local-network-permission),
   unencrypted local traffic allowed, the shell served over `http://localhost`,
@@ -181,7 +181,7 @@ would show a warning to every user.
 | # | Need | Today |
 | :- | :- | :- |
 | 1 | Serve `/app/` | nothing is served but the tree |
-| 2 | Accept its own origin by `.local` name; `capacitor://localhost` | both refused |
+| 2 | Accept its own origin by `.local` name; `capacitor://localhost` | done: the first in 0.3.0, the second in 0.4.0 |
 | 3 | Publish its version to clients | in Live's log only, to confirm |
 | 4 | Show the address to open | not shown. Proposed: `http://localhost:7120/app/` opened on the computer shows the address and a QR code for the tablet |
 | 5 | One Undo for one gesture | on `void/undo`, not released: a parameter's `begin_gesture` opens an undo step held by the script, closed at the last `end_gesture`, or by the script after 5 s with no write. In Live, 50 writes of a volume in a gesture: 1 Undo, three runs of three; without a gesture, as before, 3 to 13 ([checks/undo.md](checks/undo.md)). The app sends `begin_gesture` when a finger lands and `end_gesture` when it lifts. Limit: what another client writes during a gesture enters the same step |

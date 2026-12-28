@@ -4,19 +4,65 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-28
 
 ### Added
 
 - The app: **Macro**, one control that moves several, each over its own part of
   its range, in either direction; one Undo in Live for a move of all
   (`web/macro.js`).
+- `examples/touchdesigner`: Ableton Live in TouchDesigner, a component made of
+  its own OSC operators, with nothing to add to the set. Live's values come out
+  as CHOP channels, and channels go in to move Live. A track deleted takes its
+  channels away without a break in the others. Tried in TouchDesigner
+  2022.35280 and 2025.33230 (`docs/checks/touchdesigner.md`).
+- `docs/coming-from-tdableton.md`: the components of TDAbleton and
+  LiveOSCQuery's addresses side by side, and what it does that LiveOSCQuery
+  does not.
+- The app: **XY pad**, one finger on two axes, each of which moves one address or
+  several, as a macro does (`web/xy.js`).
+- The app: the name of a track, above its clips and on its strip of the mixer,
+  selects it in Live; the one selected is lit, and the block Device follows.
+- The app: the tempo in the bar is dragged up and down, or typed.
+- `Open the app.html`, in the script's folder: a double click opens the app in
+  the browser. Live's status bar gives its address 3 s after the script
+  starts, and the log too.
 
 ### Changed
 
+- The app: a page is there at once. The other pages are drawn once the first
+  one is there, and stay drawn, listening to nothing two seconds after one
+  leaves them; the mixer asks for its strips together, on the WebSocket. On a
+  simulated set, the page Mixer took 146 ms and 36 requests over HTTP each
+  time, and takes 7 ms and none.
+- The app: **Edit a clip** in Clips, that was Open, says that it waits for a
+  clip, says it when the slot is empty, and goes to the page that has Steps.
+- The button Tablet is **Phone / Tablet**, and its page has one QR code and what
+  to do with it; the addresses by number are under "It does not open?".
+- The app on a phone held upright: Undo, the tempo and Play are beside Play and
+  Edit, the pages under them.
+- `web/oscquery.js`: `get()` reads on the WebSocket when it is connected.
 - The app: a cross deletes, wherever something can be deleted: a control, a
   page, a surface in the list, that asks once more. A page that is not empty
   can be deleted, and Undo edit brings it back.
+- An app installed on an iPhone or an iPad is answered: the origin
+  `capacitor://localhost`, which no page in a browser can have.
+
+### Fixed
+
+- A gesture written by a client reaches the other listeners: each value Live
+  holds is sent to them, even while a newer write of the same address is on
+  its way. Measured in Live, 60 writes a second: the listeners received 2 to
+  6 values a second with 0.3.0, 49.8 to 56.2 now (`docs/checks/fader.md`).
+  The client that writes still receives none of its own values, so its fader
+  does not go back; two clients writing one address follow the same rule,
+  each for its own writes. A UDP subscriber that writes receives each value
+  back, as before, now about 50 a second during a drag.
+- The writer of a volume in dB no longer receives its own values: Live holds
+  it to the thousandth, and the difference was taken for a bound.
+- While clients write, the pump releases the GIL for 0.6 ms instead of 0.2:
+  sending every value takes the server longer, and without it Live held 36
+  to 41 of 60 writes a second; 50 to 56 with it.
 
 ## [0.3.0] - 2026-12-27
 

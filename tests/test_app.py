@@ -102,8 +102,12 @@ class Served(unittest.TestCase):
         """A link in the surface's top bar, shown when the device serves the page (under /app/)."""
         page = read("web/surface.html")
         header = page[page.index("<header>"):page.index("</header>")]
-        self.assertIn('<a id="tablet" href="tablet" hidden>Tablet</a>', header)
+        self.assertIn('<a id="tablet" href="tablet" hidden>Phone / Tablet</a>', header)
         self.assertIn('$("tablet").hidden = !location.pathname.startsWith("/app/");', read("web/surface.js"))
+
+    def test_a_double_click_opens_the_app(self):
+        address = f"http://localhost:{settings.DEFAULTS['http_port']}{webapp.PREFIX}/"
+        self.assertIn(f'<meta http-equiv="refresh" content="0; url={address}">', read("Open the app.html"))
 
     def test_every_module_the_surface_imports_is_served(self):
         served, waiting = set(), ["surface.js"]
@@ -238,6 +242,8 @@ class Address(unittest.TestCase):
                 name = re.search(rf'<a href="http://test-[a-z0-9-]+\.local:{s.http_port}/app/">', text)
                 self.assertLess(name.start(), ip)           # the name first
                 self.assertEqual(text.count("<svg"), 2)
+                self.assertLess(name.start(), text.index("<details>"))      # the others are folded
+                self.assertLess(text.index("<details>"), ip)
                 self.assertIn('<a href="./">Back to the surface</a>', text)
                 self.assertIn(f"<span class=\"version\">{settings.VERSION}</span>", text)
                 self.assertNotIn("<script", text)

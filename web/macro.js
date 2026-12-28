@@ -30,32 +30,54 @@ export function placeOf({ look, from, to }, value) {
   return Math.min(1, Math.max(0, (part - from) / (to - from)));
 }
 
+/** Several addresses moved as one, from a place between 0 and 1: what a macro is, and each axis of a pad. */
+export class Targets {
+  #live; #moved; #first; #sent = new Map(); #held = false;
+
+  constructor(live, targets) {
+    this.#live = live;
+    this.#moved = targets.filter(({ look }) => movable(look));
+    const ranged = this.#moved.filter(({ from, to }) => from !== to);
+    this.#first = ranged.find(({ look }) => !look.choices && !look.steps) ?? ranged[0];
+  }
+
+  get size() { return this.#moved.length; }
+
+  /** Calls with the place of its first address, now and at each change; returns what stops it. */
+  listen(call) {
+    if (this.#first) return this.#live.listen(this.#first.address, value => call(placeOf(this.#first, value)));
+    call(0);
+    return () => {};
+  }
+
+  begin() { this.#hold(true); }
+  end() { this.#hold(false); }
+  #hold(held) {
+    this.#held = held;
+    this.#sent.clear();
+    for (const { look } of this.#moved) { const call = held ? look.begin : look.end; if (call) this.#live.set(call); }
+  }
+
+  move(at) {
+    if (!this.#held) this.#sent.clear();
+    for (const target of this.#moved) {
+      const value = valueAt(target, at);
+      if (this.#sent.get(target) === value) continue;     // a switch is not written at each image
+      this.#sent.set(target, value);
+      this.#live.set(target.address, value);
+    }
+  }
+}
+
 export class Macro {
   #tile;
 
   constructor(live, targets, look = {}) {
-    const moved = targets.filter(({ look }) => movable(look)), ranged = moved.filter(({ from, to }) => from !== to);
-    const first = ranged.find(({ look }) => !look.choices && !look.steps) ?? ranged[0], sent = new Map();
-    let held = false;
-    const all = what => { for (const { look } of moved) if (look[what]) live.set(look[what]); };
-    const device = {                        // what the tile takes for its device
-      listen: (_, call) => {
-        if (first) return live.listen(first.address, value => call(placeOf(first, value) * 100));
-        call(0);
-        return () => {};
-      },
-      set: (address, percent) => {
-        if (address === "begin" || address === "end") { held = address === "begin"; sent.clear(); return all(address); }
-        if (!held) sent.clear();
-        for (const target of moved) {
-          const value = valueAt(target, percent / 100);
-          if (sent.get(target) === value) continue;     // a switch is not written at each image
-          sent.set(target, value);
-          live.set(target.address, value);
-        }
-      },
+    const all = new Targets(live, targets), device = {      // what the tile takes for its device
+      listen: (_, call) => all.listen(at => call(at * 100)),
+      set: (address, percent) => address === "begin" ? all.begin() : address === "end" ? all.end() : all.move(percent / 100),
     };
-    this.#tile = new Tile(device, "macro", { low: 0, high: 100, unit: " %", begin: "begin", end: "end", disabled: !moved.length, ...look });
+    this.#tile = new Tile(device, "macro", { low: 0, high: 100, unit: " %", begin: "begin", end: "end", disabled: !all.size, ...look });
     this.element = this.#tile.element;
   }
 

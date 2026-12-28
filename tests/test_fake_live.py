@@ -145,6 +145,15 @@ class Base(unittest.TestCase):
 
 
 class ListenOverUdp(Base):
+    def test_the_status_bar_gives_the_app_s_address_once(self):
+        said = f"status bar: fake-{self.device.http}: open http://localhost:{self.device.http}/app/ in a browser"
+        deadline = time.monotonic() + 10
+        while said not in self.device.lines() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        time.sleep(0.3)
+        self.assertEqual(self.device.lines().count("status bar: "), 1)
+        self.assertIn(said, self.device.lines())
+
     def test_an_osc_client_receives_a_track_volume_over_udp(self):
         c = self.client()
         c.send("/oscquery/listen", VOLUME, c.port)

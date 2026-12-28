@@ -58,7 +58,8 @@ before the event, so an address always gives the value of what it names now.
 - **A fader sends many writes.** One per image is enough: keep the last value
   and write it in a `requestAnimationFrame`, as
   [the web mixer](../examples/web/mixer.html) does.
-- **First values are asked on the WebSocket** (`<address>?VALUE&FULL_PATH`), which
+- **Values are read on the WebSocket** (`<address>?VALUE&FULL_PATH`), by `get()` and
+  for the first value of `listen()`, which
   is much faster than HTTP when there are many. A device that does not answer
   there is read over HTTP.
 - **A page served over `https` cannot reach a device**, which speaks plain
@@ -81,7 +82,7 @@ python3 -m http.server 8000
 <http://localhost:8000/web/surface.html>, or, on a tablet or a phone of the same
 network, `http://<address of that computer>:8000/web/surface.html`.
 
-<img src="../docs/img/app.png" width="800" alt="The surface on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Tablet.">
+<img src="../docs/img/app.png" width="800" alt="The surface on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Phone / Tablet.">
 
 - The first time, it is ready to play on: pages for the **Clips**, the **Steps**
   of the clip open in Live, the **Mixer** and the **Device** selected in Live.
@@ -95,8 +96,10 @@ network, `http://<address of that computer>:8000/web/surface.html`.
 
 - Clips, Steps, Device and Mixer are **blocks**, placed and sized as any other
   control: each shows what fits, and has arrows to go to the rest. In Clips,
-  **Open** then a clip opens it in Live, and in Steps. An empty pad does what
-  Live's empty slot does, so it **records if the track is armed**.
+  **Edit a clip** then a clip opens it in Live, and in Steps. An empty pad does what
+  Live's empty slot does, so it **records if the track is armed**. The name of a
+  track, above its clips or on its strip, selects it in Live.
+- The **tempo**, in the bar, is dragged up and down, or typed after a click.
 - **Grab from Live**: each parameter you click in Live comes to the surface.
 - **Macro** is one control for several. Add one, or press **Make a macro** on a
   control: while it is chosen, the list says "Adding to Macro", and what you add
@@ -104,7 +107,12 @@ network, `http://<address of that computer>:8000/web/surface.html`.
   range, from and to, in %: from 100 to 0 goes the other way. A switch or a list
   changes on the way. The macro shows where its first value is, and follows it. A
   move of all is one Undo in Live.
-- A cross deletes: a control, a page, or what is in a macro, which **Undo edit**
+- **XY pad** is for one finger: left to right moves what is on X, upwards what is
+  on Y. It is filled as a macro is, the first thing on X, the second on Y, and
+  each can change axis with its button **X** or **Y**; several can share one. The
+  point goes under the finger as soon as it touches, unlike a fader, that waits for
+  a move, and stays where the finger leaves it.
+- A cross deletes: a control, a page, or what is in a macro or a pad, which **Undo edit**
   brings back; a surface in the list, at a second press.
 - Drag a control to move it, its corner to size it: a value is a dial, and a fader when it is at
   least twice as many cells high as wide.
@@ -120,6 +128,9 @@ network, `http://<address of that computer>:8000/web/surface.html`.
   0.3.0, another device), each browser keeps its own, and the surface comes back
   with the set it was made for. **Surfaces** makes a new one, holds several, and writes one to a
   file to take it to another machine.
+
+The pages that are not shown are drawn ahead, to be there at once, and listen to
+nothing two seconds after one leaves them.
 
 On a phone, the same surface shows fewer tracks at once, and the arrows go to the
 others:
@@ -141,6 +152,7 @@ from its tree.
 | [`browse.js`](browse.js) | what a device has to offer, one list at a time |
 | [`blocks.js`](blocks.js) | the clips, the steps, the device and the mixer of Live |
 | [`macro.js`](macro.js) | one control that moves several addresses |
+| [`xy.js`](xy.js) | a pad for one finger, with several addresses on each axis |
 | [`surface.js`](surface.js) | the page itself |
 
 ## An address as a control

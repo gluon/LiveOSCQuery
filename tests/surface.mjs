@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT
 // The tests of web/layout.js and web/browse.js, run by test_surface.py. Prints the addresses browse.js gives.
 import assert from "node:assert/strict";
-import { macro, COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, fromSet, namesIn, parse, ready, spot } from "../web/layout.js";
-import { movable, placeOf, valueAt } from "../web/macro.js";
+import { macro, pad, nextAxis, COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, fromSet, namesIn, parse, ready, spot } from "../web/layout.js";
+import { Targets, movable, placeOf, valueAt } from "../web/macro.js";
 import { browse, colorOf, everything } from "../web/browse.js";
+import { Held, chosen, follow, put } from "../web/live.js";
 
 // a set as a client sees it: names and values by address
 const device = (name, ...parameters) => ({ name, parameters: parameters.map(p => ({ name: p, value: 0, min: 0, max: 1 })) });
@@ -62,6 +63,34 @@ for (const bad of ["", "[]", "{}", '{"format":2,"pages":[]}']) assert.throws(() 
   assert.deepEqual([undefined, {}, { low: 0, high: 0 }, { low: 0, high: 1, disabled: true }, { pulse: true, low: 0, high: 1 }, { low: 0, high: 1 }].map(movable), [false, false, false, false, false, true]);
 }
 
+// a pad: a macro with two axes, that a macro does not have
+{
+  const on = (name, more) => ({ address: `/${name}`, names: {}, name, source: "", from: 0, to: 1, ...more });
+  const made = { ...blank("x"), pages: [{ name: "1", items: [{ ...pad(), macro: [on("a"), on("b", { axis: "y" })], x: 0, y: 0 }] }] };
+  assert.deepEqual(parse(JSON.stringify(made)), made);
+  const [item, not] = parse(JSON.stringify({ format: 1, pages: [{ items: [{ macro: [on("a", { axis: "z" })], pad: 1, x: 0, y: 0, w: 1, h: 1 },
+    { macro: [on("a", { axis: "y" })], x: 1, y: 0, w: 1, h: 1 }] }] })).pages[0].items;
+  assert.ok(!("pad" in item) && !("axis" in item.macro[0]) && !("axis" in not.macro[0]));
+  const filled = [];
+  for (let i = 0; i < 4; i++) filled.push(nextAxis(filled));
+  assert.deepEqual(filled, [{}, { axis: "y" }, {}, { axis: "y" }]);
+}
+
+// what a macro and each axis of a pad write: once for a value that stays, and their gesture around it
+{
+  const said = [], live = { set: (...what) => said.push(what), listen: (address, call) => { call(address === "/a" ? 5 : 1); return () => said.push(["stop", address]); } };
+  const all = new Targets(live, [{ address: "/s", look: { choices: [{ value: false }, { value: true }] }, from: 0, to: 1 },
+    { address: "/a", look: { low: 0, high: 10, begin: "/b", end: "/e" }, from: 0, to: 1 }, { address: "/gone", look: undefined, from: 0, to: 1 }]);
+  assert.equal(all.size, 2);
+  let place;
+  all.listen(at => { place = at; })();
+  assert.equal(place, 0.5, "the first with a range, not the switch");
+  all.begin(); all.move(0.1); all.move(0.2); all.end();
+  assert.deepEqual(said, [["stop", "/a"], ["/b"], ["/s", false], ["/a", 1], ["/a", 2], ["/e"]]);
+  new Targets(live, []).listen(at => { place = at; });
+  assert.equal(place, 0, "an axis with nothing on it");
+}
+
 // the surfaces that are ready: each page holds what it is given, and a file gives them back
 for (const kind of ["all", "grid", "mixer", "empty"]) {
   const made = ready(kind, "x");
@@ -101,7 +130,7 @@ assert.equal((await where(s => { s.tracks[1].name = "x"; s.tracks.push(track("Ba
 
 // what a set has to offer
 const live = client(set()), known = new Names(live), top = await browse(live, known), found = new Set();
-assert.deepEqual(top.map(e => e.label), ["Clips", "Steps", "Device", "Mixer", "Macro", "Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
+assert.deepEqual(top.map(e => e.label), ["Clips", "Steps", "Device", "Mixer", "Macro", "XY pad", "Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
 const walk = async entries => { for (const e of entries) { if (e.item?.address) found.add(e.item.address); if (e.open) await walk(await e.open()); } };
 await walk(top);
 for (const address of [cutoff, "/live/tracks/0/devices/0/chains/0/devices/0/parameters/1/value", "/live/tracks/0/clip_slots/0/fire", "/live/scenes/1/fire",
@@ -113,11 +142,58 @@ assert.equal(await colorOf(live, "/live/tempo"), undefined);
 // any other device, by its tree
 const other = { async get() { return undefined; }, async description() { return undefined; }, async node() { return { CONTENTS: { synth: { CONTENTS: {
   cutoff: { FULL_PATH: "/synth/cutoff", TYPE: "f", ACCESS: 3, DESCRIPTION: "Hz" }, hidden: { FULL_PATH: "/synth/hidden", TYPE: "f", ACCESS: 0 } } } } }; } };
-const [anyMacro, synth] = await browse(other, new Names(other));
+const [anyMacro, anyPad, synth] = await browse(other, new Names(other));
 assert.deepEqual(anyMacro.item.macro, [], "a macro, for any device");
+assert.ok(anyPad.item.pad);
 assert.deepEqual((await synth.open()).map(e => e.item?.address), ["/synth/cutoff", undefined]);
 
 assert.deepEqual((await everything(other)).map(({ address }) => address), ["/synth/cutoff"]);
 assert.equal(await everything(live), undefined, "Live has blocks");
 
 console.log(JSON.stringify([...found]));
+
+// a control of a page one left: it listens to nothing, and goes on where it was
+{
+  const device = new class extends EventTarget {
+    held = { "/a": 1, "/b": 1 }; calls = new Map(); writes = [];
+    async get(address) { return this.held[address]; }
+    set(address, value) { this.writes.push([address, value]); }
+    listen(address, call) {
+      const calls = this.calls.get(address) ?? this.calls.set(address, new Set()).get(address);
+      calls.add(call);
+      call(this.held[address]);
+      return () => calls.delete(call);
+    }
+    live(address, value) { this.held[address] = value; for (const call of this.calls.get(address) ?? []) call(value); }
+  }(), held = new Held(device), heard = [], count = () => [...device.calls.values()].reduce((n, calls) => n + calls.size, 0);
+  const stop = held.listen("/a", value => heard.push(value));
+  held.pause();
+  device.live("/a", 2);
+  const late = held.listen("/b", value => heard.push(`b${value}`));
+  assert.equal(count(), 0);
+  assert.deepEqual(heard, [1]);
+  held.resume();
+  held.resume();
+  assert.equal(count(), 2);
+  assert.deepEqual(heard, [1, 2, "b1"]);
+  held.pause();
+  stop();
+  late();
+  held.resume();
+  assert.equal(count(), 0);
+
+  // the device sends a client none of its own writes: the rest of the page follows a choice all the same
+  const seen = [], end = follow(held, "/a", value => seen.push(value));
+  put(held, "/a", 5);
+  assert.deepEqual(device.writes, [["/a", 5]]);
+  assert.deepEqual(seen, [2, 5]);
+  assert.equal(await chosen(device, "/a"), 5, "before Live has it");
+  device.live("/a", 3);                     // late: from before the write
+  assert.deepEqual(seen, [2, 5]);
+  await new Promise(done => setTimeout(done, 700));
+  assert.deepEqual(seen, [2, 5, 3], "Live kept something else");
+  device.live("/a", 4);
+  end();
+  put(device, "/a", 6);
+  assert.deepEqual(seen, [2, 5, 3, 4]);
+}
