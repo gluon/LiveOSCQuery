@@ -665,6 +665,7 @@ class LiveServer(OscQueryServer):
         super().__init__(name, **options)
         self.to_live = to_live
         self.app = app              # webapp.Files, or None: the app is not served
+        self.short_url = None       # http://myliveset.local, once announced (app/shortname.py)
         self.allowed_origins = frozenset(filter(None, map(normal_origin, allowed_origins)))
         self.allowed_hosts = frozenset(urlsplit(o).hostname.rstrip(".") for o in self.allowed_origins)
         self._refused = {}          # (kind, value) -> [requests refused since its last log line, time of that line]
@@ -1210,7 +1211,7 @@ class LiveServer(OscQueryServer):
                 except Exception:           # no ifaddr: no address to show
                     interfaces = ()
             named = announce_mod.host_name(self.announced) if self.announced else None
-            urls = webapp.address_urls(self.http_port, interfaces, named) if here else []
+            urls = webapp.address_urls(self.http_port, interfaces, named, self.short_url) if here else []
             body = webapp.tablet_page(self.name, VERSION, urls, bool(self.listen), here, self.http_port)
             return self._app_response(200, body.encode(), webapp.kind("index.html"), host,
                                       [("Cache-Control", "no-store")])

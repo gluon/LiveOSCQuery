@@ -52,6 +52,7 @@ def main():
     parser.add_argument("--http-port", type=int, default=7130)
     parser.add_argument("--osc-port", type=int, default=7131)
     parser.add_argument("--listen", default="")
+    parser.add_argument("--short-name", default="", help="myliveset, for myliveset.local on the network and on port 80")
     parser.add_argument("--dir", required=True, help="where .command is looked for")
     parser.add_argument("--log", required=True)
     parser.add_argument("--seconds", type=float, default=0, help="stop after this long (0: Ctrl-C)")
@@ -62,7 +63,7 @@ def main():
     import app as app_package
     host = Host(a.log)
     app = app_package.create(host, name=a.name, http_port=a.http_port, osc_port=a.osc_port, listen=a.listen,
-                             folder=a.dir)
+                             short_name=a.short_name, folder=a.dir)
     stop = []
     signal.signal(signal.SIGTERM, lambda *_: stop.append(1))
     end = time.monotonic() + a.seconds if a.seconds else None
