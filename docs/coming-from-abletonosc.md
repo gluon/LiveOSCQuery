@@ -77,7 +77,7 @@ value to the address; "listen" is `LISTEN` or `/oscquery/listen`.
 | `/live/track/get/available_input_routing_types`, `…_channels`, output likewise | not published: lists of strings or of routing objects |
 | `/live/track/stop_all_clips <t>` | `/live/tracks/<t>/stop_all_clips` |
 | `/live/track/get/clips/name`, `length`, `color` | `GET /live/tracks/<t>/clip_slots`: every clip's properties |
-| `/live/track/get/arrangement_clips/name`, `length`, `start_time` | `GET /live/tracks/<t>/arrangement_clips` |
+| `/live/track/get/arrangement_clips/name`, `length`, `start_time` | `/live/tracks/<t>/arrangement`: the name, start, end and colour of each, in one JSON string; `GET /live/tracks/<t>/arrangement_clips` for every property |
 | `/live/track/get/num_devices`, `devices/name`, `devices/type`, `devices/class_name` | `GET /live/tracks/<t>/devices`: each device's `name`, `type`, `class_name` |
 
 ### Clip slot

@@ -56,7 +56,8 @@ project (Model._extras(), OWN_FUNCTIONS): a MIDI clip's notes as one JSON
 string, and add_note; a device parameter's value_text, as Live shows the
 value, and value_items, the names of a quantized parameter's values; the
 song's and a clip's scale_intervals, a list of whole numbers in Live, as a
-JSON array; the song's surfaces, the surfaces of web/surface.html kept in
+JSON array; a track's arrangement, its clips there as one JSON string
+(app/arrangement.py); the song's surfaces, the surfaces of web/surface.html kept in
 the set with Song.set_data, a JSON text read and written. An extra is read, written and followed through Live's own API by
 functions of its own; one read only on demand (lazy) is published without
 its value, never read with the tree, and read when its own address is.
@@ -76,7 +77,7 @@ import re
 import time
 import traceback
 
-from . import notes, schema
+from . import arrangement, notes, schema
 from .descriptions import describe, return_only
 from .introspect import class_name, is_lom, load, parse_signature, same
 
@@ -289,16 +290,18 @@ class Extra:
     where a property's kind stands in a node's layout, so that read(), the
     listeners and the writes of Live's side find it. `follows`: the Live
     property whose listener tells it changed, None to poll it; `lazy`: read
-    on demand only, never with the tree; `applies(obj)`: whether the object
-    has it, read when the object is published. Like Live's properties, it
+    on demand only, never with the tree; `every`: when polled, the seconds
+    between two readings, for one that costs more than a property;
+    `applies(obj)`: whether the object has it, read when the object is published. Like Live's properties, it
     carries no DESCRIPTION: on every parameter of a large set, one would
     make the tree heavier by a tenth (tools/measure_tree.py)."""
 
-    __slots__ = ("name", "kind", "settable", "follows", "lazy", "applies", "reader", "writer", "description")
+    __slots__ = ("name", "kind", "settable", "follows", "lazy", "applies", "reader", "writer", "description", "every")
 
-    def __init__(self, name, kind, settable, follows, lazy, applies, reader, writer=None, description=""):
+    def __init__(self, name, kind, settable, follows, lazy, applies, reader, writer=None, description="", every=0.0):
         self.name, self.kind, self.settable, self.follows, self.lazy = name, kind, settable, follows, lazy
         self.applies, self.reader, self.writer, self.description = applies, reader, writer, description
+        self.every = every
 
     def read(self, node):
         return self.reader(node)
@@ -508,8 +511,12 @@ class Model:
         # no listener tells a set_data: polled while a client listens, read only when asked for
         surfaces = Extra("surfaces", "Str", True, None, True, lambda obj: hasattr(obj, "set_data"),
                          surfaces_read, surfaces_write)
+        # polled: a listener on the list is not known to tell of a clip moved or renamed
+        clips = Extra("arrangement", "Str", False, None, True, arrangement.has,
+                      lambda node: arrangement.read(node.obj), every=0.5)
         return {
             "Song.Song": [scale, surfaces],
+            "Track.Track": [clips],
             "DeviceParameter.DeviceParameter": [
                 Extra("value_text", "Str", False, "value", True, lambda obj: True, value_text),
                 Extra("value_items", "Str", False, None, True, lambda obj: bool(getattr(obj, "is_quantized", False)),

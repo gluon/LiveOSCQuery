@@ -102,6 +102,7 @@ class LiveSide:
         self._burst_quiet = False
         self._poll_iter = None
         self._poll_started = 0.0
+        self._read_at = {}                      # (node, name) -> when an Extra with `every` was last polled
         self.poll_cycles = collections.deque(maxlen=SAMPLES)    # seconds to poll everything once
         self._aliases = {}                      # (node, path, name) -> the schema's aliases of the property
         self._gestures = {}                     # parameter's node -> [begin_gesture calls open, last write]
@@ -330,6 +331,7 @@ class LiveSide:
             if not node.polled:
                 node.polled = None
                 self.polled_nodes.discard(node)
+            self._read_at.pop((node, name), None)
             self.polling -= 1
             what = "polling stopped"
         else:
@@ -455,8 +457,14 @@ class LiveSide:
             if not polled or name not in polled:
                 continue            # no longer polled
             last = polled[name]
+            kind = node.props[name][0]
+            every = kind.every if kind.__class__ is Extra else 0.0
+            if every:
+                if now - self._read_at.get((node, name), -every) < every:
+                    continue
+                self._read_at[(node, name)] = now
             try:
-                value = read(node, name, node.props[name][0])
+                value = read(node, name, kind)
             except Exception:
                 continue
             if value != last or type(value) is not type(last):
@@ -464,7 +472,7 @@ class LiveSide:
                 self.counts["reports"] += 1
                 self._send(node, name, value)
             n += 1
-            if n % 64 == 0 and time.perf_counter() >= deadline:
+            if (every or n % 64 == 0) and time.perf_counter() >= deadline:
                 return
         self._poll_iter = None
         self.poll_cycles.append(time.perf_counter() - self._poll_started)

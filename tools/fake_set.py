@@ -282,10 +282,20 @@ class Clip(Obj):
         return tuple(ids)
 
 
+class CuePoint(Obj):
+    """A locator of the arrangement."""
+
+    def __init__(self, song, name, time):
+        super().__init__(song, name=name, time=float(time))
+
+    def jump(self):
+        self.canonical_parent.current_song_time = self.time
+
+
 for _cls, _module, _name in ((Song, "Song", "Song"), (SongView, "Song", "Song.View"), (Track, "Track", "Track"),
                              (TrackView, "Track", "Track.View"), (MixerDevice, "MixerDevice", "MixerDevice"),
                              (Device, "Device", "Device"), (DeviceParameter, "DeviceParameter", "DeviceParameter"),
-                             (ClipSlot, "ClipSlot", "ClipSlot"), (Clip, "Clip", "Clip")):
+                             (ClipSlot, "ClipSlot", "ClipSlot"), (Clip, "Clip", "Clip"), (CuePoint, "Song", "CuePoint")):
     _cls.__module__, _cls.__qualname__ = _module, _name
 
 
@@ -303,6 +313,42 @@ def song():
     object.__setattr__(s.view, "highlighted_clip_slot", tracks[0].clip_slots[0])
     object.__setattr__(tracks[0].view, "selected_device", tracks[0].devices[0])
     return s
+
+
+def arranged(sections=(("Intro", 32), ("Verse", 64), ("Break", 32), ("Drop", 64), ("Outro", 32)), plays=("10111", "01110", "01011")):
+    """song(), with an arrangement: a locator at the start of each section,
+    and a clip of each track in the sections where `plays` has a 1. A fourth
+    track refuses the question as Live's groups do."""
+    s = song()
+    starts = [sum(length for _, length in sections[:i]) for i in range(len(sections) + 1)]
+    for name, value in dict(current_song_time=0.0, last_event_time=float(starts[-1]), loop=False, loop_start=32.0, loop_length=64.0,
+                            back_to_arranger=False, signature_numerator=4, signature_denominator=4).items():
+        object.__setattr__(s, name, value)
+    object.__setattr__(s, "cue_points", [CuePoint(s, name, at) for (name, _), at in zip(sections, starts)])
+    for track, row, color in zip(s.tracks, plays, (0x3AB5C9, 0xF2A33A, 0x6B8CFF)):
+        object.__setattr__(track, "color", color)
+        object.__setattr__(track, "arrangement_clips", [arrangement_clip(track, sections[i][0], starts[i], starts[i + 1])
+                                                        for i, on in enumerate(row) if on == "1"])
+    object.__setattr__(s, "tracks", s.tracks + [GroupTrack(s, "Group")])
+    return s
+
+
+def arrangement_clip(track, name, start, end):
+    clip = Clip(track, name, end - start, midi=track.has_midi_input)
+    for key, value in dict(start_time=float(start), end_time=float(end), color=track.color, muted=False).items():
+        object.__setattr__(clip, key, value)
+    return clip
+
+
+class GroupTrack(Track):
+    is_foldable = True
+
+    @property
+    def arrangement_clips(self):
+        raise RuntimeError("Main, Group and Return Tracks have no arrangement clips")
+
+
+GroupTrack.__module__, GroupTrack.__qualname__ = "Track", "Track"
 
 
 class Scene(Obj):

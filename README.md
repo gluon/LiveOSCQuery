@@ -289,6 +289,14 @@ The name of a track, above its clips or on its strip of the mixer, selects it
 in Live, and the dials follow. The tempo in the bar is dragged up and down, or
 typed. **Edit a clip**, then a clip, opens it in Live and in Steps.
 
+The page **Arrangement** has the locators as large buttons: touch one, and Live
+goes there, at its launch quantization while it plays. Under them, each track's
+clips along the time: a finger slides the view, two zoom, the ruler is a place to
+go to at once, and a clip that is touched opens in Live and in Steps. **Back**
+lights up when clips launched in the Session have taken over the arrangement.
+
+<img src="docs/img/app-arrangement.png" width="800" alt="The page Arrangement: eight locators as buttons, from Intro to Outro, the one that plays in white; under them a ruler with the bars and the loop, and the clips of eight tracks in their colours, with the playhead.">
+
 Two of its controls move more than one address: a **Macro**, one dial for
 several parameters, each over its own part of its range, in either direction,
 and an **XY pad**, one finger on two axes. A whole move is one Undo in Live.
@@ -314,7 +322,8 @@ question, and Cmd-S writes nothing (Live 12.4.16). So each browser also keeps
 a copy of the last surface it showed for the file of a set: when the set comes
 back with an older one, or none, the copy comes back, and the page says so.
 With a script older than 0.3.0, a surface is kept in the browser. A surface
-with an XY pad needs 0.4.0: the app of 0.3.0 saves it back without its axes.
+with an XY pad needs 0.4.0: the app of 0.3.0 saves it back without its axes. An app
+older than the page Arrangement leaves that block out.
 
 The files of the app are read into memory when the script starts, and no
 path from a client reaches the disk. Every answer of the app carries a
@@ -498,6 +507,21 @@ address, never with the tree, and are read only.
 
 ```bash
 curl -s "http://127.0.0.1:7120/live/tracks/0/devices/0/parameters/3/value_text?VALUE"
+```
+
+**The arrangement**: `/live/tracks/0/arrangement` is every clip of a track in the
+arrangement, as a JSON string, `{"clips": [{"name": "Verse", "start_time": 32.0,
+"end_time": 96.0, "color": 3847625, "muted": 0, "is_midi_clip": 1}, ...]}`, in
+beats. The clip at place 2 is the object `/live/tracks/0/arrangement_clips/2`,
+with all its properties. Read only, by a `GET` of this address, never with the
+tree; a client that listens to it receives the new text about half a second
+after a change. A group, a return and the main track have none. The locators are
+`/live/cue_points/<n>`: `name`, `time`, and `jump`, that goes there. Sort them by
+`time`: their numbers may follow another order.
+
+```bash
+curl -s "http://127.0.0.1:7120/live/tracks/0/arrangement?VALUE"
+oscsend 127.0.0.1 7121 /live/cue_points/2/jump
 ```
 
 **The scale**: `/live/scale_intervals` is the scale chosen in Live, as half

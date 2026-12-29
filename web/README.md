@@ -85,7 +85,7 @@ network, `http://<address of that computer>:8000/web/surface.html`.
 <img src="../docs/img/app.png" width="800" alt="The surface on its page Clips: a row of dials for the device selected in Live, then the clips of eight tracks in their colours, the scenes on the right and a stop pad under each track. In the bar, Play and Edit, the pages Clips, Steps, Mixer and Device, Undo, the tempo, the transport and Phone / Tablet.">
 
 - The first time, it is ready to play on: pages for the **Clips**, the **Steps**
-  of the clip open in Live, the **Mixer** and the **Device** selected in Live.
+  of the clip open in Live, the **Arrangement**, the **Mixer** and the **Device** selected in Live.
   They follow the set, whatever its size. Another OSCQuery device gets each of
   its values.
 - **Play** and **Edit**, on the left, are the two modes. Edit opens the list of the set: tracks, devices, racks, clips, scenes,
@@ -94,11 +94,21 @@ network, `http://<address of that computer>:8000/web/surface.html`.
 
 <img src="img/surface-edit.png" width="800" alt="The surface in Edit: on the left, a panel with Add and Surfaces, a filter, the four blocks, the transport and the tracks of the set, each with a plus. On the right, the page Device on its grid, with a corner to size it.">
 
-- Clips, Steps, Device and Mixer are **blocks**, placed and sized as any other
+- Clips, Steps, Arrangement, Device and Mixer are **blocks**, placed and sized as any other
   control: each shows what fits, and has arrows to go to the rest. In Clips,
   **Edit a clip** then a clip opens it in Live, and in Steps. An empty pad does what
   Live's empty slot does, so it **records if the track is armed**. The name of a
   track, above its clips or on its strip, selects it in Live.
+- **Arrangement**: a locator, as a button or on its flag, is gone to as Live
+  quantizes it, and blinks until then; the ruler is gone to at once, at the bar.
+  A finger that slides moves the view, two zoom, as do **−** and **+**, and the
+  wheel, with Ctrl to zoom. The view goes with the playhead, a screen at a time,
+  unless one has moved it elsewhere. A clip that is touched opens in Live and in
+  Steps; a muted one is dark. **Back** lights up when the Session has taken over,
+  and gives the tracks back to the arrangement. The bars are counted with the time
+  signature of now: a set whose signature changes on the way shows other bars than
+  Live. A surface made before this block existed does not have it: in Edit, add it
+  from the list.
 - The **tempo**, in the bar, is dragged up and down, or typed after a click.
 - **Grab from Live**: each parameter you click in Live comes to the surface.
 - **Macro** is one control for several. Add one, or press **Make a macro** on a
@@ -150,7 +160,8 @@ from its tree.
 | :- | :- |
 | [`layout.js`](layout.js) | a surface as data: pages, places, and addresses found again by name |
 | [`browse.js`](browse.js) | what a device has to offer, one list at a time |
-| [`blocks.js`](blocks.js) | the clips, the steps, the device and the mixer of Live |
+| [`blocks.js`](blocks.js) | the clips, the steps, the arrangement, the device and the mixer of Live |
+| [`timeline.js`](timeline.js) | rows of coloured spans along the time, see [A timeline](#a-timeline) |
 | [`macro.js`](macro.js) | one control that moves several addresses |
 | [`xy.js`](xy.js) | a pad for one finger, with several addresses on each axis |
 | [`surface.js`](surface.js) | the page itself |
@@ -223,6 +234,28 @@ how each one looks, and what a touch does.
 
 Columns count from the left and rows from the top, from 0. `--beat`, in CSS, is
 the time of a blink. [The grid page](../examples/web/grid.html) is made of it.
+
+## A timeline
+
+[`timeline.js`](timeline.js): rows of coloured spans, marks, a loop and a playhead,
+drawn in a canvas, for touch screens. One file, no dependency, and it knows
+nothing of Live.
+
+```js
+import { Timeline } from "./timeline.js";
+
+const line = new Timeline(document.getElementById("line"), { seek: beat => line.at(beat, { go: true }) });
+line.set({ bar: 4, end: 64, marks: [{ time: 0, name: "Intro" }, { time: 16, name: "Verse" }],
+           rows: [{ color: "#ff5a36", spans: [{ from: 0, to: 16, name: "Loop" }] }] });
+line.at(8);
+```
+
+| | |
+| :- | :- |
+| `new Timeline(element, { seek, mark, open })` | `seek(beat)`: the ruler is touched, at a bar, or at a beat where the bars are wide; `mark(n)`: a mark is; `open(row, n)`: a span is, or an empty place of a row, `n` being -1 |
+| `line.set({ rows, marks, loop, bar, end })` | what is shown, or a part of it, in beats. A span can have its own `color`, be `dim`, or `chosen`; `marks` are sorted by time; `loop` is `{ from, to, on }` |
+| `line.at(beat, { go })` | the playhead; with `go: true` the view goes there even if one had moved it away |
+| `line.zoom(by, around)` | nearer above 1, farther below |
 
 ## Does the connection hold?
 

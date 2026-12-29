@@ -4,6 +4,20 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The app has a page **Arrangement**: the locators as large buttons, the clips of
+  each track in their colours along the time, the playhead and the loop. A
+  locator is gone to as Live quantizes it, the ruler at once; a finger slides the
+  view, two zoom; a clip that is touched opens in Live and in Steps; **Back**
+  lights up when the Session has taken over. It is a block, to add to a surface
+  made before (`web/timeline.js`, `web/blocks.js`).
+- `<track>/arrangement`: the clips of a track in the arrangement, in one value, as
+  a JSON string: name, start, end, colour, muted, MIDI or audio. Read only,
+  and followed, looked at twice a second (`app/arrangement.py`).
+
 ## [0.4.2] - 2026-12-28
 
 Three reports by [ntworm](https://github.com/ntworm), from Windows.

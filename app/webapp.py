@@ -54,6 +54,7 @@ FILES = {
     "pads.js": "web/pads.js",
     "tile.js": "web/tile.js",
     "blocks.js": "web/blocks.js",
+    "timeline.js": "web/timeline.js",
     "macro.js": "web/macro.js",
     "xy.js": "web/xy.js",
     "browse.js": "web/browse.js",
