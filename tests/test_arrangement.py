@@ -101,5 +101,99 @@ class Arrangement(unittest.TestCase):
         self.assertEqual(self.d.get("/live/cue_points")["CONTENTS"].keys(), {"0"})
 
 
+class Written(unittest.TestCase):
+    """Clips of the Session and files put in the arrangement, whose last clip ends at beat 224."""
+
+    def setUp(self):
+        self.d = Device(device.fake_set.arranged())
+        self.song = self.d.song
+        self.d.connect("w")
+
+    def send(self, address, *values, typetags=None):
+        self.d.send("w", address, *values, **({"typetags": typetags} if typetags else {}))
+        self.d.settle()
+
+    def clips(self, track, start=224):
+        return [(c.name, c.start_time, c.end_time) for c in self.song.tracks[track].arrangement_clips if c.start_time >= start]
+
+    def test_a_clip_at_a_time(self):
+        address = f"{T}/duplicate_clip_to_arrangement"
+        self.assertEqual(self.d.get(T)["CONTENTS"]["duplicate_clip_to_arrangement"]["TYPE"], "sf")
+        self.send(address, f"{T}/clip_slots/0/clip", 240.0, typetags="sf")
+        self.assertEqual(self.clips(0), [("Bass A", 240, 244)])
+        self.assertEqual(self.song.undo_steps, 1)
+        self.send(address, f"{T}/clip_slots/1/clip", 248, typetags="si")       # a client that sends whole numbers as such
+        self.assertEqual(self.clips(0)[1:], [("Bass B", 248, 256)])
+
+    def test_the_wrong_clip_changes_nothing_and_is_logged(self):
+        self.send("/live/tracks/2/duplicate_clip_to_arrangement", f"{T}/clip_slots/0/clip", 240.0, typetags="sf")
+        self.assertEqual(self.clips(2), [])
+        self.assertIn("different types", self.d.said("call /live/tracks/2/duplicate_clip_to_arrangement")[-1])
+
+    def test_an_audio_file(self):
+        address = "/live/tracks/2/create_audio_clip"
+        self.send(address, os.path.abspath("/sounds/kick.wav"), 232.0, typetags="sf")
+        self.assertEqual(self.clips(2), [("kick.wav", 232, 240)])
+        for path in ("kick.wav", "\\\\server\\share\\kick.wav", "//server/share/kick.wav", "/\\server/kick.wav", ""):
+            self.send(address, path, 300.0, typetags="sf")
+            self.assertEqual(len(self.clips(2)), 1, path)
+
+    def test_a_scene_after_the_last_clip(self):
+        """As long as its longest clip, 16 beats; the clip of 4 is there four times."""
+        self.send("/live/scenes/0/duplicate_to_arrangement")
+        self.assertEqual(self.clips(0), [("Bass A", 224 + n * 4, 228 + n * 4) for n in range(4)])
+        self.assertEqual(self.clips(1), [("Lead A", 224, 240)])
+        self.assertEqual(self.clips(2), [])
+        self.assertEqual([(c.name, c.time) for c in self.song.cue_points][-1], ("Verse", 224))
+        self.assertEqual(self.song.current_song_time, 0.0, "the position is where it was")
+        self.assertEqual(self.song.undo_steps, 1)
+
+    def test_scenes_one_after_the_other_are_one_undo(self):
+        for address in ("/live/begin_undo_step", "/live/scenes/0/duplicate_to_arrangement",
+                        "/live/scenes/1/duplicate_to_arrangement", "/live/end_undo_step"):
+            self.d.send("w", address)
+        self.d.settle()
+        self.assertEqual([(c.name, c.time) for c in self.song.cue_points][-2:], [("Verse", 224), ("Scene 2", 240)])
+        self.assertEqual(self.clips(0)[-1], ("Bass B", 240, 248))
+        self.assertEqual(self.song.undo_steps, 1)
+
+    def test_a_time_and_a_length(self):
+        self.send("/live/scenes/1/duplicate_to_arrangement", 256.0, 32.0)
+        self.assertEqual(self.clips(2), [("Drums B", at, at + 8) for at in (256, 264, 272, 280)])
+        self.assertEqual(self.song.cue_points[-1].time, 256)
+
+    def test_a_clip_that_does_not_loop_is_there_once(self):
+        object.__setattr__(self.song.tracks[0].clip_slots[0].clip, "looping", False)
+        self.send("/live/scenes/0/duplicate_to_arrangement")
+        self.assertEqual(len(self.clips(0)), 1)
+
+    def test_a_locator_that_is_there_stays(self):
+        cues = list(self.song.cue_points)
+        self.send("/live/scenes/0/duplicate_to_arrangement", 128.0)
+        self.assertEqual(self.song.cue_points, cues)
+        self.assertEqual([c.name for c in self.song.tracks[1].arrangement_clips if c.start_time == 128], ["Lead A"])
+
+    def test_no_locator_while_live_plays(self):
+        object.__setattr__(self.song, "is_playing", True)
+        self.send("/live/scenes/0/duplicate_to_arrangement")
+        self.assertEqual(len(self.song.cue_points), 5)
+        self.assertEqual(len(self.clips(0)), 4)
+
+    def test_refused(self):
+        for address, values, why in (("/live/scenes/2/duplicate_to_arrangement", (), "no clip"),
+                                     ("/live/scenes/0/duplicate_to_arrangement", (float("nan"),), "finite")):
+            self.send(address, *values)
+            self.assertIn(why, self.d.said(f"call {address}")[-1])
+        self.assertEqual(self.clips(0), [])
+
+    def test_a_track_live_refuses_does_not_keep_the_others_out(self):
+        def frozen(clip, time):
+            raise RuntimeError("The track is frozen")
+        object.__setattr__(self.song.tracks[0], "duplicate_clip_to_arrangement", frozen)
+        self.send("/live/scenes/0/duplicate_to_arrangement")
+        self.assertEqual(self.clips(1), [("Lead A", 224, 240)])
+        self.assertIn("Bass: The track is frozen", self.d.said("call /live/scenes/0/duplicate_to_arrangement")[-1])
+
+
 if __name__ == "__main__":
     unittest.main()

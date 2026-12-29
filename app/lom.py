@@ -316,14 +316,27 @@ def observed(node, name):
     return kind.follows if kind.__class__ is Extra else name
 
 
-# A function of this project on a class of Live's: (class, name) -> (kind, number of arguments,
-# cast, description, applies(obj), call(node, values))
+# Functions of Live whose arguments are of several types: (class, name) -> (kind, number of arguments, casts). A kind "Args:sf" is a string
+# then a float; the path of a file is an `object` in the table. The other ones stay unpublished (docs/decisions.md, 2026-12-24 and 2026-12-29).
+TYPED = {
+    ("Track.Track", "duplicate_clip_to_arrangement"): ("Args:sf", 2, (OBJECT, float)),
+    ("Track.Track", "create_audio_clip"): ("Args:sf", 2, (arrangement.audio_file, float)),
+    ("TakeLane.TakeLane", "create_audio_clip"): ("Args:sf", 2, (arrangement.audio_file, float)),
+}
+
+# A function of this project on a class of Live's: (class, name) -> (kind, number of required
+# arguments, casts, description, applies(obj), call(node, values))
 OWN_FUNCTIONS = {
     ("Clip.Clip", "add_note"): (
-        "Float", 5, float, "pitch (0 to 127), start time in beats, duration in beats, velocity (0 to 127), "
+        "Float", 5, (float,) * 5, "pitch (0 to 127), start time in beats, duration in beats, velocity (0 to 127), "
         "mute (0 or 1): one note added to the clip, the others kept",
         lambda obj: bool(getattr(obj, "is_midi_clip", False)),
         lambda node, values: notes.add_note(node.obj, values)),
+    ("Scene.Scene", "duplicate_to_arrangement"): (
+        "Pulse", 0, (float, float), "optional: time in the arrangement, in beats, below 0 after its last clip; then length "
+        "in beats, 0 for the longest clip. The clips of the scene copied there, those that loop repeated, with a locator",
+        lambda obj: True,
+        lambda node, values: arrangement.duplicate_scene(node.obj.canonical_parent, int(node.path.rsplit("/", 1)[1]), *values)),
 }
 
 
@@ -568,7 +581,7 @@ class Model:
                 if return_only(cls, func):
                     left_out["function that only returns a value"] += 1
                     continue
-                shape = function_shape(info)
+                shape = TYPED.get((cls, func)) or function_shape(info)
                 if isinstance(shape, str):
                     left_out[shape] += 1
                     continue
@@ -582,7 +595,7 @@ class Model:
                 specs[func] = (kind, size, cast, description)
             for (owner, func), (kind, size, cast, description, _, _) in OWN_FUNCTIONS.items():
                 if owner == cls:
-                    specs[func] = (kind, size, (cast,) * size, description)
+                    specs[func] = (kind, size, cast, description)
             found = self.class_functions[cls] = (specs, left_out)
         return found
 

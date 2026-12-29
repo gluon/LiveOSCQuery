@@ -19,6 +19,7 @@ kind of track, a note outside 0 to 127.
 
 from __future__ import annotations
 
+import os
 import types
 
 _PTR = [0]
@@ -96,6 +97,10 @@ class Song(Obj):
     def undo(self):
         self.journal.append("undo")
 
+    def set_or_delete_cue(self):
+        here = [cue for cue in self.cue_points if cue.time == self.current_song_time]
+        self.cue_points = [cue for cue in self.cue_points if cue not in here] + ([] if here else [CuePoint(self, "", self.current_song_time)])
+
     def get_data(self, key, default):
         return self.data.get(key, default)
 
@@ -127,6 +132,34 @@ class Track(Obj):
         object.__setattr__(self, "devices", [device])
         object.__setattr__(self, "clip_slots", [ClipSlot(self) for _ in range(2)])
         object.__setattr__(self, "view", TrackView(self))
+
+
+    def duplicate_clip_to_arrangement(self, clip, time):
+        if not isinstance(clip, Clip):
+            raise TypeError("Python argument types in Track.duplicate_clip_to_arrangement(Track, ...) did not match C++ signature")
+        if clip.is_midi_clip != self.has_midi_input:
+            raise RuntimeError("Clip and track have different types")
+        made = arrangement_clip(self, clip.name, time, time + clip.length)
+        made._notes.extend(MidiNote(n.note_id, n) for n in clip._notes)
+        return self._place(made)
+
+    def create_audio_clip(self, path, time):
+        if self.has_midi_input:
+            raise RuntimeError("Not an audio track")
+        return self._place(arrangement_clip(self, os.path.basename(path), time, time + 8))
+
+    def _place(self, made):                 # Live cuts what the new clip falls on
+        kept = []
+        for clip in self.arrangement_clips:
+            if made.start_time <= clip.start_time and clip.end_time <= made.end_time:
+                continue
+            if clip.start_time < made.start_time < clip.end_time:
+                object.__setattr__(clip, "end_time", made.start_time)
+            elif clip.start_time < made.end_time < clip.end_time:
+                object.__setattr__(clip, "start_time", made.end_time)
+            kept.append(clip)
+        self.arrangement_clips = sorted(kept + [made], key=lambda c: c.start_time)
+        return made
 
 
 class TrackView(Obj):
@@ -249,7 +282,7 @@ def spec(pitch, start_time, duration, velocity=100.0, mute=False, probability=1.
 class Clip(Obj):
     def __init__(self, slot, name, length, midi=True):
         super().__init__(slot, name=name, length=float(length), is_midi_clip=midi, is_audio_clip=not midi,
-                         _notes=[], _next_id=1, scale_intervals=(0, 2, 4, 5, 7, 9, 11))
+                         looping=True, warping=True, _notes=[], _next_id=1, scale_intervals=(0, 2, 4, 5, 7, 9, 11))
 
     def get_all_notes_extended(self):
         if not self.is_midi_clip:
@@ -329,7 +362,16 @@ def arranged(sections=(("Intro", 32), ("Verse", 64), ("Break", 32), ("Drop", 64)
         object.__setattr__(track, "color", color)
         object.__setattr__(track, "arrangement_clips", [arrangement_clip(track, sections[i][0], starts[i], starts[i + 1])
                                                         for i, on in enumerate(row) if on == "1"])
-    object.__setattr__(s, "tracks", s.tracks + [GroupTrack(s, "Group")])
+    # the Session: two scenes and an empty one, clips of 4, 8 and 16 beats
+    for track, lengths in zip(s.tracks, ((4, 8, 0), (16, 0, 0), (0, 8, 0))):
+        object.__setattr__(track, "clip_slots", [ClipSlot(track) for _ in lengths])
+        for slot, length, name in zip(track.clip_slots, lengths, "AB "):
+            if length:
+                object.__setattr__(slot.create_clip(length), "name", f"{track.name} {name}")
+    object.__setattr__(s, "scenes", [Scene(s, name=name, is_empty=empty) for name, empty in (("Verse", False), ("", False), ("Empty", True))])
+    group = GroupTrack(s, "Group")
+    object.__setattr__(group, "clip_slots", [ClipSlot(group) for _ in s.scenes])
+    object.__setattr__(s, "tracks", s.tracks + [group])
     return s
 
 

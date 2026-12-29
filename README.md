@@ -294,6 +294,9 @@ goes there, at its launch quantization while it plays. Under them, each track's
 clips along the time: a finger slides the view, two zoom, the ruler is a place to
 go to at once, and a clip that is touched opens in Live and in Steps. **Back**
 lights up when clips launched in the Session have taken over the arrangement.
+**Add scenes** builds one from the Session: each scene that is touched is copied
+after the last clip, with a locator of its name, and **All, in order** copies them
+all. One Undo takes back what one touch has added.
 
 <img src="docs/img/app-arrangement.png" width="800" alt="The page Arrangement: eight locators as buttons, from Intro to Outro, the one that plays in white; under them a ruler with the bars and the loop, and the clips of eight tracks in their colours, with the playhead.">
 
@@ -516,12 +519,29 @@ beats. The clip at place 2 is the object `/live/tracks/0/arrangement_clips/2`,
 with all its properties. Read only, by a `GET` of this address, never with the
 tree; a client that listens to it receives the new text about half a second
 after a change. A group, a return and the main track have none. The locators are
-`/live/cue_points/<n>`: `name`, `time`, and `jump`, that goes there. Sort them by
-`time`: their numbers may follow another order.
+`/live/cue_points/<n>`: `name`, `time`, and `jump`, that goes there, at the launch
+quantization while Live plays. Live numbers them in the order they were made: sort
+them by `time`.
 
 ```bash
 curl -s "http://127.0.0.1:7120/live/tracks/0/arrangement?VALUE"
 oscsend 127.0.0.1 7121 /live/cue_points/2/jump
+```
+
+Three functions write it, times in beats: `/live/tracks/0/duplicate_clip_to_arrangement`
+takes the address of a clip, of the Session or not, and a time;
+`/live/tracks/2/create_audio_clip`, on an audio track, the absolute path of a file of the
+computer that runs Live, and a time; `/live/scenes/0/duplicate_to_arrangement` copies a
+scene, and takes nothing, or a time (below 0: after the last clip), then a length (0:
+the longest clip of the scene, in whole bars). Clips that loop are repeated to that
+length. A locator with the scene's name is made at its start, but while Live plays:
+Live makes one only at the position that plays. What a copy falls on is replaced, as in
+Live. Between `/live/begin_undo_step` and `/live/end_undo_step`, several are one Undo.
+
+```bash
+oscsend 127.0.0.1 7121 /live/tracks/0/duplicate_clip_to_arrangement sf /live/tracks/0/clip_slots/0/clip 32
+oscsend 127.0.0.1 7121 /live/scenes/0/duplicate_to_arrangement
+oscsend 127.0.0.1 7121 /live/scenes/1/duplicate_to_arrangement ff 64 32
 ```
 
 **The scale**: `/live/scale_intervals` is the scale chosen in Live, as half
@@ -883,7 +903,7 @@ Not published:
   | Scene `fire_as_selected` | no forced legato |
   | Song.View `select_device` | the device is appointed to the control surface |
 
-- Properties whose values have no OSC type here (vectors of strings, routing objects), and functions with arguments of several types, such as Song `move_device` (a device, a target, an index) and Track `duplicate_clip_to_arrangement` (a clip, a time) (counted in `tools/live.py stats`, `tree.unpublished`). A reference to another object is published as that object's address (What is exposed).
+- Properties whose values have no OSC type here (vectors of strings, routing objects), and functions with arguments of several types, such as Song `move_device` (a device, a target, an index), but for the two that write the arrangement (counted in `tools/live.py stats`, `tree.unpublished`). A reference to another object is published as that object's address (What is exposed).
 
 A function that takes a Live object takes its address, a string: `select_device`
 under `/live/view`, `duplicate_clip_to` on a clip slot, `delete_clip` on a

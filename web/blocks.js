@@ -258,6 +258,7 @@ class Clips extends PadBlock {
 /**
  * The arrangement: the locators as large buttons, then the tracks along the time. Touching a locator goes there, as Live
  * quantizes it; the ruler, at once. A finger that slides moves the view, two zoom. Touching a clip opens it in Live.
+ * Add scenes: the scenes take the place of the locators, and one that is touched is written after the last clip.
  */
 class Arrangement extends Block {
   track = 0; #marks = []; #times = []; #waits = -1; #clock = null; #frame = 0;
@@ -270,12 +271,15 @@ class Arrangement extends Block {
       this.arrows.left.before(made);
       return made;
     };
+    this.adds = button("Add scenes", "Add scenes", () => this.#compose(this.adds.ariaPressed !== "true"));
+    this.adds.ariaPressed = false;
     this.loop = button("Loop", "Loop", () => put(live, "/live/loop", this.loop.ariaPressed !== "true"));
     this.out = button("Farther", "\u2212", () => { this.line.zoom(1 / 2); this.#bounds(); });
     this.in = button("Nearer", "+", () => { this.line.zoom(2); this.#bounds(); });
-    const parts = Object.fromEntries(["marks", "corner", "side", "line"].map(name => [name, make("div", name)]));
+    const parts = Object.fromEntries(["marks", "scenes", "corner", "side", "line"].map(name => [name, make("div", name)]));
     this.body.append(...Object.values(parts));
     this.marks = parts.marks;
+    this.scenes = parts.scenes;
     this.corner = new Pads(parts.corner, { press: () => {       // what the Session took over goes back to the arrangement
       live.set("/live/back_to_arranger", false);
       this.#back(false);
@@ -292,7 +296,41 @@ class Arrangement extends Block {
     this.shown = [];
   }
 
-  changed(paths) { if (paths.some(path => /^\/(live(\/(tracks|cue_points)(\/\d+)?)?)?$/.test(path))) this.build(); }
+  changed(paths) {
+    if (paths.some(path => /^\/(live(\/(tracks|cue_points)(\/\d+)?)?)?$/.test(path))) this.build();
+    if (this.adds.ariaPressed === "true" && paths.some(path => /^\/(live(\/scenes(\/\d+)?)?)?$/.test(path))) this.#compose(true);
+  }
+
+  async #compose(on) {
+    const { live } = this;
+    this.adds.ariaPressed = on;
+    this.adds.textContent = on ? "Done" : "Add scenes";
+    this.element.classList.toggle("composing", on);
+    if (!on) return this.scenes.replaceChildren();
+    const all = await this.#all("scenes"), read = name => Promise.all(all.map(at => live.get(`${at}/${name}`).catch(() => undefined)));
+    const [names, colors, empty] = await Promise.all(["name", "color", "is_empty"].map(read)), full = all.filter((_, i) => !empty[i]);
+    if (this.adds.ariaPressed !== "true") return;
+    const add = async (button, scenes) => {
+      button.disabled = true;               // one touch, one time: a long scene takes a moment
+      if (scenes.length > 1) await live.set("/live/begin_undo_step");
+      for (const at of scenes) await live.set(`${at}/duplicate_to_arrangement`);
+      if (scenes.length > 1) await live.set("/live/end_undo_step");
+      this.line.zoom(1e-6);                 // what was added is at the end
+      this.#bounds();
+      setTimeout(() => { button.disabled = false; }, 400);
+    };
+    const made = (text, label, scenes, color) => {
+      const button = make("button");
+      button.append(make("i"), make("span", "", text));
+      Object.assign(button, { ariaLabel: label, disabled: !scenes.length, onclick: () => add(button, scenes) });
+      if (color) button.style.borderLeft = `6px solid ${color}`;
+      return button;
+    };
+    this.scenes.replaceChildren(made("All, in order", "add all the scenes to the arrangement, in order", full), ...all.map((at, i) => {
+      const name = names[i] || `Scene ${i + 1}`;
+      return made(name, `add ${name} to the arrangement`, empty[i] ? [] : [at], colors[i] === undefined ? "" : hex(colors[i]));
+    }));
+  }
 
   #bounds() { this.out.disabled = this.line.whole; this.in.disabled = this.line.nearest; }
 
@@ -752,12 +790,14 @@ function style() {
     .block .body > .foot { grid-area: foot; } .block .body > .corner { grid-area: corner; }
     .block .foot .pad > span { white-space: nowrap; text-overflow: ellipsis; }
     .block.arrangement > .body { grid-template: "corner marks" 48px "side line" minmax(0, 1fr) / 72px minmax(0, 1fr); }
-    .block.arrangement.unmarked > .body { grid-template-rows: 0 minmax(0, 1fr); row-gap: 0; } .block.arrangement.unmarked .marks { display: none; }
+    .block.arrangement.unmarked > .body { grid-template-rows: 0 minmax(0, 1fr); row-gap: 0; } .block.arrangement.unmarked .marks, .block.arrangement:not(.composing) .scenes, .block.arrangement.composing .marks { display: none; }
+    .block.arrangement.composing > .body { grid-template-rows: 48px minmax(0, 1fr); row-gap: 4px; }
     .block.arrangement .title { font-variant-numeric: tabular-nums; }
-    .block .body > .marks { grid-area: marks; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; position: relative; }
-    .block .marks > button { position: relative; flex: 1 0 104px; min-width: 0; padding: 0 10px; border: 0; border-radius: 0; overflow: hidden; background: #26262b; color: #f0efec; font: inherit; font-weight: 600; text-align: left; cursor: pointer; touch-action: pan-x; -webkit-touch-callout: none; }
-    .block .marks > button > i { position: absolute; inset: 0; transform-origin: left; background: #000; opacity: .16; pointer-events: none; }
-    .block .marks > button > span { position: relative; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .block .body > :is(.marks, .scenes) { grid-area: marks; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; position: relative; }
+    .block :is(.marks, .scenes) > button { position: relative; flex: 1 0 104px; min-width: 0; padding: 0 10px; border: 0; border-radius: 0; overflow: hidden; background: #26262b; color: #f0efec; font: inherit; font-weight: 600; text-align: left; cursor: pointer; touch-action: pan-x; -webkit-touch-callout: none; }
+    .block :is(.marks, .scenes) > button > i { position: absolute; inset: 0; transform-origin: left; background: #000; opacity: .16; pointer-events: none; }
+    .block :is(.marks, .scenes) > button > span { position: relative; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .block .scenes > button:disabled { opacity: .35; cursor: default; }
     .block .marks > button[aria-current=true] { background: #f0efec; color: #000; }
     .block .marks > button.blink { animation: pad-blink var(--beat, .5s) steps(2, jump-none) infinite; }
     .block .body > .line { grid-area: line; } .block.arrangement .side { padding-top: 44px; gap: 2px; }

@@ -105,7 +105,10 @@ network, `http://<address of that computer>:8000/web/surface.html`.
   wheel, with Ctrl to zoom. The view goes with the playhead, a screen at a time,
   unless one has moved it elsewhere. A clip that is touched opens in Live and in
   Steps; a muted one is dark. **Back** lights up when the Session has taken over,
-  and gives the tracks back to the arrangement. The bars are counted with the time
+  and gives the tracks back to the arrangement. **Add scenes** puts the scenes in
+  place of the locators: one that is touched is copied after the last clip, with a
+  locator of its name unless Live plays, and **All, in order** copies them all, in
+  one Undo. The bars are counted with the time
   signature of now: a set whose signature changes on the way shows other bars than
   Live. A surface made before this block existed does not have it: in Edit, add it
   from the list.

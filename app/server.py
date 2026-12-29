@@ -312,6 +312,8 @@ class Shape:
             typetags = "T"
         elif kind in ("Str", "Menu"):
             typetags = "s"
+        elif kind.startswith("Args:"):      # a function whose arguments are of several types
+            typetags, size = kind[5:], len(kind) - 5
         else:
             typetags = ("i" if kind == "Int" else "f") * size
         numeric = kind in ("Int", "Float")

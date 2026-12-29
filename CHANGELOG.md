@@ -17,6 +17,13 @@ Every notable change of LiveOSCQuery. Format:
 - `<track>/arrangement`: the clips of a track in the arrangement, in one value, as
   a JSON string: name, start, end, colour, muted, MIDI or audio. Read only,
   and followed, looked at twice a second (`app/arrangement.py`).
+- The arrangement is written too. `<track>/duplicate_clip_to_arrangement` copies a
+  clip there, from its address and a time; `<track>/create_audio_clip` puts an
+  audio file of the computer there; `<scene>/duplicate_to_arrangement` copies a
+  whole scene, at a time or after the last clip, its loops repeated to the length
+  of the longest, with a locator of its name. In the app, **Add scenes**, on the
+  page Arrangement: a scene that is touched is added at the end, and **All, in
+  order** adds them all, in one Undo.
 
 ### Fixed
 
