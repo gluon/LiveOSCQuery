@@ -188,10 +188,14 @@ class LiveSide:
                 calls = [c for c in calls if not c[0].endswith("/begin_gesture")]
                 for args in begun:
                     self._call(*args)
+        copies = any(c[0].endswith("/" + COPY) for c in calls)
+        plays = [writes.pop(address) for address in list(writes) if copies and self._plays(address)]
         for args in writes.values():
             self._write(*args)
         for args in calls:
             self._call(*args)
+        for args in plays:                      # after the scenes to copy, that they wait for
+            self._write(*args)
         self._copy()
         if self._gestures:
             self._idle_gestures()
@@ -538,6 +542,11 @@ class LiveSide:
         except Exception as e:
             self.counts["failed"] += 1
             self.log(f"call {address} {_fmt(values)} failed: {e!r}")
+
+    def _plays(self, address):
+        """Whether a write starts or stops Live: is_playing, or its aliases of the schema."""
+        found = self.model.resolve(address)
+        return found is not None and found[0].cls == "Song.Song" and found[1] == "is_playing"
 
     def _in_client_step(self):
         return self._client_step is not None and self.clock() - self._client_step < CLIENT_STEP

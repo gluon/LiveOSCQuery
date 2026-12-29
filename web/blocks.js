@@ -286,7 +286,11 @@ class Arrangement extends Block {
     } });
     this.side = new Pads(parts.side, { press: (x, y) => this.shown[y] && put(live, SELECTED, this.shown[y]) });
     this.line = new Timeline(parts.line, {
-      seek: beat => { live.set("/live/current_song_time", beat); this.#moved(beat, true); },
+      seek: beat => {
+        live.set("/live/current_song_time", beat);
+        if (!this.#clock?.playing) live.set("/live/start_time", beat);      // where Play starts from
+        this.#moved(beat, true);
+      },
       mark: n => this.#jump(n),
       open: (row, n) => {
         if (n >= 0) put(live, OPENED, `${this.shown[row]}/arrangement_clips/${n}`);

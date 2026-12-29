@@ -4,7 +4,7 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-30
 
 ### Added
 
@@ -27,15 +27,7 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Fixed
 
-- In the app, the page Steps took a MIDI clip for an audio clip when it was opened
-  from another page two seconds or more before Steps was: the choice reached a
-  page at rest, which listens to nothing. It waits for the page to be back.
-
-## [0.4.2] - 2026-12-28
-
-Three reports by [ntworm](https://github.com/ntworm), from Windows.
-
-### Fixed
+The first four come from three reports by [ntworm](https://github.com/ntworm), from Windows.
 
 - What a client creates, deletes, duplicates or edits by calling one of Live's
   functions (`/live/create_midi_track`, `/live/delete_track`...) is taken back by
@@ -55,6 +47,9 @@ Three reports by [ntworm](https://github.com/ntworm), from Windows.
   Windows' editors and PowerShell save it. In another encoding, the defaults are
   used and the log says why; the script stopped
   ([#3](https://github.com/gluon/LiveOSCQuery/issues/3)).
+- In the app, the page Steps took a MIDI clip for an audio clip when it was opened
+  from another page two seconds or more before Steps was: the choice reached a
+  page at rest, which listens to nothing. It waits for the page to be back.
 
 ## [0.4.1] - 2026-12-28
 

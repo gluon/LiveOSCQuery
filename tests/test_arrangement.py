@@ -193,7 +193,8 @@ class Written(unittest.TestCase):
     def test_play_waits_for_the_position(self):
         """Sent with the copy, or as a write: Live plays from where it was."""
         from prism_oscquery.osc import encode_message
-        for n, play in enumerate((encode_message("/live/start_playing", [], ""), encode_message("/transport/play", [True], "T"))):
+        write = encode_message("/transport/play", [True], "T")
+        for n, (play, later) in enumerate(((encode_message("/live/start_playing", [], ""), False), (write, False), (write, True))):
             object.__setattr__(self.song, "is_playing", False)
             self.song.current_song_time = 2.0
             self.d.settle()
@@ -202,7 +203,7 @@ class Written(unittest.TestCase):
             object.__setattr__(self.song, "start_playing", lambda: setattr(self.song, "is_playing", True))
             self.song.add_is_playing_listener(heard)
             self.d.server._datagram(encode_message("/live/scenes/0/duplicate_to_arrangement", [], ""), ("198.51.100.9", 5000))
-            if n:                           # a write goes before the calls of its tick: a tick later
+            if later:                       # else in the tick of the copy
                 self.d.server._step(self.d.now)
                 self.d.live.tick()
                 self.assertTrue(self.d.live._copies.busy)

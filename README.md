@@ -23,7 +23,7 @@ The browser is one way in: [the film](https://youtu.be/0WvMTiwXfIM) (1 min 49)
 goes from the install to the phone in the hall. The app in it is 0.3.0, filmed
 on a simulated set.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.4.2,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.5.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
@@ -124,7 +124,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.4.2
+LiveOSCQuery: LiveOSCQuery 0.5.0
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: app: http://localhost:7120/app/
 LiveOSCQuery: short address: http://myliveset.local
@@ -932,9 +932,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.4.2 was released on 2026-12-28: one Undo takes back what a
-client creates or deletes, and the device is found on a card with two
-addresses. 0.4.1, on 2026-12-28, opens the app at `myliveset.local`. 0.4.0, the
+LiveOSCQuery 0.5.0 was released on 2026-12-30: the arrangement, read and
+written, and its page in the app; one Undo takes back what a client creates or
+deletes; the device is found on a card with two addresses. 0.4.1, on 2026-12-28, opens the app at `myliveset.local`. 0.4.0, the
 same day: what one client moves reaches the others about 50 times a second
 instead of 2 to 6, the app has a macro and an XY pad and changes page at once,
 and TouchDesigner has its component. 0.3.0, on 2026-12-27, serves an app for a tablet or a phone, under `/app/`, with its
@@ -977,9 +977,14 @@ says in one line that Live 12.0 is too old.
 - With 0.4.1, in Live on macOS: `myliveset.local` opens the app, from the same
   computer and from a phone, comes back when the script is chosen
   again, and port 80 is free once Live is closed.
-- With 0.4.2, in Live on macOS: what a client creates, deletes or duplicates is
+- With 0.5.0, in Live on macOS: what a client creates, deletes or duplicates is
   taken back by one Undo, for ten of Live's functions, and playing or launching
-  adds nothing to the undo history.
+  adds nothing to the undo history. The page Arrangement: locators, ruler, loop,
+  zoom, Back, a clip opened in Live and in Steps. A scene copied into the
+  arrangement 60 times, all the scenes 40 times, and 20 times with a group in the
+  set: clips, locators and position right, and one Undo for each, every time. With
+  500 clips and the page open while Live plays, 1.8 ms of work a tick instead of
+  0.1, and Live's CPU the same.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
@@ -995,7 +1000,7 @@ says in one line that Live 12.0 is too old.
 **What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
 Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
 the `ossia` package; Ableton Live 12.4.17 on Windows, with clients on a Mac
-of the same network. About 450 unit tests run outside Live, against a
+of the same network. About 490 unit tests run outside Live, against a
 stand-in for it. The figures of [Performance](#performance) were measured
 in Live.
 
@@ -1004,8 +1009,10 @@ in Live.
 - Windows: not yet checked there: a value changed in Live received by a client
   over the WebSocket, `settings.json`, the OSCQuery Inspector connected
   to a Live on Windows
-  ([docs/checks/windows.md](docs/checks/windows.md)), the app of 0.3.0, and
-  0.4.0. Linux has no Live.
+  ([docs/checks/windows.md](docs/checks/windows.md)), the app, and what is
+  new since 0.4.0. Linux has no Live.
+- In the app, the arrangement moved and zoomed with fingers, in Live: tried in a
+  browser's emulation only.
 - The app on a tablet for 30 minutes without a break: not tried.
 - The short name of 0.4.1, `myliveset.local`: not tried with Live on Windows, nor
   with two computers on one network (in a test on one machine, the second name is
