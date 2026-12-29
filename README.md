@@ -534,9 +534,9 @@ takes the address of a clip, of the Session or not, and a time;
 computer that runs Live, and a time; `/live/scenes/0/duplicate_to_arrangement` copies a
 scene, and takes nothing, or a time (below 0: after the last clip), then a length (0:
 the longest clip of the scene, in whole bars). Clips that loop are repeated to that
-length. A locator with the scene's name is made at its start, a moment later, and the
-position goes back where it was; none while Live plays, since Live makes one only at
-the position that plays. What a copy falls on is replaced, as in
+length. A locator with the scene's name is made at its start; none while Live plays,
+since Live makes one only at the position that plays. The copy is made about a tenth of a
+second after the call, and what is sent next, an edit, an Undo or Play, waits for it. What a copy falls on is replaced, as in
 Live. Between `/live/begin_undo_step` and `/live/end_undo_step`, several are one Undo.
 
 ```bash

@@ -68,104 +68,129 @@ def _beats(song, clip):
 
 COPIES = 512                # of one clip in one section, at most
 
-# What duplicate_scene() leaves to do: a locator called `name` at `time`, then the position back to
-# `home`. `refused`: what Live refused to copy, a text.
-Section = collections.namedtuple("Section", "time name home refused")
+# A scene to copy, for Copies: the address that was called, the scene's place, a time (below 0: after
+# the last clip) and a length (0: its longest clip, in whole bars), in beats.
+Section = collections.namedtuple("Section", "address index time length")
 
 
 def duplicate_scene(song, index, time=-1.0, length=0.0):
-    """The clips of scene `index` copied into the arrangement at `time` (below
-    0: after the last clip there), for `length` beats (0: its longest clip, in
-    whole bars). A clip that loops is repeated to the end of the section, and
-    its last copy can go past it; one that does not is there once. What the
-    copies fall on is replaced, as Live does; the rest stays. A clip that Live
-    refuses to copy is left out, and the others are copied. Returns a Section,
-    for Locators."""
-    found = [(track, slot.clip) for track, slot in
-             ((track, track.clip_slots[index]) for track in song.tracks if index < len(track.clip_slots)) if slot.has_clip]
-    if not found:
+    """The Section to copy, for Copies; raises where there is nothing to copy."""
+    if not _clips(song, index):
         raise ValueError("the scene has no clip")
     if not (math.isfinite(time) and math.isfinite(length)):
         raise ValueError("a time and a length are finite numbers of beats")
-    home = song.current_song_time           # Live takes the position to a clip it copies
-    start = end(song) if time < 0 else float(time)
-    stop = start + (float(length) if length > 0 else _bars(song, max(_beats(song, clip) for _, clip in found)))
-    refused = []
+    return Section("", index, float(time), float(length))
+
+
+def _clips(song, index):
+    """(track, clip) for each clip of the scene."""
+    return [(track, track.clip_slots[index].clip) for track in song.tracks
+            if index < len(track.clip_slots) and track.clip_slots[index].has_clip]
+
+
+def _copy_clips(song, section, start):
+    """The clips of the scene copied from `start` to the end of the section. A
+    clip that loops is repeated, and its last copy can go past the end; one
+    that does not is there once. What the copies fall on is replaced, as Live
+    does; the rest stays. Returns what Live refused to copy, a text for each:
+    the others are copied."""
+    found, refused = _clips(song, section.index), []
+    stop = start + (section.length if section.length > 0 else _bars(song, max(_beats(song, clip) for _, clip in found)))
     for track, clip in found:
         at = start
         try:
             for _ in range(COPIES if clip.looping else 1):
-                after = float(track.duplicate_clip_to_arrangement(clip, at).end_time)
+                copy = track.duplicate_clip_to_arrangement(clip, at)
+                if clip.is_audio_clip and not clip.warping and not _same(copy.loop_end, clip.loop_end):
+                    copy.loop_end = clip.loop_end       # Live 12.4.16 cuts it: 4 s of 5
+                after = float(copy.end_time)
                 if after <= at + 1e-3 or after >= stop - 1e-3:
                     break
                 at = after
         except RuntimeError as e:
             refused.append(f"{track.name}: {e}")
-    return Section(start, str(song.scenes[index].name) or f"Scene {index + 1}", home, "; ".join(refused))
+    return refused
 
 
-class Locators:
-    """The locators of the sections that were copied, made one after the other.
+class Copies:
+    """The scenes to copy, one after the other, each with a locator of its name
+    at its start; then the position back where it was.
 
     Live makes a locator at the playing position only, and has a position that
-    was written at its next tick, not before: each takes a tick or two. go()
-    is called at each tick, and says when all is done. While Live plays, its
-    position is left alone: no locator."""
+    was written at its next tick, not before. So the position is written
+    first, and once it is there the locator and the clips are made in the same
+    tick: one undo step, that nothing can come in the middle of. While Live
+    plays its position is left alone, and there is no locator; there is none
+    either where one is already, set_or_delete_cue() would take it away."""
 
     PATIENCE = 2.0          # seconds for Live to have a position, or to show a locator
 
     def __init__(self, log, clock):
         self.log, self.clock = log, clock
         self.left = collections.deque()
-        self.home = None    # where the position was before the first copy
-        self._made = False  # the first locator left was asked of Live
-        self._since = None  # when it was begun; None: at the next tick
+        self.home = None        # the position to go back to
+        self._since = None      # when the first section left was begun; None: at the next go()
+        self._unnamed = None    # (time, name) of a locator made, that Live does not show yet
+        self._step = False      # an undo step is open
 
     @property
     def busy(self):
         return self.home is not None
 
-    def add(self, section):
+    def add(self, section, position):
         if self.home is None:
-            self.home = section.home
+            self.home = position
         self.left.append(section)
 
-    def _next(self):
-        self.left.popleft()
-        self._made, self._since = False, None
-
-    def go(self, song):
-        """One tick. True when nothing is left to do."""
-        if song.is_playing:
-            self.stop()
-            return True
-        begun = self._since is not None
+    def go(self, song, own):
+        """One tick; `own`: each copy has an undo step of its own. True when nothing is left to do."""
         while self.left:
-            time, name = self.left[0][:2]
-            cue = next((c for c in song.cue_points if _same(c.time, time)), None)
-            if cue is not None:             # the one just made, or one that was there and stays as it is
-                if self._made:
-                    cue.name = name
-                self._next()
-                begun = False
-                continue
-            if begun and not self._made and _same(song.current_song_time, time):
-                song.set_or_delete_cue()
-                self._made = True
-                continue
-            if not self._made:
-                song.current_song_time = time
-            if self._late():
-                self.log(f"no locator {name!r} at {time:g}: Live did not make it")
-                self._next()
-                begun = False
-                continue
-            return False
-        if _same(song.current_song_time, self.home) and begun or self._late():
-            self.stop()
+            if self._unnamed is None and not self._begin(song, self.left[0], own):
+                return False
+            if self._unnamed is not None and not self._name(song):
+                return False
+            self._end(song)
+            self.left.popleft()
+            self._since = None
+        there = self._since is not None and _same(song.current_song_time, self.home)
+        if song.is_playing or there or self._late():
+            self.stop(song)
             return True
-        song.current_song_time = self.home
+        song.current_song_time = self.home      # Live takes it to the clips it copies
         return False
+
+    def _begin(self, song, section, own):
+        """The locator and the clips, or False: the position is not there yet."""
+        start = end(song) if section.time < 0 else section.time
+        locate = not song.is_playing and _locator(song, start) is None
+        if locate and not (self._since is not None and _same(song.current_song_time, start)):
+            if not self._late():
+                song.current_song_time = start
+                return False
+            self.log(f"{section.address}: no locator at {start:g}, Live did not go there")
+            locate = False
+        if own:
+            song.begin_undo_step()
+            self._step = True
+        if locate:
+            song.set_or_delete_cue()
+            self._unnamed = start, str(song.scenes[section.index].name) or f"Scene {section.index + 1}"
+        refused = _copy_clips(song, section, start)
+        if refused:
+            self.log(f"call {section.address}: not copied, {'; '.join(refused)}")
+        return True
+
+    def _name(self, song):
+        time, name = self._unnamed
+        cue = _locator(song, time)
+        if cue is None and not self._late():
+            return False
+        if cue is None:
+            self.log(f"no locator {name!r} at {time:g}: Live did not make it")
+        else:
+            cue.name = name
+        self._unnamed = None
+        return True
 
     def _late(self):
         now = self.clock()
@@ -173,9 +198,20 @@ class Locators:
             self._since = now
         return now - self._since > self.PATIENCE
 
-    def stop(self):
+    def _end(self, song):
+        if self._step:
+            self._step = False
+            song.end_undo_step()
+
+    def stop(self, song):
+        """Nothing more to do, or something failed."""
         self.left.clear()
-        self.home, self._made, self._since = None, False, None
+        self.home, self._since, self._unnamed = None, None, None
+        self._end(song)
+
+
+def _locator(song, time):
+    return next((cue for cue in song.cue_points if _same(cue.time, time)), None)
 
 
 def _same(a, b):

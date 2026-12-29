@@ -157,6 +157,9 @@ class Track(Obj):
         if clip.is_midi_clip != self.has_midi_input:
             raise RuntimeError("Clip and track have different types")
         made = arrangement_clip(self, clip.name, time, time + clip.length)
+        if clip.is_audio_clip and not clip.warping:         # as Live 12.4.16: cut
+            for key, value in dict(warping=False, looping=False, loop_start=0.0, loop_end=4.0, end_time=time + 8.0).items():
+                object.__setattr__(made, key, value)
         made._notes.extend(MidiNote(n.note_id, n) for n in clip._notes)
         return self._place(made)
 
@@ -395,10 +398,20 @@ def arranged(sections=(("Intro", 32), ("Verse", 64), ("Break", 32), ("Drop", 64)
 
 
 def arrangement_clip(track, name, start, end):
-    clip = Clip(track, name, end - start, midi=track.has_midi_input)
+    clip = ArrangedClip(track, name, end - start, midi=track.has_midi_input)
     for key, value in dict(start_time=float(start), end_time=float(end), color=track.color, muted=False).items():
         object.__setattr__(clip, key, value)
     return clip
+
+
+class ArrangedClip(Clip):
+    def __setattr__(self, name, value):
+        if name == "loop_end" and not self.warping:         # in seconds, at 120 bpm
+            object.__setattr__(self, "end_time", self.start_time + (value - self.loop_start) * 2)
+        super().__setattr__(name, value)
+
+
+ArrangedClip.__module__, ArrangedClip.__qualname__ = "Clip", "Clip"
 
 
 class GroupTrack(Track):

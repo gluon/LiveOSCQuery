@@ -116,7 +116,7 @@ class Written(unittest.TestCase):
     def settled(self):
         for _ in range(4):
             self.d.settle()
-        self.assertFalse(self.d.live._locators.busy)
+        self.assertFalse(self.d.live._copies.busy)
         self.assertEqual(self.song._undo_open, 0)
 
     def clips(self, track, start=224):
@@ -178,19 +178,61 @@ class Written(unittest.TestCase):
         self.assertEqual(self.song.journal, ["begin_undo_step", "end_undo_step", "undo", "begin_undo_step", "end_undo_step"])
 
     def test_live_started_on_the_way(self):
-        """The locators that are left are given up, the step ends, the position is left alone."""
-        self.song.current_song_time = 2.0
-        self.d.settle()
-        play = self.song.__class__.turn
+        """In Live itself, before the position is there: the clips are copied, with no locator, and the position is left alone."""
+        turn = self.song.turn
 
-        def turn():
-            play(self.song)
-            if len(self.clips(0)):
+        def play():
+            turn()
+            if self.song._position == 224:
                 object.__setattr__(self.song, "is_playing", True)
-        object.__setattr__(self.song, "turn", turn)
+        object.__setattr__(self.song, "turn", play)
         self.send("/live/scenes/0/duplicate_to_arrangement")
-        self.assertEqual(len(self.song.cue_points), 5)
+        self.assertEqual((len(self.song.cue_points), len(self.clips(0))), (5, 4))
         self.assertEqual(self.song.undo_steps, 1)
+
+    def test_play_waits_for_the_position(self):
+        """Sent with the copy, or as a write: Live plays from where it was."""
+        from prism_oscquery.osc import encode_message
+        for n, play in enumerate((encode_message("/live/start_playing", [], ""), encode_message("/transport/play", [True], "T"))):
+            object.__setattr__(self.song, "is_playing", False)
+            self.song.current_song_time = 2.0
+            self.d.settle()
+            started = []
+            heard = lambda: started.append(self.song._position)
+            object.__setattr__(self.song, "start_playing", lambda: setattr(self.song, "is_playing", True))
+            self.song.add_is_playing_listener(heard)
+            self.d.server._datagram(encode_message("/live/scenes/0/duplicate_to_arrangement", [], ""), ("198.51.100.9", 5000))
+            if n:                           # a write goes before the calls of its tick: a tick later
+                self.d.server._step(self.d.now)
+                self.d.live.tick()
+                self.assertTrue(self.d.live._copies.busy)
+            self.d.server._datagram(play, ("198.51.100.9", 5000))
+            self.settled()
+            self.song.remove_is_playing_listener(heard)
+            self.assertEqual(started, [2.0])
+            self.assertEqual(len(self.song.cue_points), 6 + n)
+
+    def test_a_position_a_client_writes_meanwhile(self):
+        self.d.server._do(self.d.server.core.ws_binary("w", self.message("/live/scenes/0/duplicate_to_arrangement"), self.d.now))
+        self.d.server._do(self.d.server.core.ws_binary("w", self.message("/live/current_song_time", 64.0), self.d.now))
+        self.settled()
+        self.assertEqual(self.song.current_song_time, 64.0)
+        self.assertEqual(self.song.cue_points[-1].time, 224)
+
+    def message(self, address, *values):
+        from prism_oscquery.osc import encode_message
+        return encode_message(address, list(values), None)
+
+    def test_the_locator_and_the_clips_in_one_tick(self):
+        """Nothing Live does between two ticks can part them."""
+        seen, turn = set(), self.song.turn
+
+        def look():
+            seen.add((len(self.song.cue_points), len(self.clips(0)), self.song._undo_open))
+            turn()
+        object.__setattr__(self.song, "turn", look)
+        self.send("/live/scenes/0/duplicate_to_arrangement")
+        self.assertEqual(seen, {(5, 0, 0), (6, 4, 0)})
 
     def test_a_locator_live_does_not_make(self):
         now = [0.0]
@@ -210,6 +252,7 @@ class Written(unittest.TestCase):
         object.__setattr__(self.song.tracks[0].clip_slots[1].clip, "length", 4.0)
         self.send("/live/scenes/1/duplicate_to_arrangement")
         self.assertEqual(self.clips(0), [("Bass B", 224 + n * 4, 228 + n * 4) for n in range(3)])
+        self.assertEqual(self.clips(2), [("Drums B", 224, 234)], "whole, though Live cuts the copy at 4 s")
 
     def test_scenes_one_after_the_other_are_one_undo(self):
         for address in ("/live/begin_undo_step", "/live/scenes/0/duplicate_to_arrangement",
