@@ -150,13 +150,14 @@ class WithoutCtypes(unittest.TestCase):
         return child
 
     def first_answer(self, child, path):
-        """The port opens just before the tree is published (app/main.py): a 404 of that moment is asked again."""
+        """The port opens just before the tree is published (app/main.py): a 404 of that moment is asked again,
+        and so is the 503 of a set that is being read (tests/test_starting.py)."""
         end = time.monotonic() + 5
         while True:
             try:
                 return child.get(path)
             except urllib.error.HTTPError as e:
-                if e.code != 404 or time.monotonic() > end:
+                if e.code not in (404, 503) or time.monotonic() > end:
                     raise
             time.sleep(0.02)
 

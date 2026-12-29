@@ -51,6 +51,13 @@ class Device:
         self.server._apply_tree(self.model.build())
         self.server._udp = self.udp = Recorder()
         self.live = LiveSide(self.model, self.server, self.lines.append, self.wire)
+        if hasattr(self.song, "turn"):          # what Live does between two ticks of the script
+            tick = self.live.tick
+
+            def turned(*args, **kwargs):
+                self.song.turn()
+                tick(*args, **kwargs)
+            self.live.tick = turned
         self.received, self.texts = {}, {}
         self.now, self.ports = 0.0, 1000
         original = self.server._do

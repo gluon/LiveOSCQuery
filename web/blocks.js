@@ -261,7 +261,7 @@ class Clips extends PadBlock {
  * Add scenes: the scenes take the place of the locators, and one that is touched is written after the last clip.
  */
 class Arrangement extends Block {
-  track = 0; #marks = []; #times = []; #waits = -1; #clock = null; #frame = 0;
+  track = 0; #heard = []; #marks = []; #times = []; #waits = -1; #clock = null; #frame = 0;
 
   constructor(live) {
     super(live);
@@ -306,10 +306,11 @@ class Arrangement extends Block {
     this.adds.ariaPressed = on;
     this.adds.textContent = on ? "Done" : "Add scenes";
     this.element.classList.toggle("composing", on);
+    for (const stop of this.#heard.splice(0)) stop();
     if (!on) return this.scenes.replaceChildren();
-    const all = await this.#all("scenes"), read = name => Promise.all(all.map(at => live.get(`${at}/${name}`).catch(() => undefined)));
-    const [names, colors, empty] = await Promise.all(["name", "color", "is_empty"].map(read)), full = all.filter((_, i) => !empty[i]);
-    if (this.adds.ariaPressed !== "true") return;
+    const turn = this.#heard, all = await this.#all("scenes"), full = new Set();
+    if (this.adds.ariaPressed !== "true" || turn.length) return;        // another one was faster
+    const hear = (address, call) => turn.push(live.listen(address, call));
     const add = async (button, scenes) => {
       button.disabled = true;               // one touch, one time: a long scene takes a moment
       if (scenes.length > 1) await live.set("/live/begin_undo_step");
@@ -317,19 +318,24 @@ class Arrangement extends Block {
       if (scenes.length > 1) await live.set("/live/end_undo_step");
       this.line.zoom(1e-6);                 // what was added is at the end
       this.#bounds();
-      setTimeout(() => { button.disabled = false; }, 400);
+      setTimeout(shown, 400);
     };
-    const made = (text, label, scenes, color) => {
+    const made = scenes => {
       const button = make("button");
-      button.append(make("i"), make("span", "", text));
-      Object.assign(button, { ariaLabel: label, disabled: !scenes.length, onclick: () => add(button, scenes) });
-      if (color) button.style.borderLeft = `6px solid ${color}`;
+      button.append(make("i"), make("span"));
+      Object.assign(button, { disabled: true, onclick: () => add(button, scenes()) });
       return button;
     };
-    this.scenes.replaceChildren(made("All, in order", "add all the scenes to the arrangement, in order", full), ...all.map((at, i) => {
-      const name = names[i] || `Scene ${i + 1}`;
-      return made(name, `add ${name} to the arrangement`, empty[i] ? [] : [at], colors[i] === undefined ? "" : hex(colors[i]));
-    }));
+    const named = (button, text, label) => { button.lastChild.textContent = text; button.ariaLabel = label; };
+    const every = made(() => all.filter(at => full.has(at))), each = all.map(at => made(() => [at]));
+    const shown = () => { every.disabled = !full.size; each.forEach((button, i) => { button.disabled = !full.has(all[i]); }); };
+    named(every, "All, in order", "add all the scenes to the arrangement, in order");
+    each.forEach((button, i) => {
+      hear(`${all[i]}/name`, text => { const name = text || `Scene ${i + 1}`; named(button, name, `add ${name} to the arrangement`); });
+      hear(`${all[i]}/color`, rgb => { button.style.borderLeft = `6px solid ${hex(rgb)}`; });
+      hear(`${all[i]}/is_empty`, empty => { full[empty ? "delete" : "add"](all[i]); shown(); });     // a clip can come while it is shown
+    });
+    this.scenes.replaceChildren(every, ...each);
   }
 
   #bounds() { this.out.disabled = this.line.whole; this.in.disabled = this.line.nearest; }
@@ -473,7 +479,7 @@ class Arrangement extends Block {
     });
   }
 
-  remove() { super.remove(); this.line.remove(); }
+  remove() { for (const stop of this.#heard.splice(0)) stop(); super.remove(); this.line.remove(); }
 }
 
 const spans = text => {

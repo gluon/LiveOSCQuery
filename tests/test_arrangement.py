@@ -111,7 +111,13 @@ class Written(unittest.TestCase):
 
     def send(self, address, *values, typetags=None):
         self.d.send("w", address, *values, **({"typetags": typetags} if typetags else {}))
-        self.d.settle()
+        self.settled()
+
+    def settled(self):
+        for _ in range(4):
+            self.d.settle()
+        self.assertFalse(self.d.live._locators.busy)
+        self.assertEqual(self.song._undo_open, 0)
 
     def clips(self, track, start=224):
         return [(c.name, c.start_time, c.end_time) for c in self.song.tracks[track].arrangement_clips if c.start_time >= start]
@@ -148,11 +154,68 @@ class Written(unittest.TestCase):
         self.assertEqual(self.song.current_song_time, 0.0, "the position is where it was")
         self.assertEqual(self.song.undo_steps, 1)
 
+    def test_the_position_goes_back_where_it_was(self):
+        self.song.current_song_time = 2.0
+        self.d.settle()
+        for address in ("/live/scenes/0/duplicate_to_arrangement", "/live/scenes/1/duplicate_to_arrangement"):
+            self.d.send("w", address)
+        self.settled()
+        self.assertEqual(self.song.current_song_time, 2.0)
+
+    def test_two_scenes_without_a_step_are_two_undos(self):
+        """In the same tick: the second waits for the locator of the first, in the first one's step."""
+        from prism_oscquery.osc import encode_bundle, encode_message
+        self.d.send_udp(encode_bundle([encode_message(f"/live/scenes/{n}/duplicate_to_arrangement", [], "") for n in (0, 1)]))
+        self.settled()
+        self.assertEqual([(c.name, c.time) for c in self.song.cue_points][-2:], [("Verse", 224), ("Scene 2", 240)])
+        self.assertEqual(self.song.undo_steps, 2)
+
+    def test_undo_waits_for_the_locator(self):
+        from prism_oscquery.osc import encode_bundle, encode_message
+        self.d.send_udp(encode_bundle([encode_message("/live/scenes/0/duplicate_to_arrangement", [], ""),
+                                       encode_message("/live/undo", [], ""), encode_message("/live/delete_track", [2], "i")]))
+        self.settled()
+        self.assertEqual(self.song.journal, ["begin_undo_step", "end_undo_step", "undo", "begin_undo_step", "end_undo_step"])
+
+    def test_live_started_on_the_way(self):
+        """The locators that are left are given up, the step ends, the position is left alone."""
+        self.song.current_song_time = 2.0
+        self.d.settle()
+        play = self.song.__class__.turn
+
+        def turn():
+            play(self.song)
+            if len(self.clips(0)):
+                object.__setattr__(self.song, "is_playing", True)
+        object.__setattr__(self.song, "turn", turn)
+        self.send("/live/scenes/0/duplicate_to_arrangement")
+        self.assertEqual(len(self.song.cue_points), 5)
+        self.assertEqual(self.song.undo_steps, 1)
+
+    def test_a_locator_live_does_not_make(self):
+        now = [0.0]
+        self.d.live.clock = lambda: now.__setitem__(0, now[0] + 0.1) or now[0]
+        object.__setattr__(self.song, "set_or_delete_cue", lambda: None)
+        self.d.send("w", "/live/scenes/0/duplicate_to_arrangement")
+        for _ in range(10):
+            self.d.settle()
+        self.settled()
+        self.assertIn("Live did not make it", self.d.said("no locator 'Verse'")[-1])
+
+    def test_an_audio_clip_that_is_not_warped(self):
+        """Its loop is in seconds, and its length is not its own: 5 s at 120 bpm are 10 beats, 12 in whole bars."""
+        slot = self.song.tracks[2].clip_slots[1]
+        for key, value in dict(warping=False, looping=False, loop_start=0.0, loop_end=5.0, length=8.0).items():
+            object.__setattr__(slot.clip, key, value)
+        object.__setattr__(self.song.tracks[0].clip_slots[1].clip, "length", 4.0)
+        self.send("/live/scenes/1/duplicate_to_arrangement")
+        self.assertEqual(self.clips(0), [("Bass B", 224 + n * 4, 228 + n * 4) for n in range(3)])
+
     def test_scenes_one_after_the_other_are_one_undo(self):
         for address in ("/live/begin_undo_step", "/live/scenes/0/duplicate_to_arrangement",
                         "/live/scenes/1/duplicate_to_arrangement", "/live/end_undo_step"):
             self.d.send("w", address)
-        self.d.settle()
+        self.settled()
         self.assertEqual([(c.name, c.time) for c in self.song.cue_points][-2:], [("Verse", 224), ("Scene 2", 240)])
         self.assertEqual(self.clips(0)[-1], ("Bass B", 240, 248))
         self.assertEqual(self.song.undo_steps, 1)
@@ -187,12 +250,12 @@ class Written(unittest.TestCase):
         self.assertEqual(self.clips(0), [])
 
     def test_a_track_live_refuses_does_not_keep_the_others_out(self):
-        def frozen(clip, time):
-            raise RuntimeError("The track is frozen")
-        object.__setattr__(self.song.tracks[0], "duplicate_clip_to_arrangement", frozen)
+        def refuse(clip, time):
+            raise RuntimeError("No, says Live")
+        object.__setattr__(self.song.tracks[0], "duplicate_clip_to_arrangement", refuse)
         self.send("/live/scenes/0/duplicate_to_arrangement")
         self.assertEqual(self.clips(1), [("Lead A", 224, 240)])
-        self.assertIn("Bass: The track is frozen", self.d.said("call /live/scenes/0/duplicate_to_arrangement")[-1])
+        self.assertIn("Bass: No, says Live", self.d.said("call /live/scenes/0/duplicate_to_arrangement")[-1])
 
 
 if __name__ == "__main__":

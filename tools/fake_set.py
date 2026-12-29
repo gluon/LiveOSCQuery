@@ -108,6 +108,23 @@ class Song(Obj):
         self.data[key] = value
 
 
+class ArrangedSong(Song):
+    """Its position, once written, is there at Live's next tick: turn(). A clip put in the arrangement takes it along."""
+
+    @property
+    def current_song_time(self):
+        return self._position
+
+    @current_song_time.setter
+    def current_song_time(self, beats):
+        object.__setattr__(self, "_position_next", float(beats))
+
+    def turn(self):
+        if self._position != self._position_next:
+            object.__setattr__(self, "_position", self._position_next)
+            self.fire("current_song_time")
+
+
 class SongView(Obj):
     def __init__(self, song):
         super().__init__(song, selected_track=None, selected_scene=None, detail_clip=None,
@@ -159,6 +176,7 @@ class Track(Obj):
                 object.__setattr__(clip, "start_time", made.end_time)
             kept.append(clip)
         self.arrangement_clips = sorted(kept + [made], key=lambda c: c.start_time)
+        self.canonical_parent.current_song_time = made.start_time
         return made
 
 
@@ -325,7 +343,7 @@ class CuePoint(Obj):
         self.canonical_parent.current_song_time = self.time
 
 
-for _cls, _module, _name in ((Song, "Song", "Song"), (SongView, "Song", "Song.View"), (Track, "Track", "Track"),
+for _cls, _module, _name in ((Song, "Song", "Song"), (ArrangedSong, "Song", "Song"), (SongView, "Song", "Song.View"), (Track, "Track", "Track"),
                              (TrackView, "Track", "Track.View"), (MixerDevice, "MixerDevice", "MixerDevice"),
                              (Device, "Device", "Device"), (DeviceParameter, "DeviceParameter", "DeviceParameter"),
                              (ClipSlot, "ClipSlot", "ClipSlot"), (Clip, "Clip", "Clip"), (CuePoint, "Song", "CuePoint")):
@@ -353,8 +371,9 @@ def arranged(sections=(("Intro", 32), ("Verse", 64), ("Break", 32), ("Drop", 64)
     and a clip of each track in the sections where `plays` has a 1. A fourth
     track refuses the question as Live's groups do."""
     s = song()
+    s.__class__ = ArrangedSong
     starts = [sum(length for _, length in sections[:i]) for i in range(len(sections) + 1)]
-    for name, value in dict(current_song_time=0.0, last_event_time=float(starts[-1]), loop=False, loop_start=32.0, loop_length=64.0,
+    for name, value in dict(_position=0.0, _position_next=0.0, last_event_time=float(starts[-1]), loop=False, loop_start=32.0, loop_length=64.0,
                             back_to_arranger=False, signature_numerator=4, signature_denominator=4).items():
         object.__setattr__(s, name, value)
     object.__setattr__(s, "cue_points", [CuePoint(s, name, at) for (name, _), at in zip(sections, starts)])

@@ -33,6 +33,10 @@ delete_track, duplicate_clip_to...) is called in an undo step of its own, unless
 a client's own step is open: from the script's timer, Live records none of it
 without one.
 
+A scene copied into the arrangement (arrangement.duplicate_scene) leaves
+locators to make, a tick or two each: its undo step is held until they are,
+and so are a client's calls that would open, close or use one (_held).
+
 What is listened or polled is kept on the model's nodes, by property name:
 a node that moves in the tree carries it along, and nothing is kept per
 address.
@@ -53,7 +57,7 @@ import queue
 import re
 import time
 
-from . import schema
+from . import arrangement, schema
 from .lom import Extra, Func, observed, read
 
 SAMPLES = 4096
@@ -70,6 +74,8 @@ EDITS = re.compile(r"(add|apply|clear|copy|create|delete|duplicate|insert|recall
                    r"|(capture_and_insert_scene|capture_midi|crop|move_device|move_slice|move_warp_marker|quantize"
                    r"|quantize_pitch|randomize_macros|store_variation|reset_slices|reverse|set_modulation_value|set_notes"
                    r"|set_or_delete_cue|warp_as|warp_double|warp_half)$")
+
+STEPS_OF_UNDO = {"begin_undo_step", "end_undo_step", "undo", "redo"}
 
 
 def _fmt(values):
@@ -109,6 +115,9 @@ class LiveSide:
         self._client_step = None                # when a client called begin_undo_step, if it has not ended it
         self._step = False                      # an undo step of Live opened for the gestures
         self.clock = time.monotonic
+        self._locators = arrangement.Locators(log, lambda: self.clock())
+        self._copy_step = False                 # the undo step of a copy, open until its locators are made
+        self._waiting = collections.deque()     # the calls that wait for them
 
     @property
     def listeners(self):
@@ -176,6 +185,7 @@ class LiveSide:
             self._write(*args)
         for args in calls:
             self._call(*args)
+        self._locate()
         if self._gestures:
             self._idle_gestures()
         if self._reading:
@@ -216,6 +226,8 @@ class LiveSide:
         for node in list(self._gestures):
             self._end_gesture(node, "the script disconnects")
         self._close_step()
+        self._locators.stop()
+        self._end_copy()
         quiet = self.listening + self.polling > LOG_LINES
         for node in [n for n in self.model.nodes.values() if n.listening or n.polled]:
             self._removed(node, "the script disconnects", quiet)
@@ -490,6 +502,9 @@ class LiveSide:
         if found is None:
             return
         func = Func(*found)
+        if self._held(func.name):
+            self._waiting.append((address, values, arrived, forwarded))
+            return
         gesture = func.name in GESTURES and func.node.cls.endswith("DeviceParameter")
         if not gesture:
             self._close_step()
@@ -501,7 +516,13 @@ class LiveSide:
             if edits:
                 self._open_step()
             try:
-                func.call(values, self.model)
+                done = func.call(values, self.model)
+                if done.__class__ is arrangement.Section:
+                    self._locators.add(done)
+                    if edits and self._step:
+                        self._step, self._copy_step = False, True       # _end_copy() ends it
+                    if done.refused:
+                        self.log(f"call {address}: not copied, {done.refused}")
             finally:
                 if edits:
                     self._close_step()
@@ -513,6 +534,34 @@ class LiveSide:
         except Exception as e:
             self.counts["failed"] += 1
             self.log(f"call {address} {_fmt(values)} failed: {e!r}")
+
+    def _held(self, name):
+        """Whether a call waits for the locators of a copy: it opens, ends or
+        undoes a step, or edits the set outside of this copy's own step; and
+        any call after one that waits, for them to stay in order."""
+        return self._locators.busy and (bool(self._waiting) or name in STEPS_OF_UNDO
+                                        or self._copy_step and EDITS.match(name) is not None)
+
+    def _locate(self):
+        """The locators of the scenes copied; then the calls that waited."""
+        while self._locators.busy:
+            try:
+                if not self._locators.go(self.model.song()):
+                    return
+            except Exception as e:
+                self.log(f"the locators of a copy failed: {e!r}")
+                self._locators.stop()
+            self._end_copy()
+            while self._waiting and not self._held(self._waiting[0][0].rsplit("/", 1)[1]):
+                self._call(*self._waiting.popleft())
+
+    def _end_copy(self):
+        if self._copy_step:
+            self._copy_step = False
+            try:
+                self.model.song().end_undo_step()
+            except Exception as e:
+                self.log(f"end_undo_step failed: {e!r}")
 
     def _write(self, address, write, forwarded):
         """Apply a client's write, then tell the server the value Live holds:
