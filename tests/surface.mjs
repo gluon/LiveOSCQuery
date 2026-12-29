@@ -144,7 +144,7 @@ assert.equal((await where(s => { s.tracks[1].name = "x"; s.tracks.push(track("Ba
 
 // what a set has to offer
 const live = client(set()), known = new Names(live), top = await browse(live, known), found = new Set();
-assert.deepEqual(top.map(e => e.label), ["Clips", "Steps", "Device", "Mixer", "Macro", "XY pad", "Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
+assert.deepEqual(top.map(e => e.label), ["Clips", "Steps", "Arrangement", "Device", "Mixer", "Macro", "XY pad", "Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
 const walk = async entries => { for (const e of entries) { if (e.item?.address) found.add(e.item.address); if (e.open) await walk(await e.open()); } };
 await walk(top);
 for (const address of [cutoff, "/live/tracks/0/devices/0/chains/0/devices/0/parameters/1/value", "/live/tracks/0/clip_slots/0/fire", "/live/scenes/1/fire",
