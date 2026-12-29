@@ -479,7 +479,7 @@ class Steps extends PadBlock {
     const read = name => live.get(`${clip}/${name}`).catch(() => undefined);
     const first = address => new Promise(done => {      // its first value; the listeners below build again if it changes
       this.listen(address, done);
-      setTimeout(done, 1000);
+      setTimeout(() => live.get(address).then(done, () => done()), 1000);     // a page one left listens to nothing, and can ask
     });
     const [midi, start, end, scaled, root, scale, text, drums] = clip ? await Promise.all([
       ...["is_midi_clip", "loop_start", "loop_end"].map(name => first(`${clip}/${name}`)),
@@ -487,6 +487,11 @@ class Steps extends PadBlock {
     if (mine !== this.builds) return;
     this.element.classList.toggle("none", !midi);
     this.title.textContent = "Steps";
+    if (clip && midi === undefined) {       // not an audio clip: no answer yet
+      this.go({});
+      this.note.textContent = "Waiting for the clip\u2026";
+      return this.listen(`${clip}/is_midi_clip`, () => this.build(clip));
+    }
     if (!midi) {
       this.go({});
       this.note.textContent = clip ? "The clip open in Live is an audio clip: open a MIDI clip."

@@ -18,6 +18,12 @@ Every notable change of LiveOSCQuery. Format:
   a JSON string: name, start, end, colour, muted, MIDI or audio. Read only,
   and followed, looked at twice a second (`app/arrangement.py`).
 
+### Fixed
+
+- In the app, the page Steps took a MIDI clip for an audio clip when it was opened
+  from another page two seconds or more before Steps was: the choice reached a
+  page at rest, which listens to nothing. It waits for the page to be back.
+
 ## [0.4.2] - 2026-12-28
 
 Three reports by [ntworm](https://github.com/ntworm), from Windows.

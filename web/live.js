@@ -111,10 +111,10 @@ export function put(live, address, value) {
 /** The value of such an address now: what this page just wrote, before Live has it. */
 export const chosen = async (live, address) => recent(live, address) ?? live.get(address);
 
-/** listen(), and what put() writes. Returns what stops it. */
+/** listen(), and what put() writes; on a page one left, once it is back, as for any value. Returns what stops it. */
 export function follow(live, address, call) {
   const stop = live.listen(address, value => { const mine = recent(live, address); if (mine === undefined || mine === value) call(value); });
-  const heard = ({ detail }) => { if (detail.address === address) call(detail.value); };
+  const heard = ({ detail }) => { if (detail.address === address && !live.paused) call(detail.value); };
   live.addEventListener("put", heard);
   return () => { stop(); live.removeEventListener("put", heard); };
 }
@@ -144,6 +144,7 @@ export class Held {
     for (const one of [...this.#calls]) if (this.#calls.has(one)) one.stop ??= this.device.listen(one.address, one.call);
   }
 
+  get paused() { return this.#paused; }
   get connected() { return this.device.connected; }
   get(address) { return this.device.get(address); }
   set(address, ...values) { return this.device.set(address, ...values); }

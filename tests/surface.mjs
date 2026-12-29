@@ -210,4 +210,16 @@ console.log(JSON.stringify([...found]));
   end();
   put(device, "/a", 6);
   assert.deepEqual(seen, [2, 5, 3, 4]);
+
+  // a choice made while the page is away waits for it to be back: what it would start to read then has no answer
+  const away = [];
+  device.live("/a", 6);
+  await new Promise(done => setTimeout(done, 700));
+  follow(held, "/a", value => away.push(value));
+  held.pause();
+  put(device, "/a", 7);
+  device.held["/a"] = 7;
+  assert.deepEqual(away, [6]);
+  held.resume();
+  assert.deepEqual(away, [6, 7]);
 }
