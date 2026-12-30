@@ -50,6 +50,9 @@ The first four come from three reports by [ntworm](https://github.com/ntworm), f
 - In the app, the page Steps took a MIDI clip for an audio clip when it was opened
   from another page two seconds or more before Steps was: the choice reached a
   page at rest, which listens to nothing. It waits for the page to be back.
+- What the app writes is sent in the order of the touches: the first write to an
+  address asks for its type, and Play, touched within some 40 ms of it, went
+  first (`web/oscquery.js`).
 
 ## [0.4.1] - 2026-12-28
 

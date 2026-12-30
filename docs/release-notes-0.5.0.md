@@ -63,7 +63,8 @@ In Live 12.4.16 on macOS, 2026-12-28 and 2026-12-29:
 - Four starts of Live: found by its name each time, and `myliveset.local` opens
   the app.
 
-And 493 unit tests, outside Live.
+And 493 unit tests, outside Live. The last correction, that what the app writes is
+sent in the order of the touches, was checked there only.
 
 ## Not tried
 

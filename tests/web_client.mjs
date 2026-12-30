@@ -103,6 +103,22 @@ try {
     b.close();
   });
 
+  await test("what is written is sent in the order of the calls, the first write to an address included", async () => {
+    const c = client(), sent = [], send = WebSocket.prototype.send;
+    await c.ready;
+    await c.set("/live/tempo", 111);
+    WebSocket.prototype.send = function (data) {
+      if (typeof data !== "string") sent.push(new TextDecoder("latin1").decode(data).split("\0")[0]);
+      return send.call(this, data);
+    };
+    try {                                   // the type of the first is asked, the one of the second is known
+      await Promise.all([c.set("/live/metronome", true), c.set("/live/tempo", 112), c.set("/live/no/such", 1).catch(() => 0), c.set("/live/tempo", 113)]);
+    } finally { WebSocket.prototype.send = send; }
+    assert.deepEqual(sent.filter(address => address !== "/live/no/such"), ["/live/metronome", "/live/tempo", "/live/tempo"]);
+    await until("the last tempo", () => inLive("result = song.tempo") === 113);
+    c.close();
+  });
+
   await test("types come from the device: a bool from 1, a text", async () => {
     await a.set("/live/tracks/0/mute", 1);
     await until("the mute", () => inLive("result = song.tracks[0].mute") === true);
