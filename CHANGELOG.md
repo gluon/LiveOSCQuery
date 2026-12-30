@@ -16,6 +16,10 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Changed
 
+- The bundled OSCQuery library is prism-oscquery 0.7.3, the tree of its tag
+  `v0.7.3` (`4ca17b8`), from 0.6.4. Its Python client no longer misses a track
+  added or deleted while it connects, and its `call()` sends every call of a
+  function. Nothing changes for the other clients.
 - In the app, a clip that Live records into is red in the clips, with a dot
   (`web/blocks.js`).
 
