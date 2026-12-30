@@ -4,6 +4,19 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- An example for TouchDesigner, `examples/touchdesigner/live_on_screen.py`: the
+  arrangement on a screen, the name of the section that plays written by a room of
+  squares, and a click on the song that goes to its locator.
+
+### Fixed
+
+- In the app, the name of a locator of a few narrow letters, such as "Rise", was
+  not written on the ruler of the arrangement (`web/timeline.js`).
+
 ## [0.5.0] - 2026-12-30
 
 ### Added
