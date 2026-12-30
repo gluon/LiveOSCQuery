@@ -269,7 +269,11 @@ def _parameter_aliases(node, name):
     if schema is None:
         return []
     if schema.endswith("/enabled"):
-        if getattr(node.obj, "name", None) != "Device On":
+        try:
+            first = getattr(node.obj, "name", None)
+        except Exception:
+            return []               # deleted in Live, which has not said so yet: not even a name to read
+        if first != "Device On":
             return []               # a device whose first parameter is not its switch: no enabled
         return [Alias(schema, "enabled", ENABLED, "Toggle")]
     return [Alias(schema, "param", NORMALIZED, "Float", lo=0.0, hi=1.0, description=node.description)]

@@ -10,6 +10,11 @@ every client, as long as somebody listens to it. The values were written at
 the addresses asked for, which name other objects once the tracks moved, and
 over what a listener added meanwhile had said.
 
+The same day, a device deleted while the tree was read: Live refuses its dead
+parameter even its name, with an error that is no AttributeError. The turn of
+Live's side stopped there, and the next ones too, until nobody waited for the
+reading any more: the tree did not follow Live meanwhile.
+
     .venv/bin/python -m unittest discover tests
 """
 
@@ -24,11 +29,13 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import live  # noqa: E402
 
 live.vendor_paths()
 
 from app.server import LiveServer  # noqa: E402
+from test_schema import DeviceParameter, Set  # noqa: E402
 
 
 def name(n, value):
@@ -95,6 +102,30 @@ class Readings(unittest.TestCase):
 
     def test_nothing_meanwhile(self):
         self.assertEqual(self.read_while(lambda: None, self.ANSWER), self.ANSWER)
+
+
+class ADeviceThatLeft(unittest.TestCase):
+
+    def test_the_reading_goes_on_without_it(self):
+        s = Set()
+        answers = []
+
+        class Dead(DeviceParameter):
+            @property
+            def name(self):
+                raise RuntimeError("Python argument types in None.None(DeviceParameter) did not match C++ signature")
+
+        class Ticket:
+            abandoned = False
+
+            def answer(_self, values, numbers):
+                answers.append(values)
+
+        addresses = ("/live/tempo", "/tracks/1/fx/1/enabled", "/live/tracks/1/name", "/tracks/2/name")
+        s.song.tracks[0].devices[0].parameters[0].__class__ = Dead      # deleted in Live, which has not said so yet
+        s.wire.put(("read", addresses, Ticket(), s.model.generation))
+        s.live.tick()
+        self.assertEqual(answers, [[120.0, None, "Drums", "Drums"]])
 
 
 if __name__ == "__main__":

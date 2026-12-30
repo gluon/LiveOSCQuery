@@ -32,6 +32,9 @@ Every notable change of LiveOSCQuery. Format:
   the name of the deleted track, for every client, as long as one listened to it.
   What Live answers to a reading is now taken where each object is by then, and
   never over what a listener said since (`app/server.py`). At least since 0.5.0.
+- A device deleted in Live while a client read the tree stopped Live's side of the
+  script, with `pump failed` and `tick failed` in the log, until that reading was
+  given up: the tree did not follow the set meanwhile (`app/schema.py`).
 
 ## [0.5.0] - 2026-12-30
 
