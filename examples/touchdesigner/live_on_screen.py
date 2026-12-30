@@ -42,7 +42,7 @@ NOTHING = {"tracks": [], "marks": [], "end": 32.0, "bar": 4.0}
 
 found = queue.Queue()           # the songs, from the thread that reads them
 state = {"song": NOTHING, "run": 0, "asked": None, "beat": 0.0, "heard": 0.0, "told": None,
-         "section": None, "since": -10.0, "past": np.zeros(256, np.float32), "word": None, "layer": None}
+         "section": None, "note": "", "since": -10.0, "past": np.zeros(256, np.float32), "word": None, "layer": None}
 
 
 # --- reading Live, in a thread: with Live closed, an answer can take a while
@@ -180,8 +180,8 @@ def words(picture, text, x, y, size, color, room=None, thick=1):
     cv2.putText(picture, text, (int(x), int(y)), cv2.FONT_HERSHEY_DUPLEX, size, color + (255,), thick, cv2.LINE_AA)
 
 
-def draw_song(song):
-    """The lower part of the picture, without what moves."""
+def draw_song(song, note=""):
+    """The lower part of the picture, without what moves; `note` is said where the locators would be."""
     picture = np.zeros((LINE, WIDTH, 4), np.uint8)
     picture[:] = DARK[::-1] + (255,)
     long, tracks = WIDTH - LEFT, song["tracks"]
@@ -203,6 +203,8 @@ def draw_song(song):
             if tall >= 15:
                 dark = color[0] * .3 + color[1] * .59 + color[2] * .11 > 110
                 words(picture, clip["name"], x0 + 5, (y0 + y1) / 2 + 5, 0.38, (0, 0, 0) if dark else (240, 239, 236), x1 - x0 - 8)
+    if note:
+        words(picture, note, LEFT + 8, 30, 0.55, (240, 239, 236))
     marks = song["marks"]
     for i, mark in enumerate(marks):
         x = place(mark["time"])
@@ -287,9 +289,12 @@ def frame(seconds):
         run, song = found.get()
         if run != state["run"]:
             continue
+        p = parent().par
+        note = "Live does not answer at %s:%d. Is LiveOSCQuery chosen in its settings?" % (p.Address.eval(), int(p.Httpport)) \
+            if song is None else "" if song["marks"] else "No locator in this set: press Set, above Live's arrangement."
         song = song or NOTHING
-        if song != state["song"]:
-            state["song"], state["layer"], state["section"] = song, None, None
+        if song != state["song"] or note != state["note"]:
+            state["song"], state["note"], state["layer"], state["section"] = song, note, None, None
             state["asked"] = None               # a track that came has a level to follow
     song = state["song"]
     if song["tracks"] and (state["asked"] is None or not 0 <= seconds - state["asked"] < RENEW):
@@ -307,7 +312,7 @@ def frame(seconds):
 
     n, far = section(song, state["beat"])
     if state["layer"] is None:
-        state["layer"] = draw_song(song)
+        state["layer"] = draw_song(song, state["note"])
         op("song").cook(force=True)
     if state["section"] != n:
         if state["section"] is not None:
@@ -439,7 +444,7 @@ def build(where, name="live_screen"):
     draw.par.resolutionw, draw.par.resolutionh = 1280, 720
     draw.par.format = "rgba8fixed"
     add(outTOP, "out", 600, -100).inputConnectors[0].connect(draw)
-    comp.par.top = "out"
+    comp.par.top = "./out"                # inside the component: "out" alone would be beside it
 
     click = add(panelexecuteDAT, "click", 200, 150, CLICK)
     click.par.panels = ".."

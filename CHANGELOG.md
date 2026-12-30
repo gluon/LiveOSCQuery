@@ -12,6 +12,11 @@ Every notable change of LiveOSCQuery. Format:
   arrangement on a screen, the name of the section that plays written by a room of
   squares, and a click on the song that goes to its locator.
 
+### Changed
+
+- In the app, a clip that Live records into is red in the clips, with a dot
+  (`web/blocks.js`).
+
 ### Fixed
 
 - In the app, the name of a locator of a few narrow letters, such as "Rise", was

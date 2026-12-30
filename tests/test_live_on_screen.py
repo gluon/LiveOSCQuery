@@ -130,6 +130,43 @@ class OnScreen(unittest.TestCase):
         self.assertGreater(int((state["word"][:, :, 0] > 127).sum()), 5000)                     # the name is there
         self.assertTrue(all(picture.flags["C_CONTIGUOUS"] for picture in (state["layer"], state["word"], state["numbers"])))
 
+    def test_it_says_what_is_missing(self):
+        with self.served.lock:
+            self.served.song.cue_points = []
+        self.until(lambda: "No locator" in self.screen.state["note"], "that there is no locator")
+        self.assertEqual(self.parts["section"].rows[1], ["", -1, 0])
+        self.screen.parent().par.Httpport.value = 9
+        self.screen.start()
+        self.until(lambda: "does not answer" in self.screen.state["note"], "that Live does not answer")
+        self.assertEqual(self.screen.state["song"], self.screen.NOTHING)
+
+    def test_what_build_makes(self):
+        """With a stand-in for TouchDesigner: a path that starts inside the component is written so."""
+        made = {}
+
+        class Node:
+            def __init__(self, name=""):
+                self.name, self.par = name, types.SimpleNamespace(**{key: types.SimpleNamespace(expr="") for key in ("address", "port")})
+                self.inputConnectors = [types.SimpleNamespace(connect=lambda other: None) for _ in range(3)]
+
+            def op(self, name):
+                return None
+
+            def create(self, kind, name):
+                made[name] = Node(name)
+                return made[name]
+
+            def appendCustomPage(self, name):
+                return types.SimpleNamespace(**{"append" + kind: lambda name, label: None for kind in ("Str", "Int", "Float", "Pulse")})
+
+        kinds = "containerCOMP textDAT tableDAT oscoutDAT oscinCHOP glslTOP scriptTOP outTOP panelexecuteDAT parameterexecuteDAT executeDAT"
+        screen = runpy.run_path(FILE)
+        screen["build"].__globals__.update({kind: kind for kind in kinds.split()})
+        comp = screen["build"](Node())
+        self.assertEqual(comp.par.top, "./out")
+        self.assertIn("out", made)
+        self.assertEqual({made[name].par.callbacks for name in ("numbers", "song", "word")}, {"numbers_script", "song_script", "word_script"})
+
     def test_names_no_font_has(self):
         for name in ("", "Pré-chorus", "\u6b4c", "A name that is much longer than the room"):
             with self.subTest(name):
