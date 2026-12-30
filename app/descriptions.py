@@ -73,6 +73,8 @@ DESCRIPTIONS = {
     "select_device": "address of the device to select; then, optional, false not to appoint it",
     "duplicate_clip_to": "address of the clip slot to copy the clip into, its clip replaced",
     "delete_clip": "address of the clip of this track to delete",
+    "duplicate_clip_to_arrangement": "address of the clip to copy into the arrangement of this track, then the time, in beats",
+    "create_audio_clip": "absolute path of an audio file of this computer, then the time in the arrangement, in beats",
     "clear_envelope": "address of the device parameter whose envelope is cleared",
     "create_automation_envelope": "address of the device parameter to give an envelope",
     "select_envelope_parameter": "address of the device parameter whose envelope is shown",

@@ -28,6 +28,14 @@ seconds is ended by the script, with end_gesture in Live: a client that went
 away does not leave the step open. A client's own begin_undo_step and
 end_undo_step are functions as any other.
 
+A function that changes the content of the set (EDITS: create_midi_track,
+delete_track, duplicate_clip_to...) is called in an undo step of its own, unless
+a client's own step is open: from the script's timer, Live records none of it
+without one.
+
+A scene is copied into the arrangement at a next tick (arrangement.Copies).
+What a client calls after it, and that depends on it, waits: _held.
+
 What is listened or polled is kept on the model's nodes, by property name:
 a node that moves in the tree carries it along, and nothing is kept per
 address.
@@ -45,9 +53,10 @@ from __future__ import annotations
 import collections
 import functools
 import queue
+import re
 import time
 
-from . import schema
+from . import arrangement, schema
 from .lom import Extra, Func, observed, read
 
 SAMPLES = 4096
@@ -56,7 +65,24 @@ LISTEN_BUDGET = 0.004       # seconds of adding and removing listeners per tick
 POLL_BUDGET = 0.004         # seconds of polling per Live tick, round robin over what is polled
 LOG_LINES = 64              # listener lines logged one by one per tick; the rest summed up when done
 GESTURE_IDLE = 5.0          # seconds with no write after which the script ends a gesture
+CLIENT_STEP = 60.0          # seconds after which a client that did not end its undo step is taken for gone
 GESTURES = ("begin_gesture", "end_gesture")
+# Live's functions that change the content of the set: each is called in an undo step of its own.
+# Called from the script's timer without one, Live does not record them, and no Undo takes them back
+EDITS = re.compile(r"(add|apply|clear|copy|create|delete|duplicate|insert|recall|remove|replace)_"
+                   r"|(capture_and_insert_scene|capture_midi|crop|move_device|move_slice|move_warp_marker|quantize"
+                   r"|quantize_pitch|randomize_macros|store_variation|reset_slices|reverse|set_modulation_value|set_notes"
+                   r"|set_or_delete_cue|warp_as|warp_double|warp_half)$")
+
+POSITION_TAKES = 0.15       # seconds in which a position that was written may still read as it was
+
+COPY = "duplicate_to_arrangement"       # a scene's: done at a next tick, in an undo step of its own
+
+# Live's functions that play from the position, or take it elsewhere.
+PLAYS = re.compile(r"(start_playing|continue_playing|play_selection|fire|fire_as_selected|jump|jump_by|jump_to_next_cue"
+                   r"|jump_to_prev_cue|scrub_by)$")
+
+STEPS_OF_UNDO = {"begin_undo_step", "end_undo_step", "undo", "redo"}
 
 
 def _fmt(values):
@@ -89,11 +115,16 @@ class LiveSide:
         self._burst_quiet = False
         self._poll_iter = None
         self._poll_started = 0.0
+        self._read_at = {}                      # (node, name) -> when an Extra with `every` was last polled
         self.poll_cycles = collections.deque(maxlen=SAMPLES)    # seconds to poll everything once
         self._aliases = {}                      # (node, path, name) -> the schema's aliases of the property
         self._gestures = {}                     # parameter's node -> [begin_gesture calls open, last write]
+        self._client_step = None                # when a client called begin_undo_step, if it has not ended it
         self._step = False                      # an undo step of Live opened for the gestures
         self.clock = time.monotonic
+        self._copies = arrangement.Copies(log, lambda: self.clock())
+        self._position = (0.0, -POSITION_TAKES) # the last position a client wrote, and when
+        self._waiting = collections.deque()     # the arguments of the _call and the _write that wait for them
 
     @property
     def listeners(self):
@@ -157,10 +188,15 @@ class LiveSide:
                 calls = [c for c in calls if not c[0].endswith("/begin_gesture")]
                 for args in begun:
                     self._call(*args)
+        copies = any(c[0].endswith("/" + COPY) for c in calls)
+        plays = [writes.pop(address) for address in list(writes) if copies and self._plays(address)]
         for args in writes.values():
             self._write(*args)
         for args in calls:
             self._call(*args)
+        for args in plays:                      # after the scenes to copy, that they wait for
+            self._write(*args)
+        self._copy()
         if self._gestures:
             self._idle_gestures()
         if self._reading:
@@ -201,6 +237,8 @@ class LiveSide:
         for node in list(self._gestures):
             self._end_gesture(node, "the script disconnects")
         self._close_step()
+        if self._copies.busy:
+            self._copies.stop(self.model.song())
         quiet = self.listening + self.polling > LOG_LINES
         for node in [n for n in self.model.nodes.values() if n.listening or n.polled]:
             self._removed(node, "the script disconnects", quiet)
@@ -316,6 +354,7 @@ class LiveSide:
             if not node.polled:
                 node.polled = None
                 self.polled_nodes.discard(node)
+            self._read_at.pop((node, name), None)
             self.polling -= 1
             what = "polling stopped"
         else:
@@ -441,8 +480,14 @@ class LiveSide:
             if not polled or name not in polled:
                 continue            # no longer polled
             last = polled[name]
+            kind = node.props[name][0]
+            every = kind.every if kind.__class__ is Extra else 0.0
+            if every:
+                if now - self._read_at.get((node, name), -every) < every:
+                    continue
+                self._read_at[(node, name)] = now
             try:
-                value = read(node, name, node.props[name][0])
+                value = read(node, name, kind)
             except Exception:
                 continue
             if value != last or type(value) is not type(last):
@@ -450,7 +495,7 @@ class LiveSide:
                 self.counts["reports"] += 1
                 self._send(node, name, value)
             n += 1
-            if n % 64 == 0 and time.perf_counter() >= deadline:
+            if (every or n % 64 == 0) and time.perf_counter() >= deadline:
                 return
         self._poll_iter = None
         self.poll_cycles.append(time.perf_counter() - self._poll_started)
@@ -468,11 +513,27 @@ class LiveSide:
         if found is None:
             return
         func = Func(*found)
+        if self._held(func.name):
+            self._waiting.append((address, values, arrived, forwarded))
+            return
         gesture = func.name in GESTURES and func.node.cls.endswith("DeviceParameter")
         if not gesture:
             self._close_step()
+        if func.name in ("begin_undo_step", "end_undo_step"):
+            self._client_step = self.clock() if func.name == "begin_undo_step" else None
+        edits = not gesture and not self._in_client_step() and EDITS.match(func.name) is not None and func.name != COPY
         try:
-            func.call(values, self.model)
+            if edits:
+                self._open_step()
+            try:
+                done = func.call(values, self.model)
+                if done.__class__ is arrangement.Section:
+                    song, (position, at) = self.model.song(), self._position
+                    self._copies.add(done._replace(address=address),        # written a moment ago, it is not read yet
+                                     position if self.clock() - at < POSITION_TAKES else song.current_song_time)
+            finally:
+                if edits:
+                    self._close_step()
             self.counts["calls"] += 1
             if gesture:
                 self._gesture(func.node, func.name)
@@ -481,6 +542,39 @@ class LiveSide:
         except Exception as e:
             self.counts["failed"] += 1
             self.log(f"call {address} {_fmt(values)} failed: {e!r}")
+
+    def _plays(self, address):
+        """Whether a write starts or stops Live: is_playing, or its aliases of the schema."""
+        found = self.model.resolve(address)
+        return found is not None and found[0].cls == "Song.Song" and found[1] == "is_playing"
+
+    def _in_client_step(self):
+        return self._client_step is not None and self.clock() - self._client_step < CLIENT_STEP
+
+    def _held(self, name):
+        """Whether a call waits for the scenes being copied: it edits the set,
+        opens, ends or undoes a step, or plays from the position, that is not
+        back yet; and any call after one that waits, for them to stay in
+        order."""
+        return self._copies.busy and (bool(self._waiting) or name in STEPS_OF_UNDO or PLAYS.match(name) is not None
+                                      or name != COPY and EDITS.match(name) is not None)
+
+    def _copy(self):
+        """The scenes to copy; then what waited for them."""
+        while self._copies.busy:
+            song = self.model.song()
+            try:
+                if not self._copies.go(song, own=not self._in_client_step()):
+                    return
+            except Exception as e:
+                self.log(f"a scene could not be copied: {e!r}")
+                try:
+                    self._copies.stop(song)
+                except Exception as e:
+                    self.log(f"end_undo_step failed: {e!r}")
+            while self._waiting and not self._copies.busy:
+                args = self._waiting.popleft()
+                (self._call if len(args) == 4 else self._write)(*args)
 
     def _write(self, address, write, forwarded):
         """Apply a client's write, then tell the server the value Live holds:
@@ -496,6 +590,13 @@ class LiveSide:
             self.log(f"write {address} {_fmt(write.values)} failed: no such property in Live's tree")
             return
         node, name, (kind, _, _), alias = found
+        if node.cls == "Song.Song" and name == "current_song_time":
+            self._position = float(write.values[0]), self.clock()
+            if self._copies.busy:
+                self._copies.home = self._position[0]           # where a client wants it, now
+        if self._copies.busy and node.cls == "Song.Song" and name == "is_playing":
+            self._waiting.append((address, write, forwarded))
+            return
         if name == "notes" and self._step:
             self._close_step()                  # the notes are written in an undo step of their own
         gesture = self._gestures.get(node)

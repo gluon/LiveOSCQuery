@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Parts of Ableton Live to place on a surface: its clips, the steps of the clip
- * that is open, the device that is selected, its mixer. Each fills the place it
+ * Parts of Ableton Live to place on a surface: its clips, its arrangement, the steps of the
+ * clip that is open, the device that is selected, its mixer. Each fills the place it
  * is given, shows what fits there, and has arrows to go to the rest.
  *
  *     const block = new BLOCKS.clips(live);
@@ -11,6 +11,7 @@
  */
 import { Pads } from "./pads.js";
 import { Tile } from "./tile.js";
+import { Timeline, section, written } from "./timeline.js";
 import { chosen, drumPads, follow, hex, intervals, lookOf, mixerParameter, noteName, parametersOf, put } from "./live.js";
 
 const OPENED = "/live/view/detail_clip";    // the clip open in Live
@@ -254,6 +255,243 @@ class Clips extends PadBlock {
   }
 }
 
+/**
+ * The arrangement: the locators as large buttons, then the tracks along the time. Touching a locator goes there, as Live
+ * quantizes it; the ruler, at once. A finger that slides moves the view, two zoom. Touching a clip opens it in Live.
+ * Add scenes: the scenes take the place of the locators, and one that is touched is written after the last clip.
+ */
+class Arrangement extends Block {
+  track = 0; #heard = []; #marks = []; #times = []; #waits = -1; #clock = null; #frame = 0;
+
+  constructor(live) {
+    super(live);
+    this.element.classList.add("arrangement");
+    const button = (name, sign, act) => {
+      const made = Object.assign(make("button", "", sign), { ariaLabel: name, onclick: act });
+      this.arrows.left.before(made);
+      return made;
+    };
+    this.adds = button("Add scenes", "Add scenes", () => this.#compose(this.adds.ariaPressed !== "true"));
+    this.adds.ariaPressed = false;
+    this.loop = button("Loop", "Loop", () => put(live, "/live/loop", this.loop.ariaPressed !== "true"));
+    this.out = button("Farther", "\u2212", () => { this.line.zoom(1 / 2); this.#bounds(); });
+    this.in = button("Nearer", "+", () => { this.line.zoom(2); this.#bounds(); });
+    const parts = Object.fromEntries(["marks", "scenes", "corner", "side", "line"].map(name => [name, make("div", name)]));
+    this.body.append(...Object.values(parts));
+    this.marks = parts.marks;
+    this.scenes = parts.scenes;
+    this.corner = new Pads(parts.corner, { press: () => {       // what the Session took over goes back to the arrangement
+      live.set("/live/back_to_arranger", false);
+      this.#back(false);
+    } });
+    this.side = new Pads(parts.side, { press: (x, y) => this.shown[y] && put(live, SELECTED, this.shown[y]) });
+    this.line = new Timeline(parts.line, {
+      seek: beat => {
+        live.set("/live/current_song_time", beat);
+        if (!this.#clock?.playing) live.set("/live/start_time", beat);      // where Play starts from
+        this.#moved(beat, true);
+      },
+      mark: n => this.#jump(n),
+      open: (row, n) => {
+        if (n >= 0) put(live, OPENED, `${this.shown[row]}/arrangement_clips/${n}`);
+        put(live, SELECTED, this.shown[row]);
+      } });
+    parts.line.addEventListener("pointerup", () => this.#bounds());
+    this.shown = [];
+  }
+
+  changed(paths) {
+    if (paths.some(path => /^\/(live(\/(tracks|cue_points)(\/\d+)?)?)?$/.test(path))) this.build();
+    if (this.adds.ariaPressed === "true" && paths.some(path => /^\/(live(\/scenes(\/\d+)?)?)?$/.test(path))) this.#compose(true);
+  }
+
+  async #compose(on) {
+    const { live } = this;
+    this.adds.ariaPressed = on;
+    this.adds.textContent = on ? "Done" : "Add scenes";
+    this.element.classList.toggle("composing", on);
+    for (const stop of this.#heard.splice(0)) stop();
+    if (!on) return this.scenes.replaceChildren();
+    const turn = this.#heard, all = await this.#all("scenes"), full = new Set();
+    if (this.adds.ariaPressed !== "true" || turn.length) return;        // another one was faster
+    const hear = (address, call) => turn.push(live.listen(address, call));
+    const add = async (button, scenes) => {
+      button.disabled = true;               // one touch, one time: a long scene takes a moment
+      if (scenes.length > 1) await live.set("/live/begin_undo_step");
+      for (const at of scenes) await live.set(`${at}/duplicate_to_arrangement`);
+      if (scenes.length > 1) await live.set("/live/end_undo_step");
+      this.line.zoom(1e-6);                 // what was added is at the end
+      this.#bounds();
+      setTimeout(shown, 400);
+    };
+    const made = scenes => {
+      const button = make("button");
+      button.append(make("i"), make("span"));
+      Object.assign(button, { disabled: true, onclick: () => add(button, scenes()) });
+      return button;
+    };
+    const named = (button, text, label) => { button.lastChild.textContent = text; button.ariaLabel = label; };
+    const every = made(() => all.filter(at => full.has(at))), each = all.map(at => made(() => [at]));
+    const shown = () => { every.disabled = !full.size; each.forEach((button, i) => { button.disabled = !full.has(all[i]); }); };
+    named(every, "All, in order", "add all the scenes to the arrangement, in order");
+    each.forEach((button, i) => {
+      hear(`${all[i]}/name`, text => { const name = text || `Scene ${i + 1}`; named(button, name, `add ${name} to the arrangement`); });
+      hear(`${all[i]}/color`, rgb => { button.style.borderLeft = `6px solid ${hex(rgb)}`; });
+      hear(`${all[i]}/is_empty`, empty => { full[empty ? "delete" : "add"](all[i]); shown(); });     // a clip can come while it is shown
+    });
+    this.scenes.replaceChildren(every, ...each);
+  }
+
+  #bounds() { this.out.disabled = this.line.whole; this.in.disabled = this.line.nearest; }
+
+  #back(on) { this.corner.show(0, 0, on ? { color: "#ff5a36", level: 1, text: "Back", label: "back to the arrangement" } : { disabled: true }); }
+
+  #jump(n) {
+    const { at } = this.#times[n];
+    this.live.set(`${at}/jump`);
+    this.#waits = n;                        // it blinks until Live is there
+    this.#paint();
+  }
+
+  async #all(kind) {                        // the numbered things of the set, by their addresses
+    const found = [];
+    for (let there = true; there;) {
+      const some = Array.from({ length: 32 }, (_, i) => `/live/${kind}/${found.length + i}`);
+      const known = await Promise.all(some.map(at => this.live.description(at).then(name => name !== undefined, () => false)));
+      found.push(...some.filter((_, i) => known[i]));
+      there = known.at(-1);
+    }
+    return found;
+  }
+
+  async build() {
+    const mine = this.clear(), { height } = this.room, { live, line, side } = this;
+    const [all, cues] = await Promise.all([this.#all("tracks"), this.#all("cue_points")]);
+    const groups = await Promise.all(all.map(at => live.get(`${at}/is_foldable`).catch(() => false)));    // a group has no clip of its own
+    if (mine !== this.builds) return;
+    const tracks = all.filter((_, i) => !groups[i]), most = between(1, 24, (height - (cues.length ? 100 : 48)) / 34);
+    this.track = Math.max(0, Math.min(this.track, tracks.length - most));
+    const go = by => () => { this.track += by; this.build(); };
+    if (tracks.length > most) this.go({ up: this.track && go(-most), down: this.track + most < tracks.length && go(most) }); else this.go({});
+    this.shown = tracks.slice(this.track, this.track + most);
+    this.element.classList.toggle("unmarked", !cues.length);
+    this.corner.size(1, 1);
+    this.#back(false);
+    side.size(1, Math.max(1, this.shown.length));
+
+    const rows = this.shown.map(() => ({ color: "#808080", spans: [] })), s = { opened: "", num: 4, den: 4, loop: { from: 0, to: 0, on: false }, last: 0 };
+    const show = () => line.set({ rows });
+    this.shown.forEach((at, y) => {
+      const own = { name: "", selected: false };
+      const paint = () => side.show(0, y, { color: rows[y].color, level: own.selected ? 1 : 0.35, text: own.name, label: `select ${own.name}` });
+      this.listen(`${at}/name`, name => { own.name = name; paint(); });
+      this.listen(`${at}/color`, rgb => { rows[y].color = hex(rgb); paint(); show(); });
+      this.follow(SELECTED, now => { own.selected = now === at; paint(); });
+      this.listen(`${at}/arrangement`, text => {
+        rows[y].spans = spans(text).map((span, n) => ({ ...span, chosen: s.opened === `${at}/arrangement_clips/${n}` }));
+        show();
+        ends();
+      });
+    });
+    this.follow(OPENED, now => {
+      s.opened = now;
+      rows.forEach(({ spans }, y) => spans.forEach((span, n) => { span.chosen = now === `${this.shown[y]}/arrangement_clips/${n}`; }));
+      show();
+    });
+    const bar = () => s.num * 4 / s.den;
+    const ends = () => {                    // a little after the last thing there is, at a bar
+      const last = Math.max(s.last, ...rows.flatMap(({ spans }) => spans.map(({ to }) => to)), ...this.#times.map(({ time }) => time + bar()));
+      this.end = Math.max(8, Math.ceil(last / bar() - 1e-6)) * bar();
+      line.set({ end: this.end, bar: bar() });
+      this.#bounds();
+    };
+    this.listen("/live/last_event_time", beats => { s.last = beats; ends(); });
+    this.listen("/live/signature_numerator", n => { s.num = n; ends(); this.#title(bar(), 4 / s.den); });
+    this.listen("/live/signature_denominator", n => { s.den = n; ends(); this.#title(bar(), 4 / s.den); });
+    const looped = () => { line.set({ loop: { ...s.loop } }); this.loop.ariaPressed = s.loop.on; };
+    let length = 0;
+    this.follow("/live/loop", on => { s.loop.on = !!on; looped(); });
+    this.listen("/live/loop_start", beats => { s.loop.from = beats; s.loop.to = beats + length; looped(); });
+    this.listen("/live/loop_length", beats => { length = beats; s.loop.to = s.loop.from + beats; looped(); });
+    this.listen("/live/back_to_arranger", on => this.#back(!!on));
+
+    this.#marks = cues.map((at, n) => {
+      const button = make("button"), one = { at, time: 0, name: "", button };
+      button.append(make("i"), make("span"));
+      this.listen(`${at}/time`, time => { one.time = time; sorted(); });
+      this.listen(`${at}/name`, name => { one.name = name; button.lastChild.textContent = name; button.ariaLabel = `go to ${name}`; sorted(); });
+      return one;
+    });
+    const sorted = () => {                  // Live gives them in the order they were made
+      this.#times = [...this.#marks].sort((a, b) => a.time - b.time);
+      this.#times.forEach(({ button }, n) => { button.onclick = () => this.#jump(n); });
+      if (this.#times.some(({ button }, n) => this.marks.children[n] !== button)) this.marks.replaceChildren(...this.#times.map(({ button }) => button));
+      line.set({ marks: this.#times.map(({ time, name }) => ({ time, name })) });
+      ends();
+      this.#paint();
+    };
+    this.#waits = -1;
+    this.marks.replaceChildren();
+    if (cues.length) sorted(); else { this.#times = []; line.set({ marks: [] }); }
+
+    const clock = this.#clock = { heard: performance.now(), position: this.#clock?.position ?? 0, playing: false, bpm: 120, bar: bar(), beat: 1 };
+    this.listen("/live/tempo", bpm => { clock.bpm = bpm; this.element.style.setProperty("--beat", `${60 / bpm}s`); });
+    this.listen("/live/is_playing", on => { clock.playing = !!on; this.#run(); });
+    this.listen("/live/current_song_time", beats => this.#moved(beats));
+    this.onclear(() => { cancelAnimationFrame(this.#frame); this.#frame = 0; });
+    line.draw();
+    this.#paint();
+  }
+
+  #title(bar, beat) { Object.assign(this.#clock ?? {}, { bar, beat }); this.#paint(); }
+
+  #moved(beats, go = false) {
+    const clock = this.#clock;
+    if (!clock) return;
+    Object.assign(clock, { position: beats, heard: performance.now() });
+    this.line.at(beats, { go });
+    this.#paint();
+    this.#run();
+  }
+
+  /** Between two positions Live tells, the playhead goes on at the tempo: for a quarter of a second, then it waits for the next. */
+  #run() {
+    if (this.#frame || !this.#clock.playing) return;
+    const next = () => {
+      this.#frame = 0;
+      const { position, heard, bpm, playing } = this.#clock, since = performance.now() - heard;
+      if (!playing || since > 250) return;
+      this.line.at(position + since * bpm / 60000);
+      this.#frame = requestAnimationFrame(next);
+    };
+    this.#frame = requestAnimationFrame(next);
+  }
+
+  #paint() {                                // the title, and the locator one is after
+    const { position, bar, beat, playing } = this.#clock ?? { position: 0, bar: 4, beat: 1 };
+    const { n, progress } = section(this.#times, position, this.end ?? 0), title = `Arrangement  ${written(position, bar, beat)}`;
+    if (this.title.textContent !== title) this.title.textContent = title;
+    if (this.#waits >= 0 && (n === this.#waits && progress < 0.5 || !playing)) this.#waits = -1;
+    this.#times.forEach(({ button }, i) => {
+      if (i === n && button.ariaCurrent !== "true") {       // in sight, without moving the page
+        const { marks } = this;
+        if (button.offsetLeft < marks.scrollLeft || button.offsetLeft + button.offsetWidth > marks.scrollLeft + marks.clientWidth) marks.scrollLeft = button.offsetLeft - 40;
+      }
+      button.ariaCurrent = i === n;
+      button.classList.toggle("blink", i === this.#waits);
+      button.firstChild.style.transform = `scaleX(${i === n ? progress : 0})`;
+    });
+  }
+
+  remove() { for (const stop of this.#heard.splice(0)) stop(); super.remove(); this.line.remove(); }
+}
+
+const spans = text => {
+  try {
+    return JSON.parse(text).clips.map(({ name, start_time, end_time, color, muted }) => ({ from: start_time, to: end_time, name, color: hex(color), dim: !!muted }));
+  } catch { return []; }
+};
+
 const STEP = 0.25;                          // a sixteenth, in beats
 const parse = text => { try { return JSON.parse(text).notes; } catch { return []; } };
 
@@ -275,7 +513,7 @@ class Steps extends PadBlock {
   }
 
   #drumsOf(clip) {
-    const track = clip.replace(/\/clip_slots\/.*/, "");
+    const track = clip.replace(/\/(clip_slots|arrangement_clips)\/.*/, "");
     if (!this.#drums.has(track)) this.#drums.set(track, drumPads(this.live, track).catch(() => new Map()));
     return this.#drums.get(track);
   }
@@ -289,7 +527,7 @@ class Steps extends PadBlock {
     const read = name => live.get(`${clip}/${name}`).catch(() => undefined);
     const first = address => new Promise(done => {      // its first value; the listeners below build again if it changes
       this.listen(address, done);
-      setTimeout(done, 1000);
+      setTimeout(() => live.get(address).then(done, () => done()), 1000);     // a page one left listens to nothing, and can ask
     });
     const [midi, start, end, scaled, root, scale, text, drums] = clip ? await Promise.all([
       ...["is_midi_clip", "loop_start", "loop_end"].map(name => first(`${clip}/${name}`)),
@@ -297,6 +535,11 @@ class Steps extends PadBlock {
     if (mine !== this.builds) return;
     this.element.classList.toggle("none", !midi);
     this.title.textContent = "Steps";
+    if (clip && midi === undefined) {       // not an audio clip: no answer yet
+      this.go({});
+      this.note.textContent = "Waiting for the clip\u2026";
+      return this.listen(`${clip}/is_midi_clip`, () => this.build(clip));
+    }
     if (!midi) {
       this.go({});
       this.note.textContent = clip ? "The clip open in Live is an audio clip: open a MIDI clip."
@@ -527,7 +770,7 @@ class Mixer extends TileBlock {
   }
 }
 
-export const BLOCKS = { clips: Clips, steps: Steps, device: Device, mixer: Mixer };
+export const BLOCKS = { clips: Clips, arrangement: Arrangement, steps: Steps, device: Device, mixer: Mixer };
 
 let styled = false;
 
@@ -556,6 +799,19 @@ function style() {
     .block .body > .pads:nth-child(1) { grid-area: pads; } .block .body > .side { grid-area: side; }
     .block .body > .foot { grid-area: foot; } .block .body > .corner { grid-area: corner; }
     .block .foot .pad > span { white-space: nowrap; text-overflow: ellipsis; }
+    .block.arrangement > .body { grid-template: "corner marks" 48px "side line" minmax(0, 1fr) / 72px minmax(0, 1fr); }
+    .block.arrangement.unmarked > .body { grid-template-rows: 0 minmax(0, 1fr); row-gap: 0; } .block.arrangement.unmarked .marks, .block.arrangement:not(.composing) .scenes, .block.arrangement.composing .marks { display: none; }
+    .block.arrangement.composing > .body { grid-template-rows: 48px minmax(0, 1fr); row-gap: 4px; }
+    .block.arrangement .title { font-variant-numeric: tabular-nums; }
+    .block .body > :is(.marks, .scenes) { grid-area: marks; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; position: relative; }
+    .block :is(.marks, .scenes) > button { position: relative; flex: 1 0 104px; min-width: 0; padding: 0 10px; border: 0; border-radius: 0; overflow: hidden; background: #26262b; color: #f0efec; font: inherit; font-weight: 600; text-align: left; cursor: pointer; touch-action: pan-x; -webkit-touch-callout: none; }
+    .block :is(.marks, .scenes) > button > i { position: absolute; inset: 0; transform-origin: left; background: #000; opacity: .16; pointer-events: none; }
+    .block :is(.marks, .scenes) > button > span { position: relative; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .block .scenes > button:disabled { opacity: .35; cursor: default; }
+    .block .marks > button[aria-current=true] { background: #f0efec; color: #000; }
+    .block .marks > button.blink { animation: pad-blink var(--beat, .5s) steps(2, jump-none) infinite; }
+    .block .body > .line { grid-area: line; } .block.arrangement .side { padding-top: 44px; gap: 2px; }
+    .block.arrangement .side .pad { padding: 0 6px; } .block.arrangement .side .pad > span { inset: 5px 6px; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
     .block.mixer .strip { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
     .block.mixer .strip > .name { flex: none; min-width: 0; min-height: 36px; padding: 0 6px; border: 0; border-radius: 0; font: inherit; font-size: 13px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; touch-action: manipulation; color: #f0efec; background: color-mix(in srgb, var(--color, #9b9a97) 35%, #1d1d21); }
     .block.mixer .strip > .name[aria-pressed=true] { color: #000; background: var(--color, #9b9a97); font-weight: 600; }

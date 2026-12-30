@@ -104,7 +104,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 from prism_oscquery.net import OscQueryServer
 from prism_oscquery.net import announce as announce_mod
-from prism_oscquery.net.host import flat, log
+from prism_oscquery.net.host import flat, log, zeroconf_installed
 from prism_oscquery.osc import IMPULSE, OscError, decode_packet, encode_bundle, encode_message
 from prism_oscquery.params import ParSpec
 from prism_oscquery.publish import Leaf, json_value
@@ -114,6 +114,7 @@ from websockets.http11 import Response
 from prism_oscquery.tree import ACCESS_BI, ACCESS_GET, ACCESS_SET
 
 from . import webapp
+from .announcing import DeviceName
 from .schema import GUID
 from .settings import VERSION
 
@@ -311,6 +312,8 @@ class Shape:
             typetags = "T"
         elif kind in ("Str", "Menu"):
             typetags = "s"
+        elif kind.startswith("Args:"):      # a function whose arguments are of several types
+            typetags, size = kind[5:], len(kind) - 5
         else:
             typetags = ("i" if kind == "Int" else "f") * size
         numeric = kind in ("Int", "Float")
@@ -693,6 +696,13 @@ class LiveServer(OscQueryServer):
         self._udp_said = {}         # what was logged about UDP -> when, once per REFUSAL_EVERY
         self.stats = dict.fromkeys(("forwarded", "calls", "stale", "corrections", "reads", "read_timeouts",
                                     "announced_again", "udp_sent", "udp_too_large", "passed_on"), 0)
+
+    def _start_announcing(self, interface):
+        """The core's, with an announcer that knows its own second address (app/announcing.py)."""
+        if not zeroconf_installed():
+            return super()._start_announcing(interface)
+        self._announcer = DeviceName(self.inbox)
+        self._announcer.announce(self.name, self.http_port, interface)
 
     @property
     def leaves(self):

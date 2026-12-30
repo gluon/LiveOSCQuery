@@ -4,6 +4,56 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-30
+
+### Added
+
+- The app has a page **Arrangement**: the locators as large buttons, the clips of
+  each track in their colours along the time, the playhead and the loop. A
+  locator is gone to as Live quantizes it, the ruler at once; a finger slides the
+  view, two zoom; a clip that is touched opens in Live and in Steps; **Back**
+  lights up when the Session has taken over. It is a block, to add to a surface
+  made before (`web/timeline.js`, `web/blocks.js`).
+- `<track>/arrangement`: the clips of a track in the arrangement, in one value, as
+  a JSON string: name, start, end, colour, muted, MIDI or audio. Read only,
+  and followed, looked at twice a second (`app/arrangement.py`).
+- The arrangement is written too. `<track>/duplicate_clip_to_arrangement` copies a
+  clip there, from its address and a time; `<track>/create_audio_clip` puts an
+  audio file of the computer there; `<scene>/duplicate_to_arrangement` copies a
+  whole scene, at a time or after the last clip, its loops repeated to the length
+  of the longest, with a locator of its name. In the app, **Add scenes**, on the
+  page Arrangement: a scene that is touched is added at the end, and **All, in
+  order** adds them all, in one Undo.
+
+### Fixed
+
+The first four come from three reports by [ntworm](https://github.com/ntworm), from Windows.
+
+- What a client creates, deletes, duplicates or edits by calling one of Live's
+  functions (`/live/create_midi_track`, `/live/delete_track`...) is taken back by
+  one Undo: each such call has an undo step of its own. Without one, Live
+  recorded nothing of it, called from the script's timer
+  ([#1](https://github.com/gluon/LiveOSCQuery/issues/1)).
+- The device is announced when two addresses of the computer are on one network:
+  a card with two IPv4 addresses on Windows, or Wi-Fi and Ethernet together. The
+  second address took the first for another device of the same name, and the
+  device was not found by its name (`app/announcing.py`,
+  [#2](https://github.com/gluon/LiveOSCQuery/issues/2)).
+- The device's name and the short name are announced again when the first try
+  fails, as it can while Live opens a set: it was tried once, and the name was
+  missing until the interfaces changed. One interface that fails, a VPN for
+  example, no longer keeps the others from being announced, and the log says why.
+- `settings.json` is read in UTF-8 with a byte order mark and in UTF-16, as
+  Windows' editors and PowerShell save it. In another encoding, the defaults are
+  used and the log says why; the script stopped
+  ([#3](https://github.com/gluon/LiveOSCQuery/issues/3)).
+- In the app, the page Steps took a MIDI clip for an audio clip when it was opened
+  from another page two seconds or more before Steps was: the choice reached a
+  page at rest, which listens to nothing. It waits for the page to be back.
+- What the app writes is sent in the order of the touches: the first write to an
+  address asks for its type, and Play, touched within some 40 ms of it, went
+  first (`web/oscquery.js`).
+
 ## [0.4.1] - 2026-12-28
 
 ### Added

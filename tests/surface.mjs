@@ -6,6 +6,7 @@ import { macro, pad, nextAxis, COLUMNS, ROWS, SIZES, Names, add, blank, block, f
 import { Targets, movable, placeOf, valueAt } from "../web/macro.js";
 import { browse, colorOf, everything } from "../web/browse.js";
 import { Held, chosen, follow, put } from "../web/live.js";
+import { every, section, within, written } from "../web/timeline.js";
 
 // a set as a client sees it: names and values by address
 const device = (name, ...parameters) => ({ name, parameters: parameters.map(p => ({ name: p, value: 0, min: 0, max: 1 })) });
@@ -45,6 +46,19 @@ assert.deepEqual(parse(JSON.stringify(surface)), surface);
 assert.equal(parse(JSON.stringify({ ...surface, at: 1766800000000 })).at, 1766800000000);      // when it was changed: the later one wins
 assert.equal("at" in parse(JSON.stringify({ ...surface, at: "1" })), false);
 for (const bad of ["", "[]", "{}", '{"format":2,"pages":[]}']) assert.throws(() => parse(bad));
+
+// a timeline: the bars that are numbered, the view kept inside the line, and the part one is in
+{
+  assert.deepEqual([100, 30, 10, 1].map(px => every(px)), [1, 2, 8, 64]);
+  assert.deepEqual(within({ from: -8, to: 24 }, 64, 8), { from: 0, to: 32 });
+  assert.deepEqual(within({ from: 50, to: 82 }, 64, 8), { from: 32, to: 64 });
+  assert.deepEqual(within({ from: 10, to: 11 }, 64, 8), { from: 10, to: 18 });
+  assert.deepEqual(within({ from: -100, to: 900 }, 64, 8), { from: 0, to: 64 });
+  const marks = [{ time: 16 }, { time: 32 }];
+  assert.deepEqual([0, 16, 24, 40, 99].map(at => section(marks, at, 48)), [{ n: -1, progress: 0 }, { n: 0, progress: 0 }, { n: 0, progress: 0.5 }, { n: 1, progress: 0.5 }, { n: 1, progress: 1 }]);
+  assert.deepEqual(section([], 4, 48), { n: -1, progress: 0 });
+  assert.deepEqual([[0, 4], [63.5, 4], [64, 4], [7, 3.5, 0.5], [3.25, 3.5, 0.5]].map(at => written(...at)), ["1.1", "16.4", "17.1", "3.1", "1.7"]);
+}
 
 // a macro: its targets as any control, each with its part of its range
 {
@@ -97,7 +111,7 @@ for (const kind of ["all", "grid", "mixer", "empty"]) {
   for (const { items } of made.pages) for (const item of items) assert.ok(fits(items, item, item), kind);
   assert.deepEqual(parse(JSON.stringify(made)), made);
 }
-assert.deepEqual(ready("all", "x").pages.map(({ name }) => name), ["Clips", "Steps", "Mixer", "Device"]);
+assert.deepEqual(ready("all", "x").pages.map(({ name }) => name), ["Clips", "Steps", "Arrangement", "Mixer", "Device"]);
 for (const kind of Object.keys(SIZES)) assert.equal(add(blank("x"), 0, block(kind)), 0, "fits an empty page");
 
 // the set keeps the whole surface, blocks included (/live/surfaces), and nothing but surfaces
@@ -107,7 +121,7 @@ for (const kind of Object.keys(SIZES)) assert.equal(add(blank("x"), 0, block(kin
   add(mine, 0, block("mixer"));
   const kept = fromSet(JSON.stringify({ format: 1, surfaces: [all, mine, 7, { pages: "no" }, null] }));
   assert.deepEqual(kept, { format: 1, surfaces: [all, mine] });
-  assert.equal(kept.surfaces[0].pages.flatMap(({ items }) => items).filter(item => item.block).length, 6);
+  assert.equal(kept.surfaces[0].pages.flatMap(({ items }) => items).filter(item => item.block).length, 7);
   assert.deepEqual(fromSet(""), { format: 1, surfaces: [] });
   assert.deepEqual(fromSet("not json"), { format: 1, surfaces: [] });
   assert.equal(fromSet(JSON.stringify({ surfaces: Array(150).fill(mine) })).surfaces.length, 100);
@@ -130,7 +144,7 @@ assert.equal((await where(s => { s.tracks[1].name = "x"; s.tracks.push(track("Ba
 
 // what a set has to offer
 const live = client(set()), known = new Names(live), top = await browse(live, known), found = new Set();
-assert.deepEqual(top.map(e => e.label), ["Clips", "Steps", "Device", "Mixer", "Macro", "XY pad", "Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
+assert.deepEqual(top.map(e => e.label), ["Clips", "Steps", "Arrangement", "Device", "Mixer", "Macro", "XY pad", "Transport", "Drums", "Bass", "Lead", "A Reverb", "Main", "Scenes"]);
 const walk = async entries => { for (const e of entries) { if (e.item?.address) found.add(e.item.address); if (e.open) await walk(await e.open()); } };
 await walk(top);
 for (const address of [cutoff, "/live/tracks/0/devices/0/chains/0/devices/0/parameters/1/value", "/live/tracks/0/clip_slots/0/fire", "/live/scenes/1/fire",
@@ -196,4 +210,16 @@ console.log(JSON.stringify([...found]));
   end();
   put(device, "/a", 6);
   assert.deepEqual(seen, [2, 5, 3, 4]);
+
+  // a choice made while the page is away waits for it to be back: what it would start to read then has no answer
+  const away = [];
+  device.live("/a", 6);
+  await new Promise(done => setTimeout(done, 700));
+  follow(held, "/a", value => away.push(value));
+  held.pause();
+  put(device, "/a", 7);
+  device.held["/a"] = 7;
+  assert.deepEqual(away, [6]);
+  held.resume();
+  assert.deepEqual(away, [6, 7]);
 }

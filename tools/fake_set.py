@@ -19,6 +19,7 @@ kind of track, a note outside 0 to 127.
 
 from __future__ import annotations
 
+import os
 import types
 
 _PTR = [0]
@@ -96,11 +97,32 @@ class Song(Obj):
     def undo(self):
         self.journal.append("undo")
 
+    def set_or_delete_cue(self):
+        here = [cue for cue in self.cue_points if cue.time == self.current_song_time]
+        self.cue_points = [cue for cue in self.cue_points if cue not in here] + ([] if here else [CuePoint(self, "", self.current_song_time)])
+
     def get_data(self, key, default):
         return self.data.get(key, default)
 
     def set_data(self, key, value):
         self.data[key] = value
+
+
+class ArrangedSong(Song):
+    """Its position, once written, is there at Live's next tick: turn(). A clip put in the arrangement takes it along."""
+
+    @property
+    def current_song_time(self):
+        return self._position
+
+    @current_song_time.setter
+    def current_song_time(self, beats):
+        object.__setattr__(self, "_position_next", float(beats))
+
+    def turn(self):
+        if self._position != self._position_next:
+            object.__setattr__(self, "_position", self._position_next)
+            self.fire("current_song_time")
 
 
 class SongView(Obj):
@@ -127,6 +149,38 @@ class Track(Obj):
         object.__setattr__(self, "devices", [device])
         object.__setattr__(self, "clip_slots", [ClipSlot(self) for _ in range(2)])
         object.__setattr__(self, "view", TrackView(self))
+
+
+    def duplicate_clip_to_arrangement(self, clip, time):
+        if not isinstance(clip, Clip):
+            raise TypeError("Python argument types in Track.duplicate_clip_to_arrangement(Track, ...) did not match C++ signature")
+        if clip.is_midi_clip != self.has_midi_input:
+            raise RuntimeError("Clip and track have different types")
+        made = arrangement_clip(self, clip.name, time, time + clip.length)
+        if clip.is_audio_clip and not clip.warping:         # as Live 12.4.16: cut
+            for key, value in dict(warping=False, looping=False, loop_start=0.0, loop_end=4.0, end_time=time + 8.0).items():
+                object.__setattr__(made, key, value)
+        made._notes.extend(MidiNote(n.note_id, n) for n in clip._notes)
+        return self._place(made)
+
+    def create_audio_clip(self, path, time):
+        if self.has_midi_input:
+            raise RuntimeError("Not an audio track")
+        return self._place(arrangement_clip(self, os.path.basename(path), time, time + 8))
+
+    def _place(self, made):                 # Live cuts what the new clip falls on
+        kept = []
+        for clip in self.arrangement_clips:
+            if made.start_time <= clip.start_time and clip.end_time <= made.end_time:
+                continue
+            if clip.start_time < made.start_time < clip.end_time:
+                object.__setattr__(clip, "end_time", made.start_time)
+            elif clip.start_time < made.end_time < clip.end_time:
+                object.__setattr__(clip, "start_time", made.end_time)
+            kept.append(clip)
+        self.arrangement_clips = sorted(kept + [made], key=lambda c: c.start_time)
+        self.canonical_parent.current_song_time = made.start_time
+        return made
 
 
 class TrackView(Obj):
@@ -249,7 +303,7 @@ def spec(pitch, start_time, duration, velocity=100.0, mute=False, probability=1.
 class Clip(Obj):
     def __init__(self, slot, name, length, midi=True):
         super().__init__(slot, name=name, length=float(length), is_midi_clip=midi, is_audio_clip=not midi,
-                         _notes=[], _next_id=1, scale_intervals=(0, 2, 4, 5, 7, 9, 11))
+                         looping=True, warping=True, _notes=[], _next_id=1, scale_intervals=(0, 2, 4, 5, 7, 9, 11))
 
     def get_all_notes_extended(self):
         if not self.is_midi_clip:
@@ -282,10 +336,20 @@ class Clip(Obj):
         return tuple(ids)
 
 
-for _cls, _module, _name in ((Song, "Song", "Song"), (SongView, "Song", "Song.View"), (Track, "Track", "Track"),
+class CuePoint(Obj):
+    """A locator of the arrangement."""
+
+    def __init__(self, song, name, time):
+        super().__init__(song, name=name, time=float(time))
+
+    def jump(self):
+        self.canonical_parent.current_song_time = self.time
+
+
+for _cls, _module, _name in ((Song, "Song", "Song"), (ArrangedSong, "Song", "Song"), (SongView, "Song", "Song.View"), (Track, "Track", "Track"),
                              (TrackView, "Track", "Track.View"), (MixerDevice, "MixerDevice", "MixerDevice"),
                              (Device, "Device", "Device"), (DeviceParameter, "DeviceParameter", "DeviceParameter"),
-                             (ClipSlot, "ClipSlot", "ClipSlot"), (Clip, "Clip", "Clip")):
+                             (ClipSlot, "ClipSlot", "ClipSlot"), (Clip, "Clip", "Clip"), (CuePoint, "Song", "CuePoint")):
     _cls.__module__, _cls.__qualname__ = _module, _name
 
 
@@ -303,6 +367,62 @@ def song():
     object.__setattr__(s.view, "highlighted_clip_slot", tracks[0].clip_slots[0])
     object.__setattr__(tracks[0].view, "selected_device", tracks[0].devices[0])
     return s
+
+
+def arranged(sections=(("Intro", 32), ("Verse", 64), ("Break", 32), ("Drop", 64), ("Outro", 32)), plays=("10111", "01110", "01011")):
+    """song(), with an arrangement: a locator at the start of each section,
+    and a clip of each track in the sections where `plays` has a 1. A fourth
+    track refuses the question as Live's groups do."""
+    s = song()
+    s.__class__ = ArrangedSong
+    starts = [sum(length for _, length in sections[:i]) for i in range(len(sections) + 1)]
+    for name, value in dict(_position=0.0, _position_next=0.0, last_event_time=float(starts[-1]), loop=False, loop_start=32.0, loop_length=64.0,
+                            back_to_arranger=False, signature_numerator=4, signature_denominator=4).items():
+        object.__setattr__(s, name, value)
+    object.__setattr__(s, "cue_points", [CuePoint(s, name, at) for (name, _), at in zip(sections, starts)])
+    for track, row, color in zip(s.tracks, plays, (0x3AB5C9, 0xF2A33A, 0x6B8CFF)):
+        object.__setattr__(track, "color", color)
+        object.__setattr__(track, "arrangement_clips", [arrangement_clip(track, sections[i][0], starts[i], starts[i + 1])
+                                                        for i, on in enumerate(row) if on == "1"])
+    # the Session: two scenes and an empty one, clips of 4, 8 and 16 beats
+    for track, lengths in zip(s.tracks, ((4, 8, 0), (16, 0, 0), (0, 8, 0))):
+        object.__setattr__(track, "clip_slots", [ClipSlot(track) for _ in lengths])
+        for slot, length, name in zip(track.clip_slots, lengths, "AB "):
+            if length:
+                object.__setattr__(slot.create_clip(length), "name", f"{track.name} {name}")
+    object.__setattr__(s, "scenes", [Scene(s, name=name, is_empty=empty) for name, empty in (("Verse", False), ("", False), ("Empty", True))])
+    group = GroupTrack(s, "Group")
+    object.__setattr__(group, "clip_slots", [ClipSlot(group) for _ in s.scenes])
+    object.__setattr__(s, "tracks", s.tracks + [group])
+    return s
+
+
+def arrangement_clip(track, name, start, end):
+    clip = ArrangedClip(track, name, end - start, midi=track.has_midi_input)
+    for key, value in dict(start_time=float(start), end_time=float(end), color=track.color, muted=False).items():
+        object.__setattr__(clip, key, value)
+    return clip
+
+
+class ArrangedClip(Clip):
+    def __setattr__(self, name, value):
+        if name == "loop_end" and not self.warping:         # in seconds, at 120 bpm
+            object.__setattr__(self, "end_time", self.start_time + (value - self.loop_start) * 2)
+        super().__setattr__(name, value)
+
+
+ArrangedClip.__module__, ArrangedClip.__qualname__ = "Clip", "Clip"
+
+
+class GroupTrack(Track):
+    is_foldable = True
+
+    @property
+    def arrangement_clips(self):
+        raise RuntimeError("Main, Group and Return Tracks have no arrangement clips")
+
+
+GroupTrack.__module__, GroupTrack.__qualname__ = "Track", "Track"
 
 
 class Scene(Obj):

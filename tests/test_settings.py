@@ -31,8 +31,10 @@ class Read(unittest.TestCase):
         self.dir.cleanup()
 
     def given(self, value):
-        with open(self.path, "w", encoding="utf-8") as f:
-            f.write(value if isinstance(value, str) else json.dumps(value))
+        if not isinstance(value, bytes):
+            value = (value if isinstance(value, str) else json.dumps(value)).encode("utf-8")
+        with open(self.path, "wb") as f:
+            f.write(value)
         return settings.read(self.path)
 
     def test_no_file_gives_the_defaults_and_says_so(self):
@@ -63,6 +65,14 @@ class Read(unittest.TestCase):
         found, notes = self.given('{"name": "x",')
         self.assertEqual(found, settings.DEFAULTS)
         self.assertIn("is not JSON", notes[0])
+
+    def test_what_windows_editors_save(self):
+        for encoding in ("utf-8-sig", "utf-16"):
+            found, notes = self.given('{"name": "Été"}'.encode(encoding))
+            self.assertEqual(found["name"], "Été", encoding)
+        found, notes = self.given('{"name": "Été"}'.encode("cp1252"))
+        self.assertEqual(found, settings.DEFAULTS)
+        self.assertIn("not saved as UTF-8", notes[0])
 
     def test_a_file_that_holds_no_object_gives_the_defaults(self):
         found, notes = self.given([1, 2])

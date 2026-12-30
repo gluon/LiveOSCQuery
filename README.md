@@ -23,7 +23,7 @@ The browser is one way in: [the film](https://youtu.be/0WvMTiwXfIM) (1 min 49)
 goes from the install to the phone in the hall. The app in it is 0.3.0, filmed
 on a simulated set.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.4.1,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.5.0,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
@@ -124,7 +124,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.4.1
+LiveOSCQuery: LiveOSCQuery 0.5.0
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: app: http://localhost:7120/app/
 LiveOSCQuery: short address: http://myliveset.local
@@ -289,6 +289,17 @@ The name of a track, above its clips or on its strip of the mixer, selects it
 in Live, and the dials follow. The tempo in the bar is dragged up and down, or
 typed. **Edit a clip**, then a clip, opens it in Live and in Steps.
 
+The page **Arrangement** has the locators as large buttons: touch one, and Live
+goes there, at its launch quantization while it plays. Under them, each track's
+clips along the time: a finger slides the view, two zoom, the ruler is a place to
+go to at once, and a clip that is touched opens in Live and in Steps. **Back**
+lights up when clips launched in the Session have taken over the arrangement.
+**Add scenes** builds one from the Session: each scene that is touched is copied
+after the last clip, with a locator of its name, and **All, in order** copies them
+all. One Undo takes back what one touch has added.
+
+<img src="docs/img/app-arrangement.png" width="800" alt="The page Arrangement: eight locators as buttons, from Intro to Outro, the one that plays in white; under them a ruler with the bars and the loop, and the clips of eight tracks in their colours, with the playhead.">
+
 Two of its controls move more than one address: a **Macro**, one dial for
 several parameters, each over its own part of its range, in either direction,
 and an **XY pad**, one finger on two axes. A whole move is one Undo in Live.
@@ -314,7 +325,8 @@ question, and Cmd-S writes nothing (Live 12.4.16). So each browser also keeps
 a copy of the last surface it showed for the file of a set: when the set comes
 back with an older one, or none, the copy comes back, and the page says so.
 With a script older than 0.3.0, a surface is kept in the browser. A surface
-with an XY pad needs 0.4.0: the app of 0.3.0 saves it back without its axes.
+with an XY pad needs 0.4.0: the app of 0.3.0 saves it back without its axes. An app
+older than the page Arrangement leaves that block out.
 
 The files of the app are read into memory when the script starts, and no
 path from a client reaches the disk. Every answer of the app carries a
@@ -379,7 +391,7 @@ first refusal of each in a minute is a line in Live's log: `host refused:
 <host>`. A native client that reaches the device by a domain name of yours
 needs that name in `allowed_origins`, as `"http://studio.example.org"`.
 
-There is no file until you write one, and every key may be left out: a key
+Save it as UTF-8 (UTF-16 is read too). There is no file until you write one, and every key may be left out: a key
 left out keeps its default. The file is read when the script starts: when Live
 starts, or when you set the LiveOSCQuery row to None and back to LiveOSCQuery.
 What was read is the first `settings:` line in Live's log. A file that is not
@@ -462,7 +474,7 @@ table, and where Live differs from the schema, is in
 | `/tracks/1/name`, `guid`, `guid_from_file`, `volume`, `pan`, `mute`, `solo`, `arm` | the first track, in the schema; `/tracks/1/sends/1/volume`, `/tracks/1/fx/1/params/1`, … below it |
 | `/master/volume`, `/master/pan`, `/master/fx/1/…` | the main track, in the schema |
 | `/live/tempo`, `/live/is_playing`, `/live/metronome`, `/live/loop`, … | the song's properties, read/write where Live allows it |
-| `/live/start_playing`, `/live/stop_playing`, `/live/undo`, `/live/create_midi_track`, `/live/delete_track`, … | Live's functions, written to call them (`ACCESS` 2, no value) |
+| `/live/start_playing`, `/live/stop_playing`, `/live/undo`, `/live/create_midi_track`, `/live/delete_track`, … | Live's functions, written to call them (`ACCESS` 2, no value). One that creates, deletes or edits is one Undo in Live |
 | `/live/tracks/0`, `/live/tracks/1`, … | the tracks, in Live's order |
 | `/live/return_tracks/0`, … | the return tracks |
 | `/live/master_track` | the main track |
@@ -498,6 +510,39 @@ address, never with the tree, and are read only.
 
 ```bash
 curl -s "http://127.0.0.1:7120/live/tracks/0/devices/0/parameters/3/value_text?VALUE"
+```
+
+**The arrangement**: `/live/tracks/0/arrangement` is every clip of a track in the
+arrangement, as a JSON string, `{"clips": [{"name": "Verse", "start_time": 32.0,
+"end_time": 96.0, "color": 3847625, "muted": 0, "is_midi_clip": 1}, ...]}`, in
+beats. The clip at place 2 is the object `/live/tracks/0/arrangement_clips/2`,
+with all its properties. Read only, by a `GET` of this address, never with the
+tree; a client that listens to it receives the new text about half a second
+after a change. A group, a return and the main track have none. The locators are
+`/live/cue_points/<n>`: `name`, `time`, and `jump`, that goes there, at the launch
+quantization while Live plays. Live numbers them in the order they were made: sort
+them by `time`.
+
+```bash
+curl -s "http://127.0.0.1:7120/live/tracks/0/arrangement?VALUE"
+oscsend 127.0.0.1 7121 /live/cue_points/2/jump
+```
+
+Three functions write it, times in beats: `/live/tracks/0/duplicate_clip_to_arrangement`
+takes the address of a clip, of the Session or not, and a time;
+`/live/tracks/2/create_audio_clip`, on an audio track, the absolute path of a file of the
+computer that runs Live, and a time; `/live/scenes/0/duplicate_to_arrangement` copies a
+scene, and takes nothing, or a time (below 0: after the last clip), then a length (0:
+the longest clip of the scene, in whole bars). Clips that loop are repeated to that
+length. A locator with the scene's name is made at its start; none while Live plays,
+since Live makes one only at the position that plays. The copy is made about a tenth of a
+second after the call, and what is sent next, an edit, an Undo or Play, waits for it. What a copy falls on is replaced, as in
+Live. Between `/live/begin_undo_step` and `/live/end_undo_step`, several are one Undo.
+
+```bash
+oscsend 127.0.0.1 7121 /live/tracks/0/duplicate_clip_to_arrangement sf /live/tracks/0/clip_slots/0/clip 32
+oscsend 127.0.0.1 7121 /live/scenes/0/duplicate_to_arrangement
+oscsend 127.0.0.1 7121 /live/scenes/1/duplicate_to_arrangement ff 64 32
 ```
 
 **The scale**: `/live/scale_intervals` is the scale chosen in Live, as half
@@ -859,7 +904,7 @@ Not published:
   | Scene `fire_as_selected` | no forced legato |
   | Song.View `select_device` | the device is appointed to the control surface |
 
-- Properties whose values have no OSC type here (vectors of strings, routing objects), and functions with arguments of several types, such as Song `move_device` (a device, a target, an index) and Track `duplicate_clip_to_arrangement` (a clip, a time) (counted in `tools/live.py stats`, `tree.unpublished`). A reference to another object is published as that object's address (What is exposed).
+- Properties whose values have no OSC type here (vectors of strings, routing objects), and functions with arguments of several types, such as Song `move_device` (a device, a target, an index), but for the two that write the arrangement (counted in `tools/live.py stats`, `tree.unpublished`). A reference to another object is published as that object's address (What is exposed).
 
 A function that takes a Live object takes its address, a string: `select_device`
 under `/live/view`, `duplicate_clip_to` on a clip slot, `delete_clip` on a
@@ -887,10 +932,12 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.4.0 was released on 2026-12-28: what one client moves reaches
-the others about 50 times a second instead of 2 to 6, the app has a macro and
-an XY pad and changes page at once, and TouchDesigner has its component. 0.3.0,
-on 2026-12-27, serves an app for a tablet or a phone, under `/app/`, with its
+LiveOSCQuery 0.5.0 was released on 2026-12-30: the arrangement, read and
+written, and its page in the app; one Undo takes back what a client creates or
+deletes; the device is found on a card with two addresses. 0.4.1, on 2026-12-28, opens the app at `myliveset.local`. 0.4.0, the
+same day: what one client moves reaches the others about 50 times a second
+instead of 2 to 6, the app has a macro and an XY pad and changes page at once,
+and TouchDesigner has its component. 0.3.0, on 2026-12-27, serves an app for a tablet or a phone, under `/app/`, with its
 surfaces kept in the set, and publishes the scale chosen in Live. 0.2.0 was released on 2026-12-25: it adds LISTEN over UDP for
 clients with no WebSocket, a MIDI clip's notes, the selection as addresses, a
 parameter's text, Live objects given as arguments by their address
@@ -930,6 +977,14 @@ says in one line that Live 12.0 is too old.
 - With 0.4.1, in Live on macOS: `myliveset.local` opens the app, from the same
   computer and from a phone, comes back when the script is chosen
   again, and port 80 is free once Live is closed.
+- With 0.5.0, in Live on macOS: what a client creates, deletes or duplicates is
+  taken back by one Undo, for ten of Live's functions, and playing or launching
+  adds nothing to the undo history. The page Arrangement: locators, ruler, loop,
+  zoom, Back, a clip opened in Live and in Steps. A scene copied into the
+  arrangement 60 times, all the scenes 40 times, and 20 times with a group in the
+  set: clips, locators and position right, and one Undo for each, every time. With
+  500 clips and the page open while Live plays, 1.8 ms of work a tick instead of
+  0.1, and Live's CPU the same.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and
@@ -945,7 +1000,7 @@ says in one line that Live 12.0 is too old.
 **What it is tested on**: Ableton Live 12.4.16 on macOS 15.7.7 (Apple M1
 Max), with the bundled Python client, the OSCQuery Inspector and Max 9 with
 the `ossia` package; Ableton Live 12.4.17 on Windows, with clients on a Mac
-of the same network. About 450 unit tests run outside Live, against a
+of the same network. About 490 unit tests run outside Live, against a
 stand-in for it. The figures of [Performance](#performance) were measured
 in Live.
 
@@ -954,8 +1009,10 @@ in Live.
 - Windows: not yet checked there: a value changed in Live received by a client
   over the WebSocket, `settings.json`, the OSCQuery Inspector connected
   to a Live on Windows
-  ([docs/checks/windows.md](docs/checks/windows.md)), the app of 0.3.0, and
-  0.4.0. Linux has no Live.
+  ([docs/checks/windows.md](docs/checks/windows.md)), the app, and what is
+  new since 0.4.0. Linux has no Live.
+- In the app, the arrangement moved and zoomed with fingers, in Live: tried in a
+  browser's emulation only.
 - The app on a tablet for 30 minutes without a break: not tried.
 - The short name of 0.4.1, `myliveset.local`: not tried with Live on Windows, nor
   with two computers on one network (in a test on one machine, the second name is

@@ -50,7 +50,7 @@ value to the address; "listen" is `LISTEN` or `/oscquery/listen`.
 | `/live/song/get/num_tracks`, `num_scenes` | the number of children of `GET /live/tracks`, `GET /live/scenes` |
 | `/live/song/get/track_names [min max]` | `GET /live/tracks`: each track's name is the `DESCRIPTION` of its container, and `/live/tracks/<t>/name` |
 | `/live/song/get/track_data <min> <max> track.name clip.name …` | `GET /live/tracks`, or `GET /live`: the subtree as one JSON document, values included |
-| `/live/song/get/cue_points`, `/live/song/cue_point/jump <index>`, `/live/song/cue_point/set/name` | `/live/cue_points/<n>/name`, `time`, `jump`: not proven, the table of Live's objects was built from a set without cue points |
+| `/live/song/get/cue_points`, `/live/song/cue_point/jump <index>`, `/live/song/cue_point/set/name` | `/live/cue_points/<n>/name`, `time`, `jump`, numbered in the order they were made |
 | `/live/song/cue_point/jump <name>` | none: by index only |
 | `/live/song/cue_point/add_or_delete` | `/live/set_or_delete_cue` |
 | `/live/song/start_listen/beat`, replies on each beat | none: listen to `/live/current_song_time`, which changes many times a beat |
@@ -77,7 +77,7 @@ value to the address; "listen" is `LISTEN` or `/oscquery/listen`.
 | `/live/track/get/available_input_routing_types`, `…_channels`, output likewise | not published: lists of strings or of routing objects |
 | `/live/track/stop_all_clips <t>` | `/live/tracks/<t>/stop_all_clips` |
 | `/live/track/get/clips/name`, `length`, `color` | `GET /live/tracks/<t>/clip_slots`: every clip's properties |
-| `/live/track/get/arrangement_clips/name`, `length`, `start_time` | `GET /live/tracks/<t>/arrangement_clips` |
+| `/live/track/get/arrangement_clips/name`, `length`, `start_time` | `/live/tracks/<t>/arrangement`: the name, start, end and colour of each, in one JSON string; `GET /live/tracks/<t>/arrangement_clips` for every property |
 | `/live/track/get/num_devices`, `devices/name`, `devices/type`, `devices/class_name` | `GET /live/tracks/<t>/devices`: each device's `name`, `type`, `class_name` |
 
 ### Clip slot

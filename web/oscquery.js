@@ -16,6 +16,7 @@
 export class OSCQuery extends EventTarget {
   #http; #socket; #timer; #closed = false;
   #listeners = new Map();                   // address -> {calls: Set, heard: how many values came on the socket}
+  #sending = null;                          // the last set() that is not sent yet
   #types = new Map();                       // address -> promise of its TYPE, "" if it has none
   #changed = new Set(); #changeTimer;       // the paths whose listeners are to be asked for again
   #reading = 0; #waiting = [];              // HTTP requests under way, and those that wait for one to end
@@ -108,15 +109,26 @@ export class OSCQuery extends EventTarget {
   /**
    * Writes one or several values, with the types the device states. Nothing to
    * give for an address that is only triggered. Resolves to false, with
-   * nothing sent, when the device is not connected.
+   * nothing sent, when the device is not connected. What is written is sent in
+   * the order of the calls: one to an address whose type is not known yet asks
+   * for it, and the next ones wait, half a second at most.
    */
-  async set(address, ...values) {
+  set(address, ...values) {
+    const sending = this.#set(this.#sending, address, values), over = () => { if (this.#sending === sending) this.#sending = null; };
+    this.#sending = sending;
+    sending.then(over, over);
+    return sending;
+  }
+
+  async #set(before, address, values) {
     if (!this.#types.has(address)) {
       const asked = this.#ask(address, "TYPE").then(n => n?.TYPE ?? "");
       this.#types.set(address, asked);
       asked.catch(() => this.#types.delete(address));
     }
-    const message = encode(address, await this.#types.get(address), values);
+    const type = await this.#types.get(address);
+    if (before) await Promise.race([before.catch(() => {}), new Promise(done => setTimeout(done, 500))]);
+    const message = encode(address, type, values);
     if (!this.connected) return false;
     this.#socket.send(message);
     if (!values.length) return true;
