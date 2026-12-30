@@ -23,7 +23,7 @@ The browser is one way in: [the film](https://youtu.be/0WvMTiwXfIM) (1 min 49)
 goes from the install to the phone in the hall. The app in it is 0.3.0, filmed
 on a simulated set.
 
-By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.5.0,
+By Julien Bayle ([Structure Void](https://structure-void.com)). Version 0.5.1,
 macOS and Windows, MIT. Tested in Ableton Live 12.4.16 on macOS and 12.4.17
 on Windows.
 
@@ -124,7 +124,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.5.0
+LiveOSCQuery: LiveOSCQuery 0.5.1
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: app: http://localhost:7120/app/
 LiveOSCQuery: short address: http://myliveset.local
@@ -932,7 +932,9 @@ Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUT
 
 ## Status
 
-LiveOSCQuery 0.5.0 was released on 2026-12-30: the arrangement, read and
+LiveOSCQuery 0.5.1 was released on 2026-12-30, the same day as 0.5.0: a value no
+longer stays wrong after a track moves while a client connects, and a clip that Live
+records into is red in the app. 0.5.0: the arrangement, read and
 written, and its page in the app; one Undo takes back what a client creates or
 deletes; the device is found on a card with two addresses. 0.4.1, on 2026-12-28, opens the app at `myliveset.local`. 0.4.0, the
 same day: what one client moves reaches the others about 50 times a second
@@ -985,6 +987,10 @@ says in one line that Live 12.0 is too old.
   set: clips, locators and position right, and one Undo for each, every time. With
   500 clips and the page open while Live plays, 1.8 ms of work a tick instead of
   0.1, and Live's CPU the same.
+- With 0.5.1, in Live on macOS: a track added, then deleted, while a client
+  connects, 20 times out of 20; a track deleted, and each of the 415 leaves of the
+  one that takes its place read right by its own address; a clip red in the app while
+  Live records into it. A preset recall over UDP again: 4,835 values sent twice, none lost.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and

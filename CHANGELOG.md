@@ -4,15 +4,7 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Added
-
-- An example for TouchDesigner, `examples/touchdesigner/live_on_screen.py`:
-  everything Live tells on one picture, one bar for each value of each track, and
-  the way back: a bar that is dragged, a clip or a part of the song that is clicked
-  moves Live. It follows the set over the WebSocket: a track that comes or goes is
-  drawn at once.
+## [0.5.1] - 2026-12-30
 
 ### Changed
 
