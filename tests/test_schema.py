@@ -535,12 +535,10 @@ class Guid(unittest.TestCase):
 
     def get(self, address):
         """GET <address>?VALUE through the server's HTTP answer, Live's side ticking meanwhile."""
-        class Request:
-            def __init__(self, path):
-                self.path, self.headers = path, {}
+        from test_core_050 import Connection, Request
 
         async def run():
-            answer = asyncio.ensure_future(self.s.server._http(None, Request(f"{address}?VALUE")))
+            answer = asyncio.ensure_future(self.s.server._http(Connection(), Request(f"{address}?VALUE")))
             for _ in range(200):
                 if answer.done():
                     break

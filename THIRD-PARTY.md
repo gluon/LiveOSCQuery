@@ -8,7 +8,7 @@ In the release archive and in the repository, under `vendor/`:
 
 | Folder | What | License | Copyright |
 | :- | :- | :- | :- |
-| `vendor/prism-oscquery` | prism-oscquery 0.6.4 | MIT, `vendor/prism-oscquery/LICENSE` | 2026 CNRS |
+| `vendor/prism-oscquery` | prism-oscquery 0.7.3 | MIT, `vendor/prism-oscquery/LICENSE` | 2026 CNRS |
 | `vendor/websockets` | websockets 17.4 | BSD-3-Clause, `vendor/websockets/LICENSE` | Aymeric Augustin and contributors |
 | `vendor/zeroconf` | zeroconf 0.154.0 | LGPL-2.1-or-later, `vendor/zeroconf/COPYING` | the authors named in `COPYING` |
 | `vendor/ifaddr` | ifaddr 0.2.0 | MIT, `vendor/ifaddr/LICENSE.txt` | 2014 Stefan C. Mueller |

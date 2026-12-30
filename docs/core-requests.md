@@ -105,6 +105,9 @@ What would remove the detour: a client kind of the core whose frames leave
 over UDP to a host and port (`udp_open(client, host, port)`), with the
 commands on the OSC port and an expiry the host chooses.
 
+0.7.0: `udp_open()`, `udp_listen()`, `udp_ignore()`, `udp_close()` and
+`on_datagram()`, the commands and the expiry left to the host. Not used yet.
+
 ## 5. Take a message to a function as a call, every one of them
 
 Added in 0.2.0, against prism-oscquery 0.6.4. The core keeps the last value
@@ -122,3 +125,6 @@ rest of the packet goes to the core's `_receive()` as it came.
 What would remove the detour: a leaf flag, or a kind, "call", whose every
 message the core hands to the host as it arrives, with its arguments
 undecoded against the `TYPE` (`on_call(callback)`).
+
+0.7.0: `add_call()`, `on_call()`, and `Leaf.call` for a host that makes its own
+leaves. Not used yet.

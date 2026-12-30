@@ -616,6 +616,11 @@ class CountingServer(Server):
         if not self.proposal_only:
             texts += [_command("ATTRIBUTES_CHANGED", {"FULL_PATH": p, "DESCRIPTION": d}) for p, d in renamed]
         self._fast = {}
+        if removed or renames or leaves:
+            # the core keeps the JSON of a leaf asked for by its address, and since 0.7.0 no longer looks
+            # whether the leaf is the same: the next track may be at this address now
+            self._json.clear()
+            self._json_values.clear()
         if removed or renames or leaves or descriptions:
             # etag() names the state of the tree through it: a reader holding an older tree
             # must not be answered 304. frame_values() and applied() raise it for the values
@@ -665,7 +670,9 @@ class LiveServer(OscQueryServer):
     """
 
     def __init__(self, name, to_live, allowed_origins=(), app=None, **options):
-        super().__init__(name, **options)
+        # "*": the core has a rule of its own for web pages since 0.7.0, and it does not know the origins of
+        # settings.json. This server's comes first, for every request, and is the narrower one (_checked())
+        super().__init__(name, allowed_origins=("*",), **options)
         self.to_live = to_live
         self.app = app              # webapp.Files, or None: the app is not served
         self.short_url = None       # http://myliveset.local, once announced (app/shortname.py)
@@ -691,7 +698,7 @@ class LiveServer(OscQueryServer):
         self.tree_times = collections.deque(maxlen=SAMPLES)    # (leaves added, seconds) per batch
         self._udp_subs = {}         # (host, port) -> {address: when it expires}, subscribed over UDP
         self._udp_clients = {}      # udp_client() -> (host, port)
-        self._udp_out = None        # the socket the values subscribed over UDP leave from
+        self._udp_from = None        # the socket the values subscribed over UDP leave from
         self._udp_check = 0.0       # when expiries are looked at next
         self._udp_said = {}         # what was logged about UDP -> when, once per REFUSAL_EVERY
         self.stats = dict.fromkeys(("forwarded", "calls", "stale", "corrections", "reads", "read_timeouts",
@@ -825,7 +832,7 @@ class LiveServer(OscQueryServer):
             elif isinstance(a, Pulse):
                 self._called(a.address)             # a Live function, not a parameter that fires
             elif isinstance(a, SendBinary) and a.client in self._udp_clients:
-                self._send_udp(a.client, a.data)
+                self._send_subscribed(a.client, a.data)
             else:
                 super()._do([a])
 
@@ -972,8 +979,8 @@ class LiveServer(OscQueryServer):
         reading: from the OSC port, one client that closes would end every
         write over UDP. Nothing reads this one."""
         await super()._open()
-        self._udp_out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._udp_out.bind((self._udp.get_extra_info("sockname")[0], 0))
+        self._udp_from = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self._udp_from.bind((self._udp.get_extra_info("sockname")[0], 0))
 
     def _datagram(self, data, peer):
         """A datagram on the OSC port. /oscquery/listen and /oscquery/ignore
@@ -995,7 +1002,7 @@ class LiveServer(OscQueryServer):
         rest = []
         for m in messages:
             if m.address in (UDP_LISTEN, UDP_IGNORE):
-                self._udp_command(m, peer)
+                self._udp_asked(m, peer)
             elif m.address.startswith("/oscquery/"):
                 self._udp_say(("unknown", m.address), f"UDP {m.address} from {peer[0]} ignored: "
                               f"{UDP_LISTEN} and {UDP_IGNORE} are the commands")
@@ -1005,7 +1012,7 @@ class LiveServer(OscQueryServer):
             return None
         return rest[0] if len(rest) == 1 else encode_bundle(rest)
 
-    def _udp_command(self, message, peer):
+    def _udp_asked(self, message, peer):
         host, args = peer[0], message.args
         port = _port(args[1]) if len(args) == 2 else peer[1] if len(args) == 1 else None
         if not args or not isinstance(args[0], str) or port is None:
@@ -1109,7 +1116,7 @@ class LiveServer(OscQueryServer):
             else:
                 self._udp_drop(key)
 
-    def _send_udp(self, client, data):
+    def _send_subscribed(self, client, data):
         """What the core sends a destination subscribed over UDP: one message a
         datagram, never a bundle, which many simple OSC receivers do not read;
         a value longer than UDP_MAX left out and said."""
@@ -1124,7 +1131,7 @@ class LiveServer(OscQueryServer):
             try:
                 for left in range(UDP_REFUSALS, -1, -1):
                     try:
-                        self._udp_out.sendto(packet, (host, port))
+                        self._udp_from.sendto(packet, (host, port))
                         break
                     except ConnectionResetError:    # Windows: an earlier send, to a closed port; this one did not go
                         if not left:
@@ -1442,6 +1449,6 @@ class LiveServer(OscQueryServer):
         for future in list(self._waiting):      # Live's thread is closing this server: it will not answer
             if not future.done():
                 future.set_result({})
-        if self._udp_out is not None:
-            self._udp_out.close()
+        if self._udp_from is not None:
+            self._udp_from.close()
         await super()._shutdown()
