@@ -114,3 +114,17 @@ def test_a_leaf_kept_elsewhere_survives_the_release():
     kept = doc["CONTENTS"]["c1"]["CONTENTS"]["l3"]
     list(jsonparts.release(doc))
     assert kept == {"FULL_PATH": "/c1/l3", "TYPE": "f", "VALUE": [0.5]}
+
+
+def test_loads_stops_between_two_nodes_and_says_so():
+    # what it had decoded is emptied, at every depth, not left to one long chain of deallocations
+    text = json.dumps({"CONTENTS": {"g": {"CONTENTS": {str(i): {"VALUE": [i]} for i in range(100)}}}})
+    asked = []
+
+    def stopped():
+        asked.append(1)
+        return len(asked) > 50
+    with pytest.raises(jsonparts.Stopped):
+        jsonparts.loads(text, stopped)
+    assert len(asked) == 51
+    assert jsonparts.loads(text, lambda: False) == json.loads(text)

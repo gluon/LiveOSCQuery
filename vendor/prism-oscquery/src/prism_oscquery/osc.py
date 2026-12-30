@@ -177,6 +177,19 @@ def encode_bundle(packets, timetag: int = 1) -> bytes:
     return b"#bundle\0" + struct.pack(">Q", timetag) + body
 
 
+def packets_of(data: bytes) -> list[bytes]:
+    """The packets of a bundle this module encoded, as they are; [data] for
+    a message."""
+    if not data.startswith(b"#bundle\0"):
+        return [data]
+    out, pos = [], BUNDLE_HEADER
+    while pos < len(data):
+        size = struct.unpack_from(">i", data, pos)[0]
+        out.append(data[pos + 4:pos + 4 + size])
+        pos += 4 + size
+    return out
+
+
 BUNDLE_HEADER = 16          # "#bundle\0" and the time tag
 UDP_LIMIT = 1400            # stays under a usual Ethernet MTU
 

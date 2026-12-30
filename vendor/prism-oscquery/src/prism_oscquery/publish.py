@@ -60,7 +60,8 @@ class ParDesc:
     readonly: bool = False
     menu: tuple | None = None
     address: str | None = None      # set by a host that chooses it; otherwise /<page>/<name>
-    writeonly: bool = False         # ACCESS 2: written by clients, never read (a function of the host)
+    writeonly: bool = False         # ACCESS 2: written by clients, never read
+    typetags: str = ""              # style Call only: the TYPE published, an impulse when empty
 
 
 @dataclass(frozen=True)
@@ -68,9 +69,10 @@ class Leaf:
     address: str
     page: str               # TouchDesigner page name
     name: str               # TouchDesigner tuplet name
-    kind: str               # Float, Int, Toggle, Menu, Str, Pulse, Momentary, RGB, RGBA
+    kind: str               # Float, Int, Toggle, Menu, Str, Pulse, Momentary, RGB, RGBA, Call
     spec: ParSpec           # typetags, range and clip modes, for bounding
     description: str
+    call: bool = False      # a function of the host: every message to it is a call, whatever its arguments (0.7.0)
 
     @property
     def size(self) -> int:
@@ -135,6 +137,11 @@ def _component(seq: tuple, i: int, default):
 
 def leaf_of(par: ParDesc) -> Leaf | Unpublished:
     style, size = par.style, par.size
+    if style == "Call":
+        address = par.address or address_of(par.page, par.name)
+        spec = ParSpec(address, style, 1, par.typetags or "I", (), (), None, False, False, segment(par.page), (),
+                       ACCESS_SET)
+        return Leaf(address, par.page, par.name, style, spec, par.label or par.name, True)
     if style in FLOAT_STYLES or style == "Int":
         kind = "Int" if style == "Int" else "Float"
     elif style == "RGBA" and size in COMPONENT_COLOR_UNITS:

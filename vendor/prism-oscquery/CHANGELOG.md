@@ -12,6 +12,161 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-30
+
+A leaf that a device publishes while a client connects reaches that client.
+
+### Fixed
+
+- Client: what a device publishes, removes or renames after the client read its
+  tree and before the WebSocket is open was announced to nobody: the client
+  stayed without that leaf, or with one that was gone, until it connected
+  again. It now reads the tree once more, when it is connected and its `LISTEN`
+  have gone. At least since 0.5.2. A device that answers `ETag` and did not
+  change answers 304; another sends its tree a second time. A tree that differs
+  by its values alone rebuilds nothing and calls no `on_tree()`.
+- Client: a tree change announced while the whole tree is read (`refresh()` of
+  the core, more than 4,096 changes in one tick, the reading above) is no
+  longer undone by that tree when it is older: the changes received meanwhile
+  are applied again over it.
+
+### Changed
+
+- Core: a host may give `SAME_LEAVES` to `Session.on_fetch()` for the tree read
+  again, when `Session.confirming()` says it is that one and `same_leaves()`
+  found the leaves unchanged. A host that does not gives the document as before.
+
+## [0.7.2] - 2026-12-30
+
+`OscQueryClient.close()` is no longer held by a reading of the device.
+
+### Fixed
+
+- Client: `close()` ends a reading whose reply is arriving. `http.client`
+  forgets the socket of a `Connection: close` reply once its headers came, and
+  `close()` then found nothing to end: it waited for the whole body, and facing
+  a device that sends slowly it returned after 5 s with its thread still
+  running. It happened on every system; on Windows it made `close()` just after
+  `ignore()` of a large tree slow on some runs.
+- Client: `close()` stops the decoding of a tree under way, between two nodes,
+  and what was read is no longer applied to a client that closes.
+
+## [0.7.1] - 2026-12-29
+
+`OscQueryClient.call()` calls a function of a device, and every call leaves.
+`set()` writes a parameter, as before.
+
+### Added
+
+- Client: `call(address, *args)` calls a function of the device, a leaf of
+  `ACCESS` 2 without `VALUE`. Every call leaves, in the order made, two alike and
+  several in one tick included, whatever the types of its arguments, a mix such
+  as `fis` too. `set()` on a function sends the last value of a tick, not its own
+  last write again, and nothing for a mix: it is unchanged, since a parameter
+  published with `writeonly=True` reads the same in the tree. For a host of the
+  core: `Session.call()`, `Session.is_function()`, `Leaf.function` and
+  `Leaf.has_value`.
+- Client: the first `set()` of an address of `ACCESS` 2 without `VALUE` is said
+  in the log, once per address, with the name of `call()`.
+
+### Fixed
+
+- Client: the same message sent again and again to a device that never sends it
+  back (a pulse, a call) left the time of each in memory until the connection
+  ended.
+
+## [0.7.0] - 2026-12-27
+
+A web page of another site no longer reads the tree or writes the parameters of
+`OscQueryServer`; functions of the host, and values over UDP to a program
+without WebSocket. The TouchDesigner component `prism_oscquery_server` has a web
+server of its own: this version does not protect it.
+
+### Added
+
+- Server: `add_call(address, typetags="", description="")` publishes a function
+  of the host, and `on_call(callback)` gets a `Call(address, args, client,
+  arrived)` for every message to it, in the order received, with the arguments
+  sent whatever the `TYPE` published. A write-only parameter gives the host the
+  last message of a tick only, and refuses other types: of four calls in one
+  bundle, one was handed over. Past 4,096 calls waiting for a tick, they are
+  counted (`stats["dropped"]`) and dropped, as pulses are. For a host of the
+  core: `Leaf.call`, and the `Called` action of `Server.flush_in()`.
+- Server: values sent over UDP to a program that has no WebSocket.
+  `udp_open(host, port)` returns a client, `udp_listen(client, address)`,
+  `udp_ignore(client, address)` and `udp_close(client)` say what it gets: the
+  value held, then every change, one message a datagram, never a bundle, from a
+  socket of its own. It counts among the listeners (`on_listen()`, `?PEERS`,
+  with its `OSC_PORT`), follows `rename()`, gets no ping, and its silence does
+  not close it: the host does. A value longer than 9,216 bytes is not sent, and
+  is logged once. The core: `Server.ws_open(osc_port=)`.
+- Server: `on_datagram(callback)`, the datagrams of the OSC port before they
+  are read: the host may take one, or a part of a bundle. This package reads no
+  command there: a subscription asked over UDP is not in the proposal.
+- Server: `set(..., bound=False)` and `applied(write, ..., bound=False)`
+  publish the value the host really holds, outside the range it declared: a
+  parameter at -1 on a range of 0 to 1 was published at 0, and the clients
+  showed a value the host did not have. Its type and count are still checked,
+  an int rounded, NaN, the infinities and a float beyond 32 bits refused. The
+  default bounds as before, and so is every write of a client.
+- Server: `OscQueryServer(allowed_origins=)`, the origins of the web pages
+  answered besides those of this machine and of its local network; `"*"` for
+  every page, as before. `prism_oscquery.weborigin` holds the rule without a
+  socket, for a host with its own web server.
+
+### Changed
+
+- Core: a reading of the tree no longer keeps the `Leaf` each JSON was written
+  from. For a host whose `Server.leaves` makes its `Leaf` on demand
+  (`reindex()`), the first reading left one object per leaf again: on 200,000
+  leaves, 410,395 objects for the garbage collector and full collections of
+  61 ms; 10,394 objects and 8 ms now. A host that replaces a leaf in `Server.leaves`
+  itself must say so with `reindex(added=[address])`, as documented since
+  0.6.0: without it, the JSON kept is served, where 0.6 noticed another `Leaf`.
+
+### Fixed
+
+- Server: any page of any site, open in a browser of this machine or of its
+  network, could read the tree and write the parameters: a browser lets it open
+  a WebSocket to `127.0.0.1`, and nothing looked at its `Origin`. Such a request
+  is now answered 403, over HTTP and over the WebSocket, with one line in the
+  log. Pages of this machine and of the local network, and pages of applications,
+  are answered as before. So is a program that is not a browser, unless the
+  `Host` it asks for over HTTP is a name of the Internet other than this
+  machine's; the machine's short name is taken under any domain, but not from a
+  browser, as a site can guess it. A page whose origin is
+  `null` still reads over HTTP and no longer opens a WebSocket;
+  `allowed_origins=["null"]` opens it. A host that answers `Origin` itself in a
+  subclass of `OscQueryServer` must give its own list to `allowed_origins`.
+  `tests/test_web_origin.py`.
+- Client, Windows: `close()` while the device had not answered an HTTP reading
+  held the host for as long as the reading waits, 4.7 s measured with a device
+  that never answers; there, `shutdown()` does not wake a thread that waits on
+  a socket. It returns at once now, as on macOS and Linux.
+- Client, Windows: a client closed stayed in memory until a full collection of
+  Python's garbage collector, held by its own UDP socket: 60 clients opened and
+  closed, 60 still there.
+- Server: `set()` of a float beyond 32 bits (1e300) on a leaf nothing bounds
+  went to the encoder at the tick, which raised: the other values set in that
+  tick reached no client. It is now a `ValueError` of `set()`, `applied()` and
+  `add_*()`, as NaN is; on a leaf that `CLIPMODE` bounds, the bound is
+  published as before. A host of the core that gives one to `frame_values()`,
+  `update()`, `change()` or `applied()` has it ignored and counted
+  (`stats["host_ignored"]`), as an int beyond 32 bits is.
+- Server: a value read by the host before a write, `set(after=)`, was dropped
+  only until that write was applied: arriving after `applied()`, it put the
+  value from before the write back, on the host's side and on every client. So
+  did an older `applied()` that came after a newer one. The number of the last
+  write of each address is now kept.
+- Server: with `on_write(defer=True)`, a client that wrote outside the `RANGE`
+  of a leaf `CLIPMODE` bounds was never told the bound: `applied()` compared
+  what the host holds with the value already bounded, found them equal and
+  answered nothing, and the client kept showing what it had asked (proposal,
+  l. 149). The writer now gets the value held, whether it listens or not, as
+  it does without `defer`. `OscQueryServer.applied(write, ...)` needs nothing
+  more; a host of the core gives `Server.applied(..., as_written=)` the
+  `as_written` of its `Written` (`True` by default, as before).
+
 ## [0.6.4] - 2026-12-23
 
 A burst of values written over UDP is kept while the server's thread is busy, up

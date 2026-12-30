@@ -35,6 +35,7 @@ import contextlib
 import gc
 import http.client
 import socket
+import sys
 import threading
 import time
 from urllib.parse import urlsplit
@@ -45,8 +46,8 @@ from websockets.exceptions import ConnectionClosed
 from .. import jsonparts
 from ..names import NameTable
 from ..protocol import http_url, ws_url
-from ..session import (NOT_MODIFIED, CloseWs, Fetch, Log, OpenWs, Pulsed, Rebuild, SendBinary, SendText, SendUdp,
-                       Session, SetValues, Status)
+from ..session import (NOT_MODIFIED, SAME_LEAVES, CloseWs, Fetch, Log, OpenWs, Pulsed, Rebuild, SendBinary, SendText, SendUdp,
+                       Session, SetValues, Status, same_leaves)
 from ..values import clamp
 from . import discovery as discovery_mod
 from .host import RATE, Closed, Host, Outgoing, closed, flat, log, zeroconf_installed  # noqa: F401
@@ -91,11 +92,13 @@ def collector_paused():
                 gc.enable()
 
 
-def _decoded(body):
+def _decoded(body, stopped=None):
     """The JSON of a reading, decoded a node at a time; as it is when it is not
-    JSON, so that the session says why."""
+    JSON, so that the session says why; None once stopped() is true."""
     try:
-        return jsonparts.loads(body)
+        return jsonparts.loads(body, stopped)
+    except jsonparts.Stopped:
+        return None
     except ValueError:
         return body
 
@@ -122,33 +125,38 @@ def http_get(host: str, port: int, target: str, timeout: float, progress=None) -
 
 
 class OpenConnections:
-    """The HTTP connections under way, from the threads that read them;
-    close() ends them at once, and refuses any new one."""
+    """The sockets of the HTTP connections under way, from the threads that
+    read them; close() ends them at once, and refuses any new one. The sockets
+    and not the HTTPConnections: http.client forgets its socket as soon as the
+    headers of a "Connection: close" reply came, its body still to be read."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._open = set()
         self.closed = False
 
-    def add(self, connection) -> bool:
+    def add(self, sock) -> bool:
         with self._lock:
             if not self.closed:
-                self._open.add(connection)
+                self._open.add(sock)
             return not self.closed
 
-    def discard(self, connection) -> None:
+    def discard(self, sock) -> None:
         with self._lock:
-            self._open.discard(connection)
+            self._open.discard(sock)
 
     def close(self) -> None:
         with self._lock:
             self.closed = True
-            connections = list(self._open)
-        for c in connections:
-            sock = c.sock
-            if sock is not None:
+            sockets = list(self._open)
+        for sock in sockets:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)     # the read under way returns now
+            except OSError:
+                pass
+            if sys.platform == "win32":     # there it goes on waiting until the socket itself is closed
                 try:
-                    sock.shutdown(socket.SHUT_RDWR)     # the read under way returns now
+                    socket.close(sock.detach())
                 except OSError:
                     pass
 
@@ -159,15 +167,17 @@ def http_fetch(host: str, port: int, target: str, timeout: float, progress=None,
     replies. progress(), if given, is called when the headers come, as the body
     arrives, at most every PROGRESS_EVERY seconds, and when the body is read;
     timeout bounds each wait for bytes, not the whole.
-    `opened`, an OpenConnections, holds the connection while it is read, so
-    that closing it ends the reading."""
-    connection = http.client.HTTPConnection(host, port, timeout=timeout)
-    if opened is not None and not opened.add(connection):
+    `opened`, an OpenConnections, holds the socket while it is read, so that
+    closing it ends the reading; a connection being opened is not in it yet."""
+    if opened is not None and opened.closed:
         return False, "closed", None
+    connection = http.client.HTTPConnection(host, port, timeout=timeout)
+    sock = None
     try:
         if opened is not None:
             connection.connect()
-            if opened.closed:
+            sock = connection.sock
+            if not opened.add(sock):
                 return False, "closed", None
         connection.request("GET", target, headers={"If-None-Match": etag} if etag else {})
         response = connection.getresponse()
@@ -195,7 +205,7 @@ def http_fetch(host: str, port: int, target: str, timeout: float, progress=None,
         return False, str(e) or type(e).__name__, None
     finally:
         if opened is not None:
-            opened.discard(connection)
+            opened.discard(sock)
         connection.close()
 
 
@@ -232,6 +242,7 @@ class OscQueryClient(Host):
         self.udp_port = None
         self._values = {}
         self._parameters = {}
+        self._call_said = set()             # functions set() was used on: call() was named once for each
         self._connected = threading.Event()
         self._tree, self._status = [], []
         self._ws = None                     # Outgoing, while the WebSocket is open
@@ -261,9 +272,18 @@ class OscQueryClient(Host):
         return self._values.get(address)
 
     def set(self, address, *values) -> None:
-        """Write a value, from any thread. What the device refuses is logged."""
+        """Write a value, from any thread. What the device refuses is logged.
+        A parameter, whatever the leaf: the last value of a tick leaves, and
+        not the client's own last write again. For a function, call()."""
         values = flat(values)
         self._ops.put(lambda: self._set_local(address, values))
+
+    def call(self, address, *args) -> None:
+        """Call a function of the device (ACCESS 2, no VALUE), from any
+        thread: every call leaves, in order, two alike and several in one tick
+        included. An address that is no function is refused, and logged."""
+        args = flat(args)
+        self._ops.put(lambda: self._do(self.session.call(address, args)))
 
     def listen(self, *addresses) -> None:
         """Receive the values of these addresses too, from any thread."""
@@ -294,6 +314,10 @@ class OscQueryClient(Host):
         self._do(self.session.flush_out(now, len(self._ws.items) if self._ws is not None else 0))
 
     def _set_local(self, address, values) -> None:
+        if address not in self._call_said and self.session.is_function(address):
+            self._call_said.add(address)
+            log.info("%s: ACCESS 2 without VALUE, a function or a write-only parameter: set() sends the last value of "
+                     "a tick; if it is a function, call() sends every call (said once for this address)", address)
         actions = self.session.user_change(address, list(values))
         # the session answers a write it does not take (read-only, not one of a menu's names, no such
         # parameter) with the line to log, and nothing else: get() keeps the value of the device
@@ -396,6 +420,7 @@ class OscQueryClient(Host):
             self._discovery.close()
         if self._udp is not None:
             self._udp.close()
+            self._udp = None                # its transport holds this client, for good on Windows: a cycle
         task = self._ws_task
         if task is not None:
             await asyncio.wait([task], timeout=2.0)
@@ -420,24 +445,30 @@ class OscQueryClient(Host):
             ok, body, tag = await loop.run_in_executor(
                 None, lambda: http_fetch(prefer_ipv4(a.host, a.port), a.port, target, self.session.timeout,
                                          progress, a.etag, opened))
+        doc = None
         with collector_paused() if ok and isinstance(body, str) and a.purpose in DOCUMENTS \
                 else contextlib.nullcontext():
             if ok and isinstance(body, str) and a.purpose in DOCUMENTS:
                 # decoding is the host's work, not the device's silence: the step waits for it
                 held = self.session.hold(time.monotonic(), a.attempt)
                 try:
-                    body = await loop.run_in_executor(None, _decoded, body)
+                    doc = body = await loop.run_in_executor(None, _decoded, body, lambda: opened.closed)
                 finally:
                     self.session.release(held, time.monotonic())
-            actions = self.session.on_fetch(a.purpose, ok, body, time.monotonic(), a.path or "/", a.attempt, tag)
-            # applying the reply took the host its own time
-            self.session.progress(time.monotonic(), a.attempt)
-            self._do(actions)
+            if a.purpose == "tree" and isinstance(doc, dict) and self.session.confirming(a.attempt) \
+                    and await self._same(doc, opened):
+                body = SAME_LEAVES
+            actions = []
+            if not opened.closed:               # else the client left meanwhile: nothing to apply
+                actions = self.session.on_fetch(a.purpose, ok, body, time.monotonic(), a.path or "/", a.attempt, tag)
+                # applying the reply took the host its own time
+                self.session.progress(time.monotonic(), a.attempt)
+                self._do(actions)
             # freed before the collector runs again, which would otherwise walk all of it
-            if isinstance(body, dict):
+            if isinstance(doc, dict):
                 # freed a node at a time, the loop running between two batches: dropped at once, the
                 # document of a large tree would be one chain of deallocations with the GIL held
-                for _ in jsonparts.release(body):
+                for _ in jsonparts.release(doc):
                     await asyncio.sleep(0)
             for rows in [a.rows for a in actions if isinstance(a, Rebuild)]:
                 # the table of names a Rebuild carries, one tuple per leaf, unused here: 21 ms at once
@@ -445,6 +476,19 @@ class OscQueryClient(Host):
                 while rows:
                     del rows[-jsonparts.RELEASE_BATCH:]
                     await asyncio.sleep(0)
+
+    async def _same(self, doc, opened) -> bool:
+        """Whether a tree read again has the leaves of the one held, compared
+        while the loop runs. On a thread, the comparison and the frames sent
+        meanwhile waited for each other: 0.7 s without a tick, 100,000 leaves."""
+        steps = same_leaves(doc, self.session.tree)
+        while not opened.closed:
+            try:
+                next(steps)
+            except StopIteration as found:
+                return found.value
+            await asyncio.sleep(0)
+        return False
 
     def _open_ws(self, host, port) -> None:
         self._close_ws()

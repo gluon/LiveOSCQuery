@@ -191,9 +191,9 @@ def ws_device():
 def slow_decoding(monkeypatch, seconds):
     decoded = net_client._decoded
 
-    def slow(body):
+    def slow(body, *stopped):
         time.sleep(seconds)
-        return decoded(body)
+        return decoded(body, *stopped)
     monkeypatch.setattr(net_client, "_decoded", slow)
 
 

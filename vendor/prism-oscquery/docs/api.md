@@ -1,6 +1,6 @@
 # API reference
 
-Version 0.6.0, unreleased. Two layers:
+Version 0.7.3, 2026-12-30. Two layers:
 
 - `prism_oscquery.net`: `OscQueryServer` and `OscQueryClient`, on real sockets.
   This is the API for a Python program.
@@ -19,7 +19,8 @@ from any thread, callbacks on the object's thread. See the README, How it runs.
 
 ```python
 OscQueryServer(name, http_port=7110, osc_port=7111, listen="", announce=True, interface="", rate=60.0,
-               http_idle_timeout=30.0, proposal_only=False, udp_receive_buffer=8388608)
+               http_idle_timeout=30.0, proposal_only=False, udp_receive_buffer=8388608,
+               allowed_origins=())
 ```
 
 A device that publishes parameters over OSCQuery.
@@ -36,6 +37,30 @@ A device that publishes parameters over OSCQuery.
 | `http_idle_timeout` | 30.0 | seconds an HTTP reply waits for a reader that takes nothing, then is cut; a reply takes as long as its reader needs otherwise (0.5.0). A connection must still send its request, and a WebSocket open, within 10 s |
 | `proposal_only` | `False` | speak the OSCQuery proposal and nothing else (0.5.0): `HOST_INFO` declares no extension outside it, the server sends none (no `ATTRIBUTES_CHANGED`: what it said goes into the `PATH_CHANGED`) and serves none (`?PEERS` and `?PRISM_CONNECTIONS` are 400; `CLIENT_NAME`, `PRISM_NAME` and `START_OSC_STREAMING` are ignored). `False` is the behaviour of 0.4.0 |
 | `udp_receive_buffer` | 8388608 | bytes of datagrams the system keeps while the server's thread is busy (0.6.4); past them it drops the next ones and tells nobody. 0 leaves the system's default. The default is the most macOS gives without a change of `kern.ipc.maxsockbuf`: about 43,000 values of one float, against 4,100 with the system's own. A system that gives less is logged at level INFO; on Linux, `net.core.rmem_max` is the limit: 212,992 as installed, which keeps about 440 such values (220 without this option), so a burst of thousands needs it raised. Windows gives what is asked. The memory is taken only by datagrams that wait |
+| `allowed_origins` | `()` | the origins of the web pages answered besides those of this machine and of its local network (0.7.0): `"http://example.org:8080"`, `"null"` for a page opened from a file, `"*"` for every page, as before 0.7.0. `ValueError` for anything else |
+
+A browser lets the page of any site open a WebSocket to `127.0.0.1` or to an
+address of the local network, and what comes on it is written (0.7.0). A request
+is therefore answered 403, over HTTP as over the WebSocket, when its `Origin` is
+that of another site. Answered: a program that is not a browser, which sends no
+`Origin`; a page served from this machine, from a private or link-local address,
+from a name in `.local`, `.internal` or `.home.arpa` or without a dot, or from
+the address the request reached; the page of an application (`file://`,
+`app://`). A page whose origin is `null`, opened from a file in most browsers but
+also a frame any site can make, reads over HTTP and opens no WebSocket. Over
+HTTP, a `Host` that is a name of the Internet is refused, unless it is this
+machine's: a site whose name was made to lead here sends no `Origin` when it
+reads. This machine's short name under any other domain is answered to a
+program and refused to a browser, as a site can guess it; a browser is told by
+its `Accept-Language`, or by a `User-Agent` that starts with `Mozilla/`. A
+program that sends either is taken for one: it reaches the server by its
+address, its name in `.local`, or an origin of `allowed_origins`. Each page
+refused gets one line in the log. The rule,
+without a socket, for a host with its own web server:
+`prism_oscquery.weborigin.WebOrigins(allowed, machine).refused(origins, hosts,
+websocket, reached, browser)`, with `browser` from
+`weborigin.from_browser(accept_languages, user_agents)`; without it the request
+is taken for a browser's.
 
 A reading of the tree carries an `ETag`; a request whose `If-None-Match` is the
 tree's current one is answered 304, without the tree (0.5.0). The tree is
@@ -76,6 +101,7 @@ path common to all the tick changed (0.5.0).
 | `add_rgb(address, value=(0.0, 0.0, 0.0), readonly=False, description="")` | | `fff`, `EXTENDED_TYPE` `color.rgb.r`, `.g`, `.b` |
 | `add_rgba(address, value=(0.0, 0.0, 0.0, 1.0), readonly=False, description="")` | | `ffff`, `EXTENDED_TYPE` `color.rgb.r`, `.g`, `.b`, `.a` |
 | `add_pulse(address, description="")` | | `I`, an impulse without value |
+| `add_call(address, typetags="", description="")` | | a function (0.7.0): `ACCESS` 2, no `VALUE`, and `typetags` (`i`, `f`, `s`, `T`, `F`, `N`, `I`) as its `TYPE`, `I` when empty. Every message to it is a call, given to `on_call()` |
 | `remove(path)` | | a leaf, or a container with every leaf below it (0.5.0): one `PATH_REMOVED` for `path`. `KeyError` for a path that is neither |
 | `rename(old, new)` | | move a leaf or a container, with everything below it, its values and its listeners: one `PATH_RENAMED` with `OLD` and `NEW`; the clients that listened to the old addresses get the values of the new ones without a new `LISTEN` (proposal, l. 165). `KeyError` for an `old` that is not there, `ValueError` for a `new` that is not an OSC address, is taken, or is inside `old` (0.5.0) |
 | `describe(path, text)` | | the `DESCRIPTION` of a container, written before its `CONTENTS`; `KeyError` for a path that is not a container (0.5.0) |
@@ -94,7 +120,7 @@ empty. Every leaf is `CRITICAL`.
 
 | Method | Meaning |
 |---|---|
-| `set(address, *values, after=None)` | set a value, from any thread: `set("/a", 1.0)`, `set("/v", 1.0, 2.0)` or `set("/v", (1.0, 2.0))`. Bounded as `clip` says, an int rounded. `KeyError` for an unknown address, `ValueError` for a value that does not fit (wrong count, a menu name not among the names, a pulse, a write-only leaf; NaN or an infinity, 0.6.0, which a client's write is refused for too). It reaches every client that listens, at the next tick; only the values set since the last tick are compared (0.5.0). `after`: the `number` of the last write the host had applied when it read the value (`on_write(defer=True)`); a value read before a newer write is dropped (0.5.0) |
+| `set(address, *values, after=None, bound=True)` | set a value, from any thread: `set("/a", 1.0)`, `set("/v", 1.0, 2.0)` or `set("/v", (1.0, 2.0))`. Bounded as `clip` says, an int rounded. `KeyError` for an unknown address, `ValueError` for a value that does not fit (wrong count, a menu name not among the names, a pulse, a write-only leaf; NaN or an infinity, 0.6.0, which a client's write is refused for too; a float beyond 32 bits once bounded, 0.7.0). It reaches every client that listens, at the next tick; only the values set since the last tick are compared (0.5.0). `after`: the `number` of the last write the host had applied when it read the value (`on_write(defer=True)`); a value read before a newer write is dropped (0.5.0), also when it comes once that write is applied (0.7.0). `bound=False` (0.7.0): the value the host really holds, published as it is outside the range declared, an int still rounded |
 | `pulse(address)` | fire a pulse; `ValueError` if the address is not one |
 | `get(address)` | the values as a tuple, or `None` for a pulse or an unknown address. A `set()` shows here from the next tick |
 
@@ -103,7 +129,8 @@ empty. Every leaf is `CRITICAL`.
 | Method | Meaning |
 |---|---|
 | `on_write(callback, defer=False)` | `callback(write)`, a `Write`, for each value a client writes (0.5.0). Without `defer`, after the value is applied, as `on_change()`. With `defer=True`, the value is neither applied nor sent: the host applies it when it can, by its own rule, then calls `applied()` |
-| `applied(write, *values)` | the host applied `write` and holds `values`, from any thread: they go to the clients that listen, the writer excepted if it got what it wrote, the writer too if they differ (a bound, a refusal) or if its write crossed a different value the server had just sent it (0.6.0). A write older than the last one handed for its address is dropped: a newer one is on its way (0.5.0) |
+| `applied(write, *values, bound=True)` | the host applied `write` and holds `values`, from any thread: they go to the clients that listen, the writer excepted if it got what it wrote, the writer too if they differ (a bound, a refusal), if `CLIPMODE` bounded what it wrote (0.7.0), or if its write crossed a different value the server had just sent it (0.6.0). `bound` as for `set()` (0.7.0). A write older than the last one handed for its address is dropped: a newer one is on its way (0.5.0) |
+| `on_call(callback)` | `callback(call)`, a `Call`, for each message to a function (`add_call()`), in the order received, at the tick (0.7.0) |
 
 `set()`, `set(after=)` and `applied()` also take a leaf that a host put in the
 core itself (`server.core.leaves`, by `Server.change()` or `Server.reindex()`)
@@ -119,6 +146,45 @@ client sent, `False` when `CLIPMODE` bounded them (0.6.0): a host that applies
 the write later knows the writer is to be told the bound, which `applied()`
 does when it holds the bounded value. The core's `Written` carries the same
 field.
+
+`Call` (`prism_oscquery.net.server.Call`, a dataclass, 0.7.0): `address`;
+`args`, a tuple, as the client sent them: they are not checked against the
+`TYPE` published, the host does it. An impulse carries no value and is left
+out, so a client that fires an impulse calls with `()`; `client` and `arrived`
+as for `Write`. A parameter keeps the last value of a tick; a function gets
+every message, four in one bundle as four calls. Past 4,096 waiting for a tick
+they are dropped, and counted in `server.core.stats["dropped"]`.
+
+### Clients that have UDP only
+
+A program that knows OSC over UDP and nothing else cannot send `LISTEN`. The
+host subscribes it (0.7.0):
+
+```python
+client = server.udp_open("192.0.2.20", 9000)
+server.udp_listen(client, "/filter/cutoff")
+```
+
+| Method | Meaning |
+|---|---|
+| `udp_open(host, port)` | a client the values go to over UDP; returns it, the same for the same destination. `ValueError` for anything but an IPv4 address and a port, `RuntimeError` when the server does not run |
+| `udp_listen(client, address)` | it gets the value held, then every change; again for an address it listens to, the value held once more. `KeyError` for a client that is not open |
+| `udp_ignore(client, address)` | it gets it no more |
+| `udp_close(client)` | it gets nothing more; nothing if it is not open. `close()` closes them all |
+| `on_datagram(callback)` | `callback(data, peer)` for each datagram of the OSC port before it is read, `peer` being `(host, port)`: it returns `None` to leave it, `True` when the host took it, or the bytes to read instead (a bundle without the messages the host took) |
+
+It is sent one message a datagram, never a bundle, which simple receivers do
+not read, and no command of the tree; a value longer than 9,216 bytes is not
+sent, and is logged once. It counts among the listeners: `on_listen()` tells it, `?PEERS`
+shows it with its `IP` and `OSC_PORT`, without `PORT`. `rename()` keeps its
+subscriptions. UDP does not say that a program left: it is never pinged nor
+closed for its silence, the host closes it. The values leave from another port
+than `osc_port`.
+
+This package reads no command on the OSC port: the proposal has none. A host
+that wants some takes them with `on_datagram()`, and answers for them: that
+port has no authentication, so it should send only to the address that asked,
+bound how many destinations it holds, and let them expire.
 
 ### Who follows it
 
@@ -180,11 +246,12 @@ reconnects by itself. Give `host` and `port`, or `device`; anything else is
 |---|---|
 | `wait_connected(timeout=None)` | `True` once connected, `False` after `timeout` seconds |
 | `get(address)` | the last values known, as a tuple, or `None` |
-| `set(address, *values)` | write a value, from any thread, in the same forms as the server's `set()`. Bounded as the device's `CLIPMODE` says; a write to a read-only leaf, or one that does not fit, is refused and logged, and `get()` keeps the device's value (0.6.0); so is NaN or an infinity, never sent (0.6.0). A write equal to the value last known of a leaf the client listens to is not sent; one to a leaf it does not listen to always is (0.6.0): the device may have changed it since |
+| `set(address, *values)` | write a value, from any thread, in the same forms as the server's `set()`. Bounded as the device's `CLIPMODE` says; a write to a read-only leaf, or one that does not fit, is refused and logged, and `get()` keeps the device's value (0.6.0); so is NaN or an infinity, never sent (0.6.0). A write equal to the value last known of a leaf the client listens to is not sent; one to a leaf it does not listen to always is (0.6.0): the device may have changed it since. A parameter, whatever the leaf: for a function of the device, `call()` |
+| `call(address, *args)` | call a function of the device, from any thread (0.7.1): every call leaves, in the order made, two alike and several in one tick included. See [Calling a function](#calling-a-function) |
 | `pulse(address)` | fire a pulse of the device |
 | `listen(*addresses)`, `ignore(*addresses)` | receive the values of these addresses too, or stop, from any thread (0.5.0). `IGNORE` goes in batches, as `LISTEN` (0.5.2) |
 | `after(callback)` | `callback()` on the client's thread once every request made before it from the same thread (`set()`, `pulse()`, `listen()`, `ignore()`) has entered the session: a write is then on its way to the device (0.6.0). What `on_change()` reports before it was applied before those requests and may be older than a write among them; what it reports after comes from a session that holds them. A host that applies values on its own thread drops, for an address it wrote, what came before the mark. Nothing runs once closed |
-| `start()`, `close()`, `with client:` | as for the server. `close()` is not held by what the client still has to send: frames still waiting 0.25 s after it are dropped, and its thread ends, about 0.1 s after the call on this machine, 1.5 s at most in the tests (0.5.2); what the device sends meanwhile is read and dropped, so that its closing frame is not left behind it (0.5.3) |
+| `start()`, `close()`, `with client:` | as for the server. `close()` is not held by what the client still has to send: frames still waiting 0.25 s after it are dropped, and its thread ends, about 0.1 s after the call on this machine, 1.5 s at most in the tests (0.5.2); what the device sends meanwhile is read and dropped, so that its closing frame is not left behind it (0.5.3); a reading over HTTP is ended, its reply under way or not, and so is the decoding of a tree (0.7.2). A connection being opened is not ended: see [Limits](../README.md#limits) |
 
 A host name is reached at its first IPv4 address; an IPv6 address given as such
 stays IPv6 (0.5.0). `LISTEN` goes 1,024 addresses at a time, while fewer than
@@ -198,6 +265,42 @@ without a byte from the device, not 5 s in all (0.5.0). A large tree is
 decoded on a thread of its own, a node at a time, with the garbage collector
 paused meanwhile (0.5.0; README, Limits), and let go a node at a time once
 applied, the client's loop running between two batches (0.6.0).
+
+### Calling a function
+
+A function is a leaf published with `ACCESS` 2 and no `VALUE`, as the server's
+`add_call()` does. Every call of it leaves, in the order made, where a parameter
+sends the last value of a tick, and not its own last write again:
+
+```python
+client.call("/bol/strike", 0.5, 3)
+client.call("/bol/strike", 0.5, 3)      # a second strike
+```
+
+- The arguments take the types of the `TYPE` published: `1` for an `f` leaves as
+  a float. Those beyond it leave as the type of their Python value, since a
+  device may publish only the arguments it needs. Without argument, a function
+  of `TYPE` `I` or `N` gets an impulse.
+- A function of mixed types, such as `fis`, has no equivalent among the
+  parameters: it is not in `parameters`, the log says `skipped`, and it is
+  called all the same.
+- Refused and logged, never sent: an address that is no function (`set()` writes
+  a parameter, `pulse()` fires an impulse of `ACCESS` 3), fewer arguments than
+  the `TYPE` has, a number that is not finite or that its OSC type does not
+  hold. As for `set()`, a `CLIPMODE` bounds an argument.
+- `set()` does not call: it writes a parameter, whatever the leaf, as in 0.7.0.
+  Of two alike the second is not sent, of several in one tick the last one is,
+  a function of `TYPE` `I` or `N` gets an impulse without the values given, and
+  one of mixed types gets nothing. The tree does not tell a function from a
+  parameter published with `writeonly=True`, `ACCESS` 2 and no `VALUE` both, so
+  the program chooses. The first `set()` of such an address is said in the log,
+  once per address and at level INFO, with the name of `call()`.
+- A leaf of `ACCESS` 2 that has a `VALUE` is a parameter: `call()` refuses it.
+- A device made with this package keeps 4,096 calls at most between two of its
+  ticks, and drops the others.
+
+For a host of the core: `Session.call(address, args)`, `Session.is_function(address)`
+and `Leaf.function`. `Session.user_change()` is unchanged: it writes a parameter.
 
 A device sends nothing for a leaf nobody listens to: a value it changed between
 the reading of the tree and the moment the `LISTEN` reached it was never sent,
@@ -229,6 +332,10 @@ those of a container that could not be read twice.
 
 On each reconnection the client reads the whole tree again, unless the device
 answers its `ETag` with 304, and keeps the parameters whose type did not change.
+Once connected, and its `LISTEN` gone, it reads the tree once more, with the
+`ETag`: what the device published, removed or renamed between the first reading
+and the opening of the WebSocket was announced to nobody (0.7.3). `on_tree()` is
+called again only if the leaves changed.
 A `PATH_CHANGED` reads the path it names, one reading at a time; an
 `ATTRIBUTES_CHANGED` that carries the node is applied without reading it, one
 without the node reads it in the same queue; a `PATH_RENAMED` is applied
@@ -296,7 +403,8 @@ What a client knows of a parameter, in `client.parameters`. A frozen dataclass o
 | `units` | `UNIT` as served |
 
 A leaf with no equivalent (README, Limits) is not in `parameters`; the log says
-`skipped <address>: <reason>`.
+`skipped <address>: <reason>`. If it is a function, `call()` still calls it
+(0.7.1).
 
 ## Logging
 
@@ -341,11 +449,27 @@ leaves, or leaves changed in place); the index of the containers that
 Nothing is queued for the clients: the commands are the host's. Without
 arguments, the index is made again from every key of `leaves`.
 
+Since 0.7.0, a reading of the tree keeps the JSON of each leaf and the values
+it was written from, not the `Leaf`: a table that makes its `Leaf` on demand
+gets no object per leaf from it. A leaf replaced in `Server.leaves` without
+`reindex(added=[address])` is served from the JSON kept.
+
+With `defer_writes`, `Server.applied(address, values, origin, written,
+as_written=True)` takes the `as_written` of the `Written` (0.7.0): `False`, the
+writer is told the value held. A leaf whose `call` is true is a function
+(0.7.0): `flush_in()` returns a `Called(address, args, origin, arrived)` for
+each message to it, whatever its `kind`. `ws_open(client, now, host,
+osc_port=)` opens a client the host sends to over UDP (0.7.0): no `Ping`, and
+no `CloseWs` for its silence.
+
 `Session(read_after_listen=False)`: the core's session sends nothing after a
 `LISTEN` unless the host asks for it (0.6.0); its readings over HTTP are
 `Fetch` actions of purpose `"listened"`, and `"values"` for a container (0.6.2,
 with an `etag` when it is `/`: the body of a 304 is `NOT_MODIFIED`), handed
-back to `on_fetch()` as the others.
+back to `on_fetch()` as the others. The tree read once more after the connection
+(`Session.confirming(attempt)`) may be handed back as `SAME_LEAVES` when
+`same_leaves(doc, session.tree)`, a generator that lets the host's loop run
+between two pieces, returns `True` (0.7.3).
 
 A step of the connection (reading `HOST_INFO` and the tree, opening the
 WebSocket) times out after `Session.timeout` seconds (5) without anything from
@@ -366,7 +490,7 @@ value suits a `ParSpec`. `Server` refuses a number that is not finite, and for
 an int leaf a number 32 bits do not hold, as it refuses a write to a read-only
 leaf (`Server.stats["refused"]`), and remembers the last `MAX_LOGGED` (1,024)
 lines it logged once. A value of the host itself that is not finite, or that
-32 bits do not hold for an int leaf, given to `frame_values()`, `update()`,
+32 bits do not hold (for an int leaf; for a float leaf too since 0.7.0), given to `frame_values()`, `update()`,
 `change()` or `applied()`, is ignored: the leaf keeps the value it had,
 `Server.stats["host_ignored"]` counts each time the value of a leaf becomes
 one, and it is returned once per address as a `Log`.

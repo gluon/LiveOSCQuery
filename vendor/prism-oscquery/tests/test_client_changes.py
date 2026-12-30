@@ -164,14 +164,15 @@ def test_the_client_reads_the_changed_path_and_its_values_move_with_a_renaming()
                 server._ops.put(lambda: server.core._texts.append(json.dumps({"COMMAND": "PATH_CHANGED",
                                                                                 "DATA": "/p"})))
             time.sleep(1.0)
-            assert targets[0] == "/" and "/" not in targets[1:], targets
+            # the tree when it connects, and once the WebSocket is open; never for a change
+            assert targets[:2] == ["/", "/"] and "/" not in targets[2:], targets
             assert 1 <= targets.count("/p") <= 2, targets
             server._ops.put(lambda: server.core._texts.append(json.dumps({"COMMAND": "PATH_RENAMED",
                                                                             "DATA": {"OLD": "/q", "NEW": "/r"}})))
             assert until(lambda: "/r/3" in client.parameters and "/q/3" not in client.parameters, 3)
             assert client.get("/r/3") == (0.75,)
             assert client.state == "connected"
-            assert "/" not in targets[1:], targets
+            assert "/" not in targets[2:], targets
 
 
 def test_the_batches_of_the_large_tree_bench_read_one_path_at_a_time_and_no_leaf():

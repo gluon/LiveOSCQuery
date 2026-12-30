@@ -47,7 +47,7 @@ def test_the_pinned_copy_is_what_sha256sums_says():
     for line in (HERE / "SHA256SUMS").read_text().splitlines():
         digest, name = line.split("  ", 1)
         listed[name] = digest
-    found = {str(p.relative_to(HERE)): hashlib.sha256(p.read_bytes()).hexdigest()
+    found = {p.relative_to(HERE).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
              for p in sorted((HERE / "frames").rglob("*")) if p.is_file()}
     assert found == listed
 

@@ -10,7 +10,7 @@ json's own decoder (JSONDecoder.raw_decode) one child node at a time: a leaf,
 or a container whose CONTENTS is not in its first CONTAINER_WINDOW characters.
 No call lasts longer than a node takes, and the GIL passes between two. A text
 that is not an object, or that json.loads() refuses, is decoded by it as is,
-so that its error is the same.
+so that its error is the same. loads() can be told to stop between two nodes.
 
 Letting such a document go is as long a call: its last reference dropped, its
 millions of objects are freed in one chain of deallocations, 65 ms with the
@@ -32,12 +32,18 @@ _scanstring = json.decoder.scanstring
 _CONTENTS = '"CONTENTS"'
 
 
-def loads(text: str):
-    """json.loads(text), a node at a time when text is a JSON object."""
+class Stopped(Exception):
+    """loads() was told to stop: there is no document."""
+
+
+def loads(text: str, stopped=None):
+    """json.loads(text), a node at a time when text is a JSON object.
+    stopped(), if given, is asked before each child node: once it is true,
+    what was decoded is let go a node at a time and Stopped is raised."""
     try:
         start = _WS.match(text, 0).end()
         if start < len(text) and text[start] == "{":
-            value, end = _object(text, start)
+            value, end = _object(text, start, stopped)
             if _WS.match(text, end).end() == len(text):
                 return value
     except (ValueError, IndexError):
@@ -45,7 +51,7 @@ def loads(text: str):
     return json.loads(text)         # not an object, extra data, or an error: as json.loads says it
 
 
-def _object(s: str, i: int):
+def _object(s: str, i: int, stopped=None):
     """The object at s[i] == "{": its members decoded one by one, CONTENTS
     walked a child node at a time."""
     out = {}
@@ -61,7 +67,7 @@ def _object(s: str, i: int):
             raise ValueError("expected ':'")
         i = _WS.match(s, i + 1).end()
         if key == "CONTENTS" and s[i] == "{":
-            value, i = _contents(s, i)
+            value, i = _contents(s, i, stopped)
         else:
             value, i = _DECODER.raw_decode(s, i)
         out[key] = value
@@ -74,14 +80,25 @@ def _object(s: str, i: int):
             raise ValueError("expected ',' or '}'")
 
 
-def _contents(s: str, i: int):
+def _contents(s: str, i: int, stopped=None):
     """The CONTENTS object at s[i]: each child node decoded at once when it
     looks like a leaf, walked when it holds CONTENTS of its own."""
     out = {}
+    try:
+        return _children(s, i, stopped, out)
+    except Stopped:
+        for _ in release({"CONTENTS": out}):
+            pass
+        raise
+
+
+def _children(s: str, i: int, stopped, out: dict):
     i = _WS.match(s, i + 1).end()
     if s[i] == "}":
         return out, i + 1
     while True:
+        if stopped is not None and stopped():
+            raise Stopped
         if s[i] != '"':
             raise ValueError("expected a key")
         key, i = _scanstring(s, i + 1)
@@ -90,7 +107,7 @@ def _contents(s: str, i: int):
             raise ValueError("expected ':'")
         i = _WS.match(s, i + 1).end()
         if s[i] == "{" and s.find(_CONTENTS, i, i + CONTAINER_WINDOW) >= 0:
-            value, i = _object(s, i)        # a container, or a leaf followed by one: walked, the same result
+            value, i = _object(s, i, stopped)       # a container, or a leaf followed by one: walked, the same result
         else:
             value, i = _DECODER.raw_decode(s, i)
         out[key] = value

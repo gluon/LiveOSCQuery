@@ -44,12 +44,20 @@ class Leaf:
     extended_types: tuple = ()
     critical: bool = False
     raw: dict = field(default_factory=dict, compare=False, repr=False)     # kept for compatibility: no longer filled
+    has_value: bool = True      # its node carries a VALUE; `value` of a T or an F is made from its TYPE without one
 
     @property
     def page(self) -> str:
         """First level of the address; root leaves go to "root"."""
         parts = [p for p in self.address.split("/") if p]
         return parts[0] if len(parts) > 1 else "root"
+
+    @property
+    def function(self) -> bool:
+        """Whether the tree publishes a function: ACCESS 2 and no VALUE. A
+        parameter that is only written, published without its value, reads the
+        same: nothing in the tree tells the two apart."""
+        return self.access == ACCESS_SET and not self.has_value
 
 
 @dataclass
@@ -205,6 +213,7 @@ def parse_leaf(node: dict, warnings: list | None = None) -> Leaf:
         tags=tuple(as_list(node.get("TAGS"))),
         extended_types=_per_value_or_given(typetags, node.get("EXTENDED_TYPE")),
         critical=bool(node.get("CRITICAL", False)),
+        has_value=bool(as_list(node.get("VALUE"))),
     )
 
 

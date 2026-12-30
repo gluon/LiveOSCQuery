@@ -93,6 +93,18 @@ tag: a server that answers it is unchanged (NOT_MODIFIED) keeps the session
 on its tree, without reading it again. A server without ETags is read as
 before.
 
+A device announces nothing to a client that is not connected yet: what it
+publishes, removes or renames between the reading of the tree and the opening
+of the WebSocket reaches nobody. The tree is therefore read once more once the
+WebSocket is open and the LISTEN have gone, and with read_after_listen once
+the device answered on it, with its ETag; one that differs by
+its values alone rebuilds nothing. The host compares it a piece at a time
+(same_leaves(), when confirming()): at once, on a device of 342,992 leaves
+whose values move, it held the session for 2.5 s. The tree changes announced while a tree is read are applied as they
+come and played again over the tree read, which may be older than them; past
+max_pending of them, it is read again. If that second reading fails, the
+connection stays, on the tree of the first.
+
 A server that declares CLIENT_NAME gets the session's client_name when the
 WebSocket opens, before anything else, on each connection. One that does not
 but declares PRISM_CONNECTIONS, as every server before oscquery 0.4.0 and
@@ -156,8 +168,8 @@ from .names import NameTable
 from .osc import OscError, decode_packet, encode_bundle, split_bundles
 from .params import ParSpec, specs_for
 from .protocol import client_name, ignore, listen, parse_command, prism_name, start_osc_streaming
-from .tree import ACCESS_SET, Tree, parse_host_info, parse_tree, per_value, values_below
-from .values import Refusal, RepeatFilter, encode_write, fits, note_incoming, prepare_write
+from .tree import ACCESS_SET, Tree, TreeError, parse_host_info, parse_leaf, parse_tree, per_value, values_below
+from .values import Refusal, RepeatFilter, encode_call, encode_write, fits, note_incoming, prepare_write
 
 STEP_TIMEOUT = 5.0
 RETRY_FIRST = 1.0
@@ -170,6 +182,8 @@ READ_TIMEOUT = 1.0          # seconds a reading of the device's value waits for 
 MAX_READS = 4               # readings asked in a row for one write
 NEWER = "a newer value came first"
 NOT_MODIFIED = object()     # the body of a reply 304: the tree read with that ETag is unchanged
+SAME_LEAVES = object()      # the body of a tree read that differs from the tree held by its values alone
+COMPARED_AT_ONCE = 100      # nodes compared before the loop of the host runs, under 1 ms
 GESTURE_HOLD = 0.5          # seconds after its last change by hand during which a parameter ignores values
 LISTEN_BATCH = 1024         # LISTEN sent in one frame at most
 LISTEN_ROOM = 4096          # frames waiting for the WebSocket under which a batch of LISTEN may go
@@ -285,6 +299,78 @@ def _shape(spec: ParSpec) -> tuple:
     return (spec.style, spec.size, spec.typetags)
 
 
+def _alike(leaf, other) -> bool:
+    """Whether two readings of a leaf differ by its value alone: the type of
+    a boolean, T or F, is its value."""
+    return leaf.typetags.replace("F", "T") == other.typetags.replace("F", "T") \
+        and leaf.has_value == other.has_value and leaf.access == other.access and leaf.ranges == other.ranges \
+        and leaf.clipmodes == other.clipmodes and leaf.units == other.units \
+        and leaf.description == other.description and leaf.tags == other.tags \
+        and leaf.extended_types == other.extended_types and leaf.critical == other.critical
+
+
+def same_leaves(doc, held: Tree):
+    """Whether the namespace `doc` has the leaves of `held`, whatever their
+    values: a generator that yields after every COMPARED_AT_ONCE nodes, for
+    the host to let its loop run, and returns the answer. `held`, the tree of
+    a session, is replaced, never changed in place."""
+    stack, seen, nodes = [doc], set(), 0
+    while stack:
+        nodes += 1
+        if nodes % COMPARED_AT_ONCE == 0:
+            yield
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if "TYPE" in node:
+            try:
+                leaf = parse_leaf(node, [])
+            except TreeError:
+                leaf = None             # as when it was first read: no leaf
+            if leaf is not None:
+                other = held.leaves.get(leaf.address)
+                if other is None or not _alike(leaf, other):
+                    return False
+                seen.add(leaf.address)
+        contents = node.get("CONTENTS")
+        if isinstance(contents, dict):
+            stack.extend(contents.values())
+    return len(seen) == len(held.leaves)
+
+
+def _play(tree: Tree, ops, read=None, renamed=None) -> list:
+    """Apply the tree changes `ops` to `tree`, in order; the addresses whose
+    attributes changed and that it does not hold, for the caller to read.
+    `read`, the leaves of a tree just read: it may hold some of these changes
+    already, and a leaf it has at the new address of a renaming was renamed
+    before. `renamed` receives the pairs (old, new)."""
+    unknown = []
+    for op in ops:
+        if op[0] == "rename":
+            _, old, new = op
+            for a in [a for a in tree.leaves if _under(a, old)]:
+                to = new + a[len(old):]
+                if read is not None and to in tree.leaves:
+                    continue
+                tree.leaves[to] = replace(tree.leaves.pop(a), address=to)
+                if renamed is not None:
+                    renamed.append((a, to))
+        elif op[0] == "attributes":
+            leaf = op[2].leaves.get(op[1])
+            if op[1] in tree.leaves and leaf is not None:
+                tree.leaves[op[1]] = leaf
+                tree.warnings.extend(op[2].warnings)
+            elif op[1] not in tree.leaves:
+                unknown.append(op[1])       # a leaf this session does not hold
+        else:
+            for a in [a for a in tree.leaves if _under(a, op[1])]:
+                del tree.leaves[a]
+            if op[0] == "node":
+                tree.leaves.update(op[2].leaves)
+                tree.warnings.extend(op[2].warnings)
+    return unknown
+
+
 @dataclass
 class Session:
     timeout: float = STEP_TIMEOUT
@@ -340,6 +426,10 @@ class Session:
     _budget: int = LISTEN_BATCH                     # LISTEN and IGNORE that may still go in this frame
     _backlog: int = 0                               # frames waiting for the WebSocket, as last counted
     _etag: str | None = None                        # ETag of the tree held, from the last reading of it
+    _tree_readings: int = 0                         # readings of the tree under way
+    _since: list | None = field(default_factory=list)   # tree changes since the first of them; None: too many
+    _to_confirm: bool = False                       # connected, the tree is to be read once more
+    _confirming: bool = False                       # that reading is under way
     _changes: dict = field(default_factory=dict)    # paths to read, in the order announced
     _changing: str | None = None                    # the path being read
     _listened: set = field(default_factory=set)     # addresses LISTEN was sent for on this connection
@@ -425,7 +515,7 @@ class Session:
         """Read the tree again, for servers that do not send PATH_ADDED."""
         if self.host is None:
             return [Log("refresh: no device")]
-        return [Fetch("tree", self.host, self.port, attempt=self.attempt)]
+        return [self._read_tree()]
 
     def progress(self, now: float, attempt: int | None = None) -> None:
         """The host received something of the step under way, or finished
@@ -498,7 +588,13 @@ class Session:
             self._heard = True
         if purpose == "values":
             return self._lr_got(ok, body, now)
+        confirming = False
+        if purpose == "tree":
+            self._tree_readings = max(0, self._tree_readings - 1)
+            confirming, self._confirming = self._confirming, False
         if not ok:
+            if confirming:
+                return self._not_confirmed(body)
             if purpose == "value":
                 return self._read_again(path, now, f"failed: {body}")
             if purpose == "listened":
@@ -513,9 +609,14 @@ class Session:
             if purpose != "tree" or self._etag is None:
                 return self._fail(f"reading {purpose}: 304 for a tree this session does not hold", now)
             return self._tree_read([], now)
+        if body is SAME_LEAVES:
+            # the tree held, with its values and their tag, and what was announced since
+            return []
         try:
             doc = json.loads(body) if isinstance(body, (str, bytes)) else body
         except ValueError as e:
+            if confirming:
+                return self._not_confirmed(f"invalid JSON ({e})")
             return self._fail(f"{purpose}: invalid JSON ({e})", now)
         if purpose == "value":
             return self._settled(path, doc, now)
@@ -529,13 +630,66 @@ class Session:
                 return []
             self.info = parse_host_info(doc)
             self.deadline = now + self.timeout
-            return [Fetch("tree", self.host, self.port, attempt=self.attempt, etag=self._etag)]
+            return [self._read_tree(self._etag)]
         if purpose == "tree":
-            self._etag = etag
-            return self._tree_read(self._apply_tree(parse_tree(doc)), now)
+            return self._tree_read(self._tree_got(parse_tree(doc), etag, confirming), now)
         if purpose == "node":
             return self._queue_tree(("node", path, parse_tree(doc))) + self._read_done(path)
         return [Log(f"unknown fetch purpose {purpose!r}")]
+
+    def confirming(self, attempt: int) -> bool:
+        """Whether the next tree read, in that attempt, is the one asked once
+        connected: the host gives SAME_LEAVES to on_fetch() if same_leaves()
+        says so."""
+        return self._confirming and attempt == self.attempt
+
+    def _confirm(self) -> list:
+        """The tree read once more, when no LISTEN waits: decoding a large one
+        meanwhile would slow each of them. If a reading after LISTEN is asked,
+        once the device answered it, or did not in time: a device may open the
+        WebSocket before it counts the client among those it announces to."""
+        if not self._to_confirm or self._to_listen or self._backlog >= self.listen_batch \
+                or self._lr_mode == "unknown" and self._lr_waiting:
+            return []
+        self._to_confirm, self._confirming = False, True
+        return [self._read_tree(self._etag)]
+
+    @staticmethod
+    def _not_confirmed(why) -> list:
+        return [Log(f"reading the tree again once connected failed: {why}; what the device published or "
+                    "removed while this client connected may be missing")]
+
+    def _read_tree(self, etag=None) -> Fetch:
+        """A reading of the tree; the tree changes received until its reply
+        are kept, with those of this frame not applied yet."""
+        if not self._tree_readings:
+            self._since = list(self._tree_ops)
+        self._tree_readings += 1
+        return Fetch("tree", self.host, self.port, attempt=self.attempt, etag=etag)
+
+    def _tree_got(self, tree: Tree, etag, confirming: bool) -> list:
+        """A tree read. The changes received since it was asked may be newer
+        than it, or in it already: applied to what the session holds first,
+        then played over it."""
+        actions = self._flush_tree() if self._tree_ops or self._tree_overflow else []
+        if self._since is None:
+            # too many changes to play again: this tree may undo some of them
+            return actions + ([] if self._tree_readings else [self._read_tree()])
+        if self._since:
+            read = dict(tree.leaves)
+            _play(tree, self._since, read)
+            for a, leaf in tree.leaves.items():
+                if a in read and leaf is not read[a] and _alike(leaf, read[a]):
+                    tree.leaves[a] = read[a]        # its value is the newer one
+            if len(read) != len(tree.leaves) or any(read.get(a) is not leaf for a, leaf in tree.leaves.items()):
+                etag = None                         # no longer the tree of that tag
+        self._etag = etag
+        if confirming and len(tree.leaves) == len(self.tree.leaves) \
+                and all((held := self.tree.leaves.get(a)) is not None and _alike(leaf, held)
+                        for a, leaf in tree.leaves.items()):
+            self.tree = tree                        # its values alone moved: LISTEN and what follows it give them
+            return actions
+        return actions + self._apply_tree(tree)
 
     def _to_read(self, path) -> list:
         """A path to read at the next frame, unless one waiting covers it."""
@@ -589,7 +743,10 @@ class Session:
         self._to_listen = collections.deque(a for a in sorted(self.specs) if self.wants(a))
         self._listened, self._to_ignore = set(), {}
         self._budget, self._backlog = self.listen_batch, 0
+        self._to_confirm = True
         actions += self._listens()
+        self._backlog = 0           # what has just gone: a batch at most
+        actions += self._confirm()
         return actions + [Status("connected", self._summary())]
 
     def on_ws_close(self, now: float, why: str = "") -> list:
@@ -718,48 +875,32 @@ class Session:
             return []
         return [SendText(start_osc_streaming(self.udp_port))]
 
-    def flush_in(self, now: float) -> list:
-        """Once per frame: the tree changes received since the last call as one
-        rebuild, then the last value of each address, then every pulse
-        received, in order (Pulsed)."""
+    def _flush_tree(self) -> list:
+        """The tree changes received since the last call, as one rebuild."""
         actions = []
-        self._added = set()
         attrs, self._attrs = list(self._attrs), {}
         removed = [op[1].rstrip("/") for op in self._tree_ops if op[0] == "remove"]
         attrs = [p for p in attrs if not any(p == r or p.startswith(r + "/") for r in removed)]
         if self._tree_overflow:
             self._tree_overflow, self._tree_ops = False, []
             actions += [Log(f"more than {self.max_pending} tree changes in one frame: reading the tree"),
-                        Fetch("tree", self.host, self.port, attempt=self.attempt)]
+                        self._read_tree()]
         elif self._tree_ops:
             ops, self._tree_ops = self._tree_ops, []
             tree = Tree(dict(self.tree.leaves), list(self.tree.containers))
             renamed = []
-            for op in ops:
-                if op[0] == "rename":
-                    _, old, new = op
-                    for a in [a for a in tree.leaves if _under(a, old)]:
-                        to = new + a[len(old):]
-                        tree.leaves[to] = replace(tree.leaves.pop(a), address=to)
-                        renamed.append((a, to))
-                    continue
-                if op[0] == "attributes":
-                    leaf = op[2].leaves.get(op[1])
-                    if op[1] in tree.leaves and leaf is not None:
-                        tree.leaves[op[1]] = leaf
-                        tree.warnings.extend(op[2].warnings)
-                    elif op[1] not in tree.leaves and not any(_under(op[1], r or "/") for r in removed):
-                        attrs.append(op[1])     # a leaf this session does not hold: read it
-                    continue
-                for a in [a for a in tree.leaves if _under(a, op[1])]:
-                    del tree.leaves[a]
-                if op[0] == "node":
-                    tree.leaves.update(op[2].leaves)
-                    tree.warnings.extend(op[2].warnings)
+            attrs += [p for p in _play(tree, ops, renamed=renamed) if not any(_under(p, r or "/") for r in removed)]
             actions += self._apply_tree(tree, renamed)
         for p in attrs:
             self._to_read(p)
-        actions += self._next_read()
+        return actions
+
+    def flush_in(self, now: float) -> list:
+        """Once per frame: the tree changes received since the last call as one
+        rebuild, then the last value of each address, then every pulse
+        received, in order (Pulsed)."""
+        actions = self._flush_tree() + self._next_read()
+        self._added = set()
         if self._lr_answers or self._lr_values:
             self._lr_take()
         if self._in:
@@ -850,6 +991,29 @@ class Session:
         self._out[key] = packet
         return []
 
+    def is_function(self, address: str) -> bool:
+        """Whether the device publishes a function there (Leaf.function)."""
+        leaf = self.tree.leaves.get(address)
+        return leaf is not None and leaf.function
+
+    def call(self, address: str, args=()) -> list:
+        """Call a function of the device: each call leaves at the next
+        flush_out(), in order, neither replaced by the next one nor taken for
+        a repeat of the last (encode_call() for its arguments)."""
+        leaf = self.tree.leaves.get(address)
+        if leaf is None:
+            return [Log(f"no function at {address}")]
+        if not leaf.function:
+            return [Log(f"refused {address}: not a function (ACCESS 2, no VALUE)")]
+        try:
+            packet = encode_call(leaf, self.specs.get(address), args)
+        except (ValueError, TypeError, OverflowError) as e:
+            return [Log(f"refused {address}: {e}")]
+        if isinstance(packet, Refusal):
+            return [Log(f"refused {address}: {packet.reason}")]
+        self._out[(address, len(self._out))] = packet       # keyed as a pulse is
+        return []
+
     def flush_out(self, now: float, backlog: int = 0) -> list:
         """Once per frame: a batch of LISTEN if any is waiting and fewer than
         LISTEN_ROOM frames wait for the WebSocket (`backlog`, as the host
@@ -858,7 +1022,7 @@ class Session:
         single change goes as a plain message."""
         self._now = now
         self._budget, self._backlog = self.listen_batch, backlog
-        listens = self._listens()
+        listens = self._listens() + self._confirm()
         if not self._out:
             return listens
         sent, self._out = self._out, {}
@@ -889,7 +1053,10 @@ class Session:
                     waiting.discard(late)           # sent too long ago: its echo is no longer expected
                     del self._echoes[late]
                 waiting.add(p)
-            self._echoes.setdefault(p, []).append(deadline)
+            expected = self._echoes.setdefault(p, [])
+            while expected and expected[0] < now:
+                expected.pop(0)         # sent too long ago: one call repeated for long, never answered, would pile up
+            expected.append(deadline)
         for key, p in sent.items():
             if not isinstance(key, tuple):          # pulses are keyed (address, n): never crossed
                 self._sent[key] = (now, p)
@@ -1238,6 +1405,11 @@ class Session:
         return [SetValues(((path, tuple(args)),))]
 
     def _queue_tree(self, op) -> list:
+        if self._tree_readings and self._since is not None:
+            if len(self._since) >= self.max_pending:
+                self._since = None
+            else:
+                self._since.append(op)
         if len(self._tree_ops) >= self.max_pending:
             self._tree_overflow = True
         else:
@@ -1254,6 +1426,7 @@ class Session:
         self._echo_at, self._mistyped = {}, set()
         self._to_ignore = {}
         self._changes, self._changing = {}, None
+        self._tree_readings, self._since, self._to_confirm, self._confirming = 0, [], False, False
         self._sent, self._touched, self._settle, self._settling, self._reads = {}, {}, {}, {}, {}
         self._gesture, self._held = {}, set()
         self._wrote = {}

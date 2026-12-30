@@ -655,7 +655,7 @@ class Device:
                 answer = {"FULL_PATH": path}
                 if "VALUE" in node:
                     answer["VALUE"] = self._answered(node["VALUE"])
-                self.ws.send_text(json.dumps(answer))
+                self.opened().send_text(json.dumps(answer))
 
     # -- sockets
 
@@ -767,10 +767,17 @@ class Device:
             raise StepFailed(f"expected a WebSocket ping within {within_ms:g} ms, the client sent none")
         self.pings_taken += 1
 
+    def opened(self) -> WebSocket:
+        """The client's WebSocket. The client may see it open, and the frame go
+        on, before the thread that answered it has kept it here."""
+        ws = _wait(lambda: self.ws, 1000)
+        if ws is None:
+            raise StepFailed("the client opened no WebSocket")
+        return ws
+
     def expect_ws_open(self, for_ms: float) -> None:
         """The client keeps its WebSocket open all that time."""
-        if self.ws is None:
-            raise StepFailed("the client opened no WebSocket")
+        self.opened()
         t0 = time.monotonic()
         if _wait(lambda: self.ws_closed > self.closed_taken, for_ms):
             raise StepFailed(f"expected the WebSocket open for {for_ms:g} ms, the client closed it after "
@@ -885,8 +892,7 @@ def replay_client(frame: dict, adapter: ClientAdapter) -> Result:
                             raise StepFailed("the client declared no UDP port (START_OSC_STREAMING)")
                         device.udp.sendto(data, (LOOPBACK, device.client_udp_port))
                     else:
-                        if device.ws is None:
-                            raise StepFailed("the client opened no WebSocket")
+                        device.opened()
                         device.ws.send_binary(data)
                     if step.get("hold", True):      # a device that sends a value holds it
                         with device.lock:
@@ -900,8 +906,7 @@ def replay_client(frame: dict, adapter: ClientAdapter) -> Result:
                         if isinstance(step["leaf"].get("VALUE"), list):
                             device.held[step["address"]] = list(step["leaf"]["VALUE"])
                 elif do == "send_text":
-                    if device.ws is None:
-                        raise StepFailed("the client opened no WebSocket")
+                    device.opened()
                     device.ws.send_text(json.dumps(step["json"]))
                 elif do == "set":
                     with device.lock:

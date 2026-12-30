@@ -177,9 +177,12 @@ class Dribble:
             c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(self.body))
             pieces = 20
             size = -(-len(self.body) // pieces)
-            for i in range(pieces):
-                c.sendall(self.body[i * size:(i + 1) * size])
-                time.sleep(self.seconds / pieces)
+            try:
+                for i in range(pieces):
+                    c.sendall(self.body[i * size:(i + 1) * size])
+                    time.sleep(self.seconds / pieces)
+            except OSError:
+                pass            # the client left during its second reading
 
     def close(self):
         self.sock.close()
@@ -324,12 +327,14 @@ def test_a_reconnection_does_not_read_an_unchanged_tree_again():
         client = OscQueryClient(host="127.0.0.1", port=server.http_port, name="again")
         with client:
             assert client.wait_connected(5)
+            assert until(lambda: len(served) == 2, 3)       # once the WebSocket is open
             for peer in list(server._peers.values()):       # the server drops the client
                 peer.close()
             assert until(lambda: client.state != "connected", 3)
             assert client.wait_connected(10)
             assert len(client.parameters) == 50
-    assert served == [200, 304], served
+            assert until(lambda: len(served) == 4, 3)
+    assert served == [200, 304, 304, 304], served
 
 
 def test_a_tree_not_modified_keeps_the_parameters():

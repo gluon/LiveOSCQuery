@@ -16,6 +16,8 @@ from __future__ import annotations
 import asyncio
 import collections
 import contextlib
+import ipaddress
+import json
 import math
 import re
 import socket
@@ -30,11 +32,13 @@ from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
 
+from ..osc import packets_of
 from ..publish import ParDesc, leaf_of
 from ..tree import ACCESS_SET
-from ..server import (CloseWs, Listening, Log, Ping, Pulse, Reply, SendBinary, SendText, Server, SetValues, Trace,
-                      Written)
-from ..values import clamp
+from ..server import (Called, CloseWs, Listening, Log, Ping, Pulse, Reply, SendBinary, SendText, Server, SetValues,
+                      Trace, Written)
+from ..values import check_osc_args, clamp
+from ..weborigin import WebOrigins, from_browser
 from . import announce as announce_mod
 from .host import CLOSES_KEPT, MAX_QUEUED, PING, RATE, TURN, Closed, Host, Outgoing, closed, flat, log, \
     zeroconf_installed  # noqa: F401
@@ -43,6 +47,7 @@ _ADDRESS = re.compile(r"^(/[^\s/#*,?\[\]{}]+)+$")
 CLIPS = {"none": (False, False), "low": (True, False), "high": (False, True), "both": (True, True)}
 HTTP_PORT, OSC_PORT = 7110, 7111
 WITHDRAW_WAIT = 3.0
+UDP_SEND_MAX = 9216         # bytes of the longest datagram sent: macOS's limit as installed (net.inet.udp.maxdgram)
 OPEN_TIMEOUT = 10.0         # seconds for a request to arrive and a WebSocket to open
 HTTP_IDLE_TIMEOUT = 30.0    # seconds an HTTP reply waits for a reader that takes nothing
 # Bytes of datagrams the system keeps while the server's thread is busy; past them it drops the next
@@ -50,6 +55,7 @@ HTTP_IDLE_TIMEOUT = 30.0    # seconds an HTTP reply waits for a reader that take
 # float, at 192 bytes each, where its own default (786,896) keeps 4,098. It is a bound, not a
 # reservation: memory is taken by the datagrams that wait.
 UDP_RECEIVE_BUFFER = 8 << 20
+REFUSALS_LOGGED = 64        # pages or names refused that get a line in the log, one each
 
 
 def _tuple(value, size) -> tuple:
@@ -71,6 +77,17 @@ class Write:
     arrived: float | None
     number: int
     as_written: bool = True
+
+
+@dataclass(frozen=True)
+class Call:
+    """A call of a function (add_call()): `args` as the client sent them,
+    whatever the types published, () for an impulse or no argument; from
+    `client`, received at `arrived` (time.monotonic())."""
+    address: str
+    args: tuple
+    client: object
+    arrived: float | None
 
 
 def _containers_of(address) -> list:
@@ -142,12 +159,19 @@ class OscQueryServer(Host):
     The values that come over UDP while this object's thread is busy wait in
     the system's receive buffer, udp_receive_buffer bytes (0: the system's
     default); once started, the attribute tells what the system gave.
+
+    A web page of another site is answered 403, over HTTP as over the
+    WebSocket: a browser lets any site open a WebSocket here. Those of this
+    machine and of its local network are answered, and the origins of
+    allowed_origins: "http://example.org:8080", "null" for a page opened from a
+    file, "*" for every page. A program that is not a browser sends no origin,
+    and is answered. The rule: prism_oscquery.weborigin.
     """
 
     def __init__(self, name: str, http_port: int = HTTP_PORT, osc_port: int = OSC_PORT, listen: str = "",
                  announce: bool = True, interface: str = "", rate: float = RATE,
                  http_idle_timeout: float = HTTP_IDLE_TIMEOUT, proposal_only: bool = False,
-                 udp_receive_buffer: int = UDP_RECEIVE_BUFFER):
+                 udp_receive_buffer: int = UDP_RECEIVE_BUFFER, allowed_origins=()):
         super().__init__(rate)
         problem = announce_mod.check_name(name)
         if problem:
@@ -160,6 +184,8 @@ class OscQueryServer(Host):
         if udp_receive_buffer < 0:
             raise ValueError("udp_receive_buffer must be 0 or above")
         self.udp_receive_buffer = int(udp_receive_buffer)
+        self._web_origins = WebOrigins(allowed_origins, socket.gethostname())
+        self._pages_refused = set()         # what was refused and logged
         self.announced = None               # the name it is announced under, once it is
         self.core = Server(name=name, osc_port=self.osc_port, proposal_only=bool(proposal_only))
         self._leaves, self._pars = {}, {}   # address -> Leaf, ParDesc, in the order added
@@ -173,11 +199,15 @@ class OscQueryServer(Host):
         self._tree_changed = True
         self._lock = threading.Lock()
         self._peers = {}                    # client -> Outgoing
+        self._udp_peers = {}                # client opened by udp_open() -> (host, port)
+        self._udp_out = None                # the socket their values leave from
+        self._on_datagram = []              # callback(data, peer)
         self._closes = collections.deque(maxlen=CLOSES_KEPT)   # Closed, the last ones
         self._on_listen = []                # callback(address, listening, count, why)
         self._on_write = []                 # callback(Write)
+        self._on_call = []                  # callback(Call)
         self._written = 0                   # writes handed to the host
-        self._handed = {}                   # address -> number of its last write handed, not yet applied
+        self._handed = {}                   # address -> number of its last write handed, applied or not
         self._ws = self._udp = self._announcer = None
 
     # -- parameters ------------------------------------------------------------
@@ -225,6 +255,15 @@ class OscQueryServer(Host):
         """An impulse: pulse() fires it; a client's arrives as values ()."""
         self._add(ParDesc("", address, "Pulse", description, address=address), None)
 
+    def add_call(self, address, typetags="", description=""):
+        """A function: every message to it is a call, given to on_call() in
+        the order received. `typetags` is the TYPE published, for the clients
+        to read; the arguments are not checked against it. Empty, an impulse
+        is published. It has no value: ACCESS 2."""
+        if not re.fullmatch(r"[ifsTFNI\[\]]*", typetags):
+            raise ValueError(f"typetags are among i, f, s, T, F, N, I, [ and ], got {typetags!r}")
+        self._add(ParDesc("", address, "Call", description, address=address, typetags=typetags), None)
+
     def _numeric(self, address, style, size, value, lo, hi, clip, readonly, description, writeonly=False) -> None:
         if clip not in CLIPS:
             raise ValueError(f"clip is one of {tuple(CLIPS)}")
@@ -266,6 +305,7 @@ class OscQueryServer(Host):
             gone = self._under(path)
             for address in gone:
                 self._forget_leaf(address)
+                self._handed.pop(address, None)
             for container in [c for c in self._described if c == path or c.startswith(path + "/")]:
                 del self._described[container]
             self._removed.append(path)
@@ -358,19 +398,22 @@ class OscQueryServer(Host):
 
     # -- values ----------------------------------------------------------------
 
-    def set(self, address, *values, after=None) -> None:
+    def set(self, address, *values, after=None, bound=True) -> None:
         """Set a value, from any thread. Raises KeyError for an unknown address,
-        ValueError for a value that does not fit it, NaN and the infinities
-        among them. `after`: the number of the
+        ValueError for a value that does not fit it, NaN, the infinities and
+        a float beyond 32 bits, once bounded, among them. `after`: the number of the
         last write (on_write(defer=True)) the host had applied when it read the
-        value; a value read before a newer write is dropped. A leaf the host
-        put in the core itself, not with add_*(), is taken there."""
+        value; a value read before a newer write is dropped, whether that write
+        was applied since or not. `bound` False: the value the host really
+        holds, outside the range it declared; published as it is, an int
+        still rounded. A leaf the host put in the core itself, not with
+        add_*(), is taken there."""
         leaf = self._leaf(address)
         if leaf.kind == "Pulse":
             raise ValueError(f"{address} is a pulse: use pulse()")
         if leaf.spec.access == ACCESS_SET:
             raise ValueError(f"{address} is write-only: clients write it, it holds no value to set")
-        coerced = self._coerce(leaf, flat(values))
+        coerced = self._coerce(leaf, flat(values), bound)
         self._ops.put(lambda: self._set_local(address, coerced, after))
 
     def pulse(self, address) -> None:
@@ -401,14 +444,21 @@ class OscQueryServer(Host):
         if defer:
             self.core.defer_writes = True
 
-    def applied(self, write, *values) -> None:
+    def on_call(self, callback) -> None:
+        """callback(call), a Call, for every message to a function
+        (add_call()), in the order received, at the tick. It runs on the
+        thread of this object: it should not wait."""
+        self._on_call.append(callback)
+
+    def applied(self, write, *values, bound=True) -> None:
         """The host applied `write` and holds `values`, from any thread: they
         go to the clients that listen, the writer excepted if it got what it
-        wrote, the writer too if they differ. A write older than the last one
-        handed for its address is dropped: a newer one is on its way. A leaf
-        the host put in the core itself, not with add_*(), is taken there."""
+        wrote, the writer too if they differ or if CLIPMODE bounded what it
+        wrote. A write older than the last one handed for its address is
+        dropped: a newer one is on its way. `bound`: as for set(). A leaf the
+        host put in the core itself, not with add_*(), is taken there."""
         leaf = self._leaf(write.address)
-        coerced = self._coerce(leaf, flat(values))
+        coerced = self._coerce(leaf, flat(values), bound)
         self._ops.put(lambda: self._applied(write, coerced))
 
     def _leaf(self, address):
@@ -426,10 +476,9 @@ class OscQueryServer(Host):
 
     def _applied(self, write, values) -> None:
         if write.number < self._handed.get(write.address, 0) or not self._known(write.address):
-            return
-        self._handed.pop(write.address, None)
+            return                          # its number stays: a set(after=) read before it may still come
         self._values[write.address] = values
-        self._do(self.core.applied(write.address, values, write.client, write.values))
+        self._do(self.core.applied(write.address, values, write.client, write.values, write.as_written))
 
     def listeners(self, address) -> int:
         """How many clients listen to `address` now, from any thread."""
@@ -453,8 +502,99 @@ class OscQueryServer(Host):
         """Who follows this device, as ?PEERS answers."""
         return self._ask(lambda: self.core.peers(time.monotonic()))
 
+    # -- clients that have UDP only ----------------------------------------------
+
+    def udp_open(self, host, port) -> str:
+        """Send values over UDP to `host` (an IPv4 address), `port`: a
+        program that has no WebSocket. Returns the client, for udp_listen();
+        the same one for a destination already open. It is sent the values it
+        listens to, one message a datagram, never a bundle, and nothing else.
+        It answers nothing and nothing says that it left: the host closes it.
+        From any thread, while the server runs (RuntimeError otherwise)."""
+        try:
+            host = str(ipaddress.IPv4Address(host))
+        except ValueError:
+            raise ValueError(f"udp_open takes an IPv4 address, got {host!r}") from None
+        port = int(port)
+        if not 0 < port < 65536:
+            raise ValueError(f"{port} is not a port")
+        if self._thread is None or self._udp is None:
+            raise RuntimeError("udp_open: the server does not run")
+        return self._ask(lambda: self._udp_open(host, port))
+
+    def _udp_open(self, host, port) -> str:
+        client = f"udp:{host}:{port}"
+        if client not in self._udp_peers:
+            if self._udp_out is None:
+                # not the OSC port's: on Windows a send to a port nobody holds makes the next read of the same
+                # socket fail, and asyncio may then stop reading it. Nothing reads this one
+                self._udp_out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                self._udp_out.setblocking(False)
+                self._udp_out.bind((self._udp.get_extra_info("sockname")[0], 0))
+            self._udp_peers[client] = (host, port)
+            self._do(self.core.ws_open(client, time.monotonic(), host, osc_port=port))
+        return client
+
+    def udp_listen(self, client, address) -> None:
+        """`client`, of udp_open(), listens to `address`, as LISTEN: it is
+        sent the value held, then every change. Again for an address it
+        listens to: the value held once more. From any thread; KeyError for a
+        client that is not open."""
+        self._udp_command(client, "LISTEN", address)
+
+    def udp_ignore(self, client, address) -> None:
+        """`client` stops listening to `address`, as IGNORE."""
+        self._udp_command(client, "IGNORE", address)
+
+    def _udp_command(self, client, command, address) -> None:
+        if client not in self._udp_peers:
+            raise KeyError(client)
+        text = json.dumps({"COMMAND": command, "DATA": str(address)})
+
+        def do():
+            if client in self._udp_peers:       # closed since
+                self._do(self.core.ws_text(client, text, time.monotonic()))
+                if command == "LISTEN":
+                    self.core._reply(client, address)
+        self._ops.put(do)
+
+    def udp_close(self, client) -> None:
+        """Stop sending to `client`; nothing if it is not open. From any
+        thread."""
+        self._ops.put(lambda: self._udp_close(client))
+
+    def _udp_close(self, client) -> None:
+        if self._udp_peers.pop(client, None) is not None:
+            self._do(self.core.ws_close(client))
+
+    def on_datagram(self, callback) -> None:
+        """callback(data, peer), for each datagram of the OSC port before
+        it is read; peer is (host, port). It returns None to leave it, True
+        when the host took it, or the bytes to read instead: what is left of
+        a bundle once the host took its own messages out. It runs on the
+        thread of this object: it should not wait."""
+        self._on_datagram.append(callback)
+
+    def _send_udp(self, client, data) -> None:
+        to = self._udp_peers[client]
+        for packet in packets_of(data):
+            if len(packet) > UDP_SEND_MAX:
+                address = packet[:packet.find(b"\0")].decode()
+                self._do(self.core._once("udp length", (client, address), f"{address} not sent to {client}: "
+                                         f"{len(packet)} bytes, and a datagram takes {UDP_SEND_MAX}"))
+                continue
+            try:
+                try:
+                    self._udp_out.sendto(packet, to)
+                except ConnectionResetError:    # Windows: an earlier send, to a port nobody holds, not this one
+                    self._udp_out.sendto(packet, to)
+            except OSError as e:
+                self._do(self.core._once("udp send", client, f"a value not sent to {client}: {e!r}"))
+
+    # -- the values of the host -------------------------------------------------
+
     @staticmethod
-    def _coerce(leaf, values) -> tuple:
+    def _coerce(leaf, values, bound=True) -> tuple:
         if len(values) != leaf.size:
             raise ValueError(f"{leaf.address} takes {leaf.size} value(s), got {len(values)}")
         if leaf.kind == "Toggle":
@@ -467,11 +607,19 @@ class OscQueryServer(Host):
             return (str(values[0]),)
         if not all(math.isfinite(float(v)) for v in values):
             raise ValueError(f"{leaf.address} takes finite numbers, got {values!r}")
-        return clamp(leaf.spec, values)[0]
+        if bound:
+            values = clamp(leaf.spec, values)[0]
+        elif leaf.kind == "Int":
+            values = tuple(int(round(float(v))) for v in values)
+        else:
+            values = tuple(float(v) for v in values)
+        if leaf.kind != "Int":                          # an int beyond 32 bits: the core ignores and counts it
+            check_osc_args(leaf.spec.typetags, values)  # beyond a float32: nothing could send it
+        return values
 
     def _set_local(self, address, values, after=None) -> None:
         if after is not None and after < self._handed.get(address, 0):
-            return                          # read before the write on its way to the host
+            return                          # read before a write handed since
         if self._known(address):
             self._values[address] = values
             self._dirty.add(address)
@@ -508,7 +656,9 @@ class OscQueryServer(Host):
 
     def _do(self, actions) -> None:
         for a in actions:
-            if isinstance(a, (SendBinary, SendText)):
+            if isinstance(a, SendBinary) and a.client in self._udp_peers:
+                self._send_udp(a.client, a.data)
+            elif isinstance(a, (SendBinary, SendText)):
                 peer = self._peers.get(a.client)
                 if peer is not None:
                     peer.put(a.data if isinstance(a, SendBinary) else a.text)
@@ -536,6 +686,10 @@ class OscQueryServer(Host):
                 write = Write(a.address, a.values, a.origin, a.arrived, self._written, a.as_written)
                 for callback in list(self._on_write):
                     self._emit(callback, write)
+            elif isinstance(a, Called):
+                call = Call(a.address, a.args, a.origin, a.arrived)
+                for callback in list(self._on_call):
+                    self._emit(callback, call)
             elif isinstance(a, Listening):
                 for callback in list(self._on_listen):
                     self._emit(callback, a.address, a.listening, a.count, a.why)
@@ -580,13 +734,40 @@ class OscQueryServer(Host):
         if self._announcer is not None:
             self._announcer.close()
             await asyncio.get_running_loop().run_in_executor(None, self._announcer.join, WITHDRAW_WAIT)
+        for client in list(self._udp_peers):
+            self._udp_close(client)
+        if self._udp_out is not None:
+            self._udp_out.close()
+            self._udp_out = None
         if self._udp is not None:
             self._udp.close()
+            self._udp = None
         if self._ws is not None:
             self._ws.close()
             await self._ws.wait_closed()
 
+    def _page_refused(self, connection, request):
+        """403 to a web page of another site, None to every other request."""
+        websocket = request.headers.get("Upgrade", "").lower() == "websocket"
+        reached = connection.local_address
+        why = self._web_origins.refused(request.headers.get_all("Origin"), request.headers.get_all("Host"), websocket,
+                                        reached[0] if reached else "",
+                                        from_browser(request.headers.get_all("Accept-Language"),
+                                                     request.headers.get_all("User-Agent")))
+        if why is None:
+            return None
+        if why not in self._pages_refused and len(self._pages_refused) < REFUSALS_LOGGED:
+            self._pages_refused.add(why)
+            log.warning("%s refused, %s: not a page of this machine or of its network; allowed_origins opens it",
+                        "WebSocket" if websocket else "HTTP", why)
+        body = b"Forbidden: this web page may not reach this server\n"
+        return Response(403, "Forbidden", Headers([("Content-Length", str(len(body))), ("Connection", "close"),
+                                                   ("Content-Type", "text/plain")]), body)
+
     async def _http(self, connection, request):
+        refused = self._page_refused(connection, request)
+        if refused is not None:
+            return refused
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return None
         self._unbound(connection)
@@ -651,7 +832,18 @@ class OscQueryServer(Host):
         return Response(reply.code, reply.reason, headers, body)
 
     def _datagram(self, data, peer) -> None:
-        self._do(self.core.udp(bytes(data), (peer[0], peer[1]), time.monotonic()))
+        data, peer = bytes(data), (peer[0], peer[1])
+        for callback in list(self._on_datagram):
+            try:
+                left = callback(data, peer)
+            except Exception:
+                log.exception("callback failed")
+                continue
+            if left is True:
+                return
+            if isinstance(left, (bytes, bytearray)):
+                data = bytes(left)
+        self._do(self.core.udp(data, peer, time.monotonic()))
 
     async def _client(self, ws) -> None:
         host, port = ws.remote_address[:2]
