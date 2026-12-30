@@ -7,6 +7,7 @@ it differs, never its own value echoed."""
 
 import contextlib
 import json
+import threading
 import time
 
 import pytest
@@ -200,3 +201,148 @@ def test_set_without_the_registry_still_refuses_an_unknown_address(owned):
     server, _ = owned
     with pytest.raises(KeyError):
         server.set("/nowhere", 1.0)
+
+
+# -- the writer of a bounded write is told the bound (0.7.0) -----------------------
+
+def test_the_writer_of_a_bounded_write_is_told_once_the_host_applied_it(served):
+    """It wrote 3, the host holds 1 as CLIPMODE says: without an answer it keeps
+    showing 3 (proposal, l. 149). Without defer the core tells it."""
+    server, writes = served
+    server.on_write(writes.append, defer=True)
+    server.start()
+    with clients(server) as (writer, other):
+        writer.send(encode_message("/a", [3.0]))
+        assert until(lambda: writes)
+        server.applied(writes[0], *writes[0].values)
+        assert values_of(writer) == [("/a", (1.0,))]
+        assert values_of(other) in ([("/a", (1.0,))], [])       # received while the writer was read
+        writer.send(encode_message("/a", [0.25]))               # in the range: nothing to tell
+        assert until(lambda: len(writes) == 2)
+        server.applied(writes[1], 0.25)
+        assert values_of(writer) == []
+
+
+@pytest.mark.parametrize("listens", [True, False])
+@pytest.mark.parametrize("held", [1.0, 0.5, 0.9])
+def test_the_core_tells_the_writer_of_a_bounded_write_once(listens, held):
+    """The bound, the value held before, or another: one answer, whether the
+    writer listens or not."""
+    from prism_oscquery.publish import ParDesc, leaf_of
+    from prism_oscquery.server import SendBinary, Server, Written
+    s = Server(defer_writes=True)
+    s.change({"/a": leaf_of(ParDesc("", "/a", "Float", min=(0.0,), max=(1.0,), clamp_min=(True,), clamp_max=(True,),
+                                    address="/a"))}, values={"/a": (0.5,)})
+    s.ws_open("c")
+    if listens:
+        s.ws_text("c", json.dumps({"COMMAND": "LISTEN", "DATA": "/a"}))
+    s.flush_out()
+    s.ws_binary("c", encode_message("/a", [3.0]))
+    (w,) = [a for a in s.flush_in() if isinstance(a, Written)]
+    s.applied(w.address, (held,), w.origin, w.values, w.as_written)
+    sent = [m.args for a in s.flush_out() if isinstance(a, SendBinary) for m in decode_packet(a.data)]
+    assert sent == [(pytest.approx(held),)]
+    assert s.flush_out() == []
+
+
+# -- a value the host really holds, outside the range it declared (0.7.0) ----------
+
+def wait_tick(server):
+    done = threading.Event()
+    server.after(done.set)
+    assert done.wait(3.0)
+    time.sleep(2 / server.rate)
+
+
+def test_a_value_set_without_bound_is_published_as_the_host_holds_it(served):
+    """A host whose parameter leaves its declared range (-1 on a 0 to 1): the
+    clients are told what it holds, a write of theirs is still bounded."""
+    server, writes = served
+    server.on_write(writes.append, defer=True)
+    server.start()
+    with clients(server) as (writer, other):
+        server.set("/a", -1, bound=False)
+        assert values_of(other) == [("/a", (-1.0,))] and server.get("/a") == (-1.0,)
+        assert server.core.values["/a"] == (-1.0,)
+        server.set("/a", -2)
+        assert values_of(other) == [("/a", (0.0,))]             # bounded unless told not to
+        writer.send(encode_message("/a", [3.0]))
+        assert until(lambda: writes)
+        assert writes[0].values == (1.0,)
+        server.applied(writes[0], 1.5, bound=False)
+        assert values_of(writer, 0.6)[-1:] == [("/a", (1.5,))]
+        assert until(lambda: server.get("/a") == (1.5,))
+
+
+def test_a_value_without_bound_is_still_typed_and_checked():
+    server = OscQueryServer("w", http_port=0, osc_port=0, listen="localhost", announce=False)
+    server.add_float("/f", 0.5, 0.0, 1.0, clip="both")
+    server.add_int("/i", 5, 0, 10, clip="both")
+    server.add_menu("/m", ["a", "b"])
+    server.add_float("/v", (0.0, 0.0), 0.0, 1.0, clip="both")
+    with server:
+        server.set("/i", 41.6, bound=False)
+        server.set("/v", (-1, 2), bound=False)
+        assert until(lambda: server.get("/i") == (42,)) and isinstance(server.get("/i")[0], int)
+        assert until(lambda: server.get("/v") == (-1.0, 2.0))
+        for address, value in (("/f", float("nan")), ("/f", float("inf")), ("/i", float("-inf")), ("/m", "c"),
+                               ("/f", (1.0, 2.0)), ("/f", 1e300)):
+            with pytest.raises(ValueError):
+                server.set(address, value, bound=False)
+        server.set("/i", 2 ** 40, bound=False)                  # nothing can send it: ignored
+        server.set("/f", 7.0, bound=False)                      # and the tick goes on
+        assert until(lambda: server.core.values["/f"] == (7.0,))
+        assert server.core.values["/i"] == (42,) and server.core.stats["host_ignored"] == 1
+
+
+def test_a_value_read_before_a_write_is_dropped_once_the_write_is_applied_too(served):
+    """The reading of the host arrives after its own applied(): it is as old
+    as before, and would put the value from before the write back."""
+    server, writes = served
+    server.on_write(writes.append, defer=True)
+    server.start()
+    with clients(server) as (writer, other):
+        writer.send(encode_message("/a", [0.7]))
+        assert until(lambda: len(writes) == 1)
+        writer.send(encode_message("/a", [0.8]))
+        assert until(lambda: len(writes) == 2)
+        server.applied(writes[1], 0.8)
+        server.set("/a", 0.5, after=0)
+        server.applied(writes[0], 0.7)                          # late, and older
+        assert values_of(other) == [("/a", (0.8,))]
+        server.set("/a", 0.6, after=writes[1].number)
+        assert values_of(other) == [("/a", (0.6,))]
+        server.rename("/a", "/b")
+        wait_tick(server)
+        server.set("/b", 0.1, after=0)                          # the leaf moved, its last write too
+        wait_tick(server)
+        assert server.get("/b") == (0.6,)
+        server.remove("/b")
+        assert server._handed == {}
+
+
+@pytest.mark.parametrize("value", [1e300, -1e300, 3.5e38])
+def test_a_float_no_float32_holds_is_refused_and_the_tick_goes_on(served, value):
+    """On a leaf nothing bounds, set(1e300) went to the encoder at the tick,
+    which raised: the other values set in that tick reached no client."""
+    server, writes = served
+    server.on_write(writes.append, defer=True)
+    server.add_float("/wide", 0.5)
+    server.add_float("/pair", (0.0, 0.0))
+    server.add_float("/b", 0.5)
+    server.start()
+    with clients(server) as (writer, other):
+        other.send(json.dumps({"COMMAND": "LISTEN", "DATA": "/b"}))
+        for address, bad in (("/wide", value), ("/pair", (1.0, value))):
+            with pytest.raises(ValueError):
+                server.set(address, bad)
+        writer.send(encode_message("/wide", [0.7]))
+        assert until(lambda: writes)
+        with pytest.raises(ValueError):
+            server.applied(writes[0], value)
+        with pytest.raises(ValueError):
+            server.add_float("/late", value)
+        server.set("/a", value)                                 # bounded to its range: sent
+        server.set("/b", 0.25)
+        assert dict(values_of(other, 0.6)) == {"/a": (1.0 if value > 0 else 0.0,), "/b": (0.25,)}
+        assert server.get("/wide") == (0.5,)

@@ -20,9 +20,9 @@ import math
 import struct
 from dataclasses import dataclass
 
-from .osc import IMPULSE, encode_message
+from .osc import IMPULSE, encode_message, typetag_of
 from .params import ParSpec
-from .tree import flat_tags
+from .tree import Leaf, flat_tags
 
 
 @dataclass(frozen=True)
@@ -153,6 +153,44 @@ def encode_write(spec: ParSpec, values) -> bytes | Refusal:
     clamped, _ = clamp(spec, values)
     check_osc_args(spec.typetags, clamped)
     return encode_message(spec.address, clamped, spec.typetags)
+
+
+def encode_call(leaf: Leaf, spec: ParSpec | None, args) -> bytes | Refusal:
+    """Encode a call of a function of the device. The arguments take the types
+    its TYPE publishes, a number for an f sent as a float; those beyond it
+    take the type of their Python value, since a device may publish only the
+    arguments it needs. Of a TYPE N or I, no argument is an impulse. `spec`:
+    what a parameter of that type is, None for a type that has none (a mix
+    such as fis), which is called all the same. ValueError, TypeError or
+    OverflowError for what OSC does not carry."""
+    args, tags = list(args), flat_tags(leaf.typetags)
+    if tags in ("N", "I"):
+        if not args:
+            return encode_message(leaf.address, [IMPULSE if tags == "I" else None], tags)
+        published = ""
+    else:
+        published = leaf.typetags
+        if len(args) < len(tags):
+            return Refusal(leaf.address, f"{len(args)} arguments for the type {leaf.typetags!r}")
+        if spec is not None and len(args) == spec.size:
+            return encode_write(spec, args)
+    wire, values, rest = "", [], iter(args)
+    for tag in published:
+        if tag in "[]":
+            wire += tag
+            continue
+        v = next(rest)
+        if tag in "TF":
+            tag = "T" if v else "F"
+        elif tag == "i" and isinstance(v, float):
+            v = round(v)
+        wire += tag
+        values.append(v)
+    for v in rest:
+        wire += typetag_of(v)
+        values.append(v)
+    check_osc_args(wire, values)
+    return encode_message(leaf.address, values, wire)
 
 
 def prepare_write(spec: ParSpec, values, repeats: RepeatFilter, listened: bool = True) -> bytes | Refusal | None:

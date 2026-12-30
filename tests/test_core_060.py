@@ -25,7 +25,7 @@ live.vendor_paths()
 
 from prism_oscquery.server import CloseWs, SendText  # noqa: E402
 
-from test_core_050 import Request, server  # noqa: E402
+from test_core_050 import Connection, Request, server  # noqa: E402
 
 
 def drained(s):
@@ -78,12 +78,12 @@ class Http(unittest.TestCase):
     def test_two_attributes_are_answered_together(self):
         s = server()
         s._fresh.add("/tempo")              # kept up to date: answered without Live
-        response = asyncio.run(s._http(None, Request("/tempo?TYPE&VALUE")))
+        response = asyncio.run(s._http(Connection(), Request("/tempo?TYPE&VALUE")))
         self.assertEqual(json.loads(response.body), {"TYPE": "f", "VALUE": [120.0]})
 
     def test_host_info_in_lower_case(self):
         s = server()
-        response = asyncio.run(s._http(None, Request("/?host_info")))
+        response = asyncio.run(s._http(Connection(), Request("/?host_info")))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(json.loads(response.body)["NAME"], "test")
 

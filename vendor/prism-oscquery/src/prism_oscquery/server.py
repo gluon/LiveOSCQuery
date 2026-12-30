@@ -144,8 +144,10 @@ MAX_SENDERS = 256           # UDP sources listed by ?PRISM_CONNECTIONS; past it,
 PING_PERIOD = 5.0           # seconds between two pings to every WebSocket client
 PING_TIMEOUT = 15.0         # seconds without anything from a client before it is dropped
 MAX_PULSES = 4096           # pulses waiting for the next frame; past it, counted and dropped
+MAX_CALLS = 4096            # calls of the host's functions waiting for the next frame; the same
 MAX_LOGGED = 1024           # lines said once that are remembered; past it, the oldest is forgotten
 NUMERIC = ("Float", "Int", "RGB", "RGBA")
+FLOAT32_END = 2.0 ** 128 - 2.0 ** 103       # the first number that rounds past the largest float32: struct refuses it
 SLICE = 4000                # leaves per slice of a reading of the tree
 ATTRIBUTES = ("FULL_PATH", "TYPE", "ACCESS", "VALUE", "RANGE", "CLIPMODE", "UNIT", "EXTENDED_TYPE", "DESCRIPTION", "CRITICAL", "CONTENTS")
 NOT_SERVED = ("TAGS", "OVERLOADS", "HTML")     # node attributes of the proposal (l. 108, 113, 114) not served: 204
@@ -211,6 +213,18 @@ class Written:
     arrived: float | None
     applied: bool
     as_written: bool = True
+
+
+@dataclass(frozen=True)
+class Called:
+    """A message to a function of the host (`Leaf.call`): one per message,
+    in the order received, `args` as sent whatever the TYPE published, an
+    impulse left out: it says that there is no value. `origin` and `arrived`
+    as for Written."""
+    address: str
+    args: tuple
+    origin: object
+    arrived: float | None
 
 
 @dataclass(frozen=True)
@@ -323,6 +337,7 @@ class Server:
          "packets", "dropped", "held", "host_ignored"), 0))
     _in: dict = field(default_factory=dict)             # address -> (values, origin), last received
     _pulses_in: list = field(default_factory=list)      # (address, origin)
+    _calls_in: list = field(default_factory=list)       # (address, args, origin, when it was received)
     _out: dict = field(default_factory=dict)            # address -> (values, origin), to send
     _pulses_out: list = field(default_factory=list)     # (address, origin)
     _texts: list = field(default_factory=list)          # tree changes of the frame
@@ -333,6 +348,7 @@ class Server:
     _sent: dict = field(default_factory=dict)           # client -> {address: (frame, values) last sent to it}
     _frame: int = 0                                     # flush_out() calls
     _heard: dict = field(default_factory=dict)          # client -> last time anything arrived from it
+    _mute: set = field(default_factory=set)             # clients that answer nothing: values sent over UDP by the host
     _dropped: set = field(default_factory=set)          # clients dropped for silence
     _next_ping: float | None = None
     _last_tick: float | None = None
@@ -351,11 +367,12 @@ class Server:
     _kids: dict = field(default_factory=lambda: {"/": {}})     # container -> {child name: is a container}
     descriptions: dict = field(default_factory=dict)    # container -> its DESCRIPTION
     _order: dict = field(default_factory=dict)          # container -> its children sorted, until they change
-    # a leaf's JSON, and the leaf and values it was written from: three tables and no tuple, so
-    # that filling them allocates nothing the garbage collector tracks (a full collection walks
-    # every object, the whole tree, and holds the GIL meanwhile)
+    # a leaf's JSON, and the values it was written from: two tables and no tuple, so that filling
+    # them allocates nothing the garbage collector tracks (a full collection walks every object,
+    # the whole tree, and holds the GIL meanwhile). The leaf is not kept: a host whose table makes
+    # its Leaf on demand would get one object per leaf from a reading. What changes a leaf drops
+    # its JSON: update(), change(), reindex()
     _json: dict = field(default_factory=dict)           # address -> its JSON
-    _json_leaf: dict = field(default_factory=dict)      # address -> the leaf it was written from
     _json_values: dict = field(default_factory=dict)    # address -> the values it was written from
     listeners: dict = field(default_factory=dict)       # address -> clients that listen to it
     defer_writes: bool = False      # hand the writes of clients to the host, which calls applied()
@@ -385,9 +402,10 @@ class Server:
             self._generation += 1
         if added or removed or len(old) != len(leaves):
             self._kids, self._order = _kids_of(leaves), {}
+        for a in removed + changed:
+            self._json.pop(a, None)
+            self._json_values.pop(a, None)
         for a in removed:
-            for d in (self._json, self._json_leaf, self._json_values):
-                d.pop(a, None)
             self.values.pop(a, None)
             self._in.pop(a, None)
             self._out.pop(a, None)
@@ -464,6 +482,8 @@ class Server:
                 self._order.pop(_parent(c), None)
             new_containers += made
             self._unheld.discard(address)
+            self._json.pop(address, None)
+            self._json_values.pop(address, None)
             self.leaves[address] = leaf
             if address in values:
                 v = tuple(values[address])
@@ -480,8 +500,8 @@ class Server:
         actions, self._notes = self._notes, []
         for address in gone:
             if address not in added:
-                for d in (self.values, self._in, self._out, self._absorb, self._json, self._json_leaf,
-                          self._json_values, self._crossings):
+                for d in (self.values, self._in, self._out, self._absorb, self._json, self._json_values,
+                          self._crossings):
                     d.pop(address, None)
                 self._unheld.discard(address)
                 if address in self.listeners:       # its listeners went with it
@@ -523,7 +543,7 @@ class Server:
         self._generation += 1
         if not added and not removed and not renamed:
             self._kids, self._order = _kids_of(self.leaves), {}
-            for d in (self._json, self._json_leaf, self._json_values):
+            for d in (self._json, self._json_values):
                 d.clear()
             return
         for path in removed:
@@ -557,14 +577,14 @@ class Server:
             self._order.pop(parent, None)
             self._prune(parent)
         for a in gone:
-            for d in (self._json, self._json_leaf, self._json_values):
+            for d in (self._json, self._json_values):
                 d.pop(a, None)
         return gone
 
     def _index(self, address) -> None:
         for c in _kid_added(self._kids, address) + [address]:
             self._order.pop(_parent(c), None)
-        for d in (self._json, self._json_leaf, self._json_values):
+        for d in (self._json, self._json_values):
             d.pop(address, None)
 
     def _rename(self, old, new) -> list | None:
@@ -598,7 +618,7 @@ class Server:
             for d in (self.values, self.listeners):
                 if a in d:
                     d[b] = d.pop(a)
-            for d in (self._in, self._out, self._absorb, self._json, self._json_leaf, self._json_values,
+            for d in (self._in, self._out, self._absorb, self._json, self._json_values,
                       self._arrived, self._gesture, self._crossings):
                 d.pop(a, None)
             self._unheld.discard(a)
@@ -608,6 +628,9 @@ class Server:
                     paths.add(b)
             for sent in self._sent.values():        # per client: the cost is that of the leaf, not of the table
                 sent.pop(a, None)
+        # a call waits for the same function, where it is now
+        self._calls_in = [(new + c[0][len(old):], *c[1:]) if c[0] == old or c[0].startswith(old + "/") else c
+                          for c in self._calls_in]
         for path in [p for p in self.descriptions if p == old or p.startswith(old + "/")]:
             self.descriptions[new + path[len(old):]] = self.descriptions.pop(path)
         return made
@@ -663,11 +686,11 @@ class Server:
         """The values the host read at the end of the frame, by address. A
         value that differs from the last one known is sent to every client
         that listens; a Momentary sends an impulse when it switches on. A
-        number that is not finite, or that an int leaf cannot hold, is
-        ignored: the leaf keeps its value."""
+        number that is not finite, or that 32 bits do not hold (an int, or a
+        float beyond float32), is ignored: the leaf keeps its value."""
         for address, v in values.items():
             leaf = self.leaves.get(address)
-            if leaf is None or leaf.kind == "Pulse":
+            if leaf is None or leaf.kind == "Pulse" or leaf.call:
                 continue
             v = tuple(v)
             old = self.values.get(address)
@@ -685,10 +708,11 @@ class Server:
 
     def _holds(self, address, leaf, values) -> bool:
         """Whether the server takes `values`, given by its host, for `leaf`:
-        not NaN nor an infinity for a numeric leaf, nor, for an int leaf, a
-        number 32 bits do not hold. JSON writes neither NaN nor an infinity,
-        and one in the tree makes the whole tree unreadable to a strict
-        reader; an int beyond 32 bits cannot be encoded for the clients. Such
+        not NaN nor an infinity for a numeric leaf, nor a number 32 bits do
+        not hold, as an int or as a float. JSON writes neither NaN nor an
+        infinity, and one in the tree makes the whole tree unreadable to a
+        strict reader; a number beyond 32 bits cannot be encoded for the
+        clients, and stopped the tick with the other values in it. Such
         a value is ignored: counted (host_ignored) each time the value of the
         leaf becomes one, and said once per address by the next call that
         returns actions."""
@@ -699,6 +723,10 @@ class Server:
                     why = "is not finite"
                 elif leaf.kind == "Int" and not all(-2 ** 31 <= int(v) <= 2 ** 31 - 1 for v in values):
                     why = "is beyond what 32 bits hold"
+                elif leaf.kind != "Int" and not all(-FLOAT32_END < v < FLOAT32_END for v in values):
+                    why = "is beyond what 32 bits hold"
+            except OverflowError:       # an int no double holds
+                why = "is beyond what 32 bits hold"
             except TypeError:
                 pass                    # no number: not what is looked for here
             if why:
@@ -794,17 +822,19 @@ class Server:
         return order
 
     def _leaf_json(self, leaves, address) -> str | None:
-        leaf, values = leaves.get(address), self.values.get(address)
+        values = self.values.get(address)
+        kept = leaves is self.leaves        # not when update() replaced the table during a reading of the one before
+        text = self._json.get(address) if kept else None
+        if text is not None:
+            before = self._json_values[address]
+            if (before is values or before == values) and address in leaves:
+                return text
+        leaf = leaves.get(address)
         if leaf is None:
             return None
-        text = self._json.get(address)
-        if text is not None:
-            kept = self._json_values[address]
-            if (kept is values or kept == values) and (self._json_leaf[address] is leaf
-                                                       or self._json_leaf[address] == leaf):
-                return text
-        text = self._json[address] = json.dumps(leaf.attributes(values))
-        self._json_leaf[address], self._json_values[address] = leaf, values
+        text = json.dumps(leaf.attributes(values))
+        if kept:
+            self._json[address], self._json_values[address] = text, values
         return text
 
     def _slices(self, path, leaves):
@@ -895,17 +925,24 @@ class Server:
 
     # -- WebSocket and UDP ---------------------------------------------------
 
-    def ws_open(self, client, now: float | None = None, host: str | None = None, port: int | None = None) -> list:
+    def ws_open(self, client, now: float | None = None, host: str | None = None, port: int | None = None,
+                osc_port: int | None = None) -> list:
         """A WebSocket client connected, from `host` and `port` when the host
         knows them: the datagrams from that host and the port it announces
-        are its own."""
+        are its own. `osc_port`: no WebSocket, but a program the host sends
+        the values to over UDP, on that port (0.7.0): it answers nothing, so
+        it gets no Ping and its silence does not close it."""
         self.clients[client] = set()
+        self._mute.discard(client)
         self._dropped.discard(client)
         self._hosts[client] = _host(host) if host else None
         self._ports[client] = port
         self._packets[client] = 0
         for d in (self._senders, self._names, self._osc_ports):
             d.pop(client, None)
+        if osc_port is not None:
+            self._mute.add(client)
+            self._osc_ports[client] = osc_port
         self._hear(client, now)
         return [Log(f"client {client} connected")]
 
@@ -941,6 +978,7 @@ class Server:
     def _forget(self, client) -> None:
         for d in (self._hosts, self._senders, self._ports, self._names, self._osc_ports, self._packets):
             d.pop(client, None)
+        self._mute.discard(client)
         if self._crossings:
             self._crossings = {a: c for a, c in self._crossings.items() if c != client}
 
@@ -958,7 +996,7 @@ class Server:
                 self._heard[client] = now
             actions.append(Log(f"server paused for {now - self._last_tick:.0f} s: client silence counted from now"))
         self._last_tick = now
-        for client in list(self.clients):
+        for client in [c for c in self.clients if c not in self._mute]:
             heard = self._heard.setdefault(client, now)
             if now - heard > PING_TIMEOUT:
                 for path in sorted(self.clients[client]):
@@ -971,7 +1009,7 @@ class Server:
                 actions += [CloseWs(client, 1011, silent), Log(f"client {client} {silent}: dropped")]
         if self._next_ping is None or now >= self._next_ping:
             self._next_ping = now + PING_PERIOD
-            actions += [Ping(client) for client in self.clients]
+            actions += [Ping(client) for client in self.clients if client not in self._mute]
         return actions
 
     def ws_text(self, client, text: str, now: float | None = None) -> list:
@@ -1077,7 +1115,7 @@ class Server:
         leaf = self.leaves.get(address)
         if leaf is None:
             return None
-        if leaf.readonly or leaf.kind not in ("Float", "Int", "RGB", "RGBA"):
+        if leaf.call or leaf.readonly or leaf.kind not in ("Float", "Int", "RGB", "RGBA"):
             return False
         tags = ("," + leaf.spec.typetags).encode()
         tags += b"\0" * (4 - len(tags) % 4)
@@ -1162,6 +1200,14 @@ class Server:
                 actions += self._once("unknown", m.address, f"value for unknown address {m.address}")
                 actions += self._trace(origin, m.address, m.args, "unknown address")
                 continue
+            if leaf.call:           # before its arguments are read against the TYPE: the host checks them
+                args = tuple(a for a in m.args if a is not IMPULSE)
+                if len(self._calls_in) >= MAX_CALLS:
+                    self.stats["dropped"] += 1
+                    actions += self._trace(origin, m.address, args, "dropped: too many calls in the frame")
+                else:
+                    self._calls_in.append((m.address, args, origin, now))
+                continue
             values = decode(leaf, m)
             if isinstance(values, Refusal):
                 self.stats["refused"] += 1
@@ -1212,7 +1258,8 @@ class Server:
 
     def flush_in(self, now: float | None = None) -> list:
         """Once per frame: the last value received for each address, to write
-        into the parameters, then the pulses received. At `now`, a leaf
+        into the parameters, then the calls and the pulses received, every
+        one. At `now`, a leaf
         moved by hand less than GESTURE_HOLD seconds before keeps its value.
         Each write taken gives a Written action, after the SetValues; with
         defer_writes, the write is not applied nor sent, only handed over."""
@@ -1256,6 +1303,11 @@ class Server:
             self.stats["applied"] += len(updates)
             actions.append(SetValues(tuple(updates)))
         actions += written
+        calls, self._calls_in = self._calls_in, []
+        for address, args, origin, arrived in calls:
+            if address in self.leaves:
+                actions += self._trace(origin, address, args, "called")
+                actions.append(Called(address, args, origin, arrived))
         pulses, self._pulses_in = self._pulses_in, []
         for address, origin in pulses:
             if address not in self.leaves:
@@ -1267,16 +1319,18 @@ class Server:
             actions.append(Pulse(address))
         return actions
 
-    def applied(self, address, values, origin, written) -> list:
+    def applied(self, address, values, origin, written, as_written=True) -> list:
         """The host applied a write it was handed (defer_writes) and holds
         `values`: they go to the clients that listen, the writer `origin`
         excepted when it got what it `written`, and to the writer, whether it
         listens or not, when they differ on the wire (a bound, a refusal of
         the host; not 0.7 for the float32 0.69999999 it wrote), or when its
         write crossed a different value sent to it, as for a write applied
-        here. Values the server cannot hold (not finite, beyond 32 bits for
-        an int leaf) change nothing, and the writer gets the value held."""
-        if address not in self.leaves:
+        here, or when `written` is not what it sent (`as_written` False, the
+        Written's): bounded by CLIPMODE, it is told the bound. Values the
+        server cannot hold (not finite, beyond 32 bits) change
+        nothing, and the writer gets the value held."""
+        if address not in self.leaves or self.leaves[address].call:
             return []
         values, leaf = tuple(values), self.leaves[address]
         if not self._holds(address, leaf, values):
@@ -1284,7 +1338,8 @@ class Server:
             self._reply(origin, address)        # nothing changed: the writer gets the value held
             return []
         crossed = address in self._crossings and self._crossings.pop(address) == origin
-        if crossed or encode(leaf, values) != encode(leaf, tuple(written)):     # as the writer would read it
+        # as the writer would read it
+        if crossed or not as_written or encode(leaf, values) != encode(leaf, tuple(written)):
             self._reply(origin, address)
         if values != self.values.get(address):
             self.values[address] = values
@@ -1399,9 +1454,10 @@ class Server:
                    for a in self._count(path, -1, "reset")]
         self.listeners = {}
         self.clients = {}
-        self._in, self._pulses_in, self._out, self._pulses_out = {}, [], {}, []
+        self._in, self._pulses_in, self._out, self._pulses_out, self._calls_in = {}, [], {}, [], []
         self._texts, self._absorb = [], {}
         self._heard, self._dropped, self._next_ping, self._last_tick = {}, set(), None, None
+        self._mute = set()
         self._replies, self._listened, self._sent, self._crossings = {}, set(), {}, {}
         self._hosts, self._senders, self._gesture = {}, {}, {}
         self._ports, self._names, self._osc_ports, self._packets, self._udp_sources = {}, {}, {}, {}, {}

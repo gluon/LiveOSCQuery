@@ -5,7 +5,9 @@
 Server.leaves and Server.values itself, then says what changed; the server
 reads them as if change() had been called."""
 
+import gc
 import json
+import weakref
 from dataclasses import replace
 
 from prism_oscquery.publish import ParDesc, leaf_of
@@ -112,3 +114,91 @@ def test_reindex_sends_nothing():
     s.leaves["/new"] = leaf("/new")
     s.reindex(added=["/new"])
     assert s.flush_out() == []
+
+
+# -- a leaf made on demand is not kept by a reading (0.7.0) ------------------------
+
+class OnDemand(dict):
+    """A host's table: address -> description, the Leaf made each time it is asked."""
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.made = []                          # weak references to every Leaf made
+
+    def get(self, address, default=None):
+        text = super().get(address)
+        if text is None:
+            return default
+        leaf = leaf_of(ParDesc("", address, "Float", text, address=address))
+        self.made.append(weakref.ref(leaf))
+        return leaf
+
+    def __getitem__(self, address):
+        leaf = self.get(address)
+        if leaf is None:
+            raise KeyError(address)
+        return leaf
+
+
+def on_demand():
+    s = Server()
+    s.leaves = OnDemand((a, "one") for a in START)
+    s.values = {a: (0.5,) for a in START}
+    s.reindex()
+    return s
+
+
+def test_a_reading_of_the_tree_keeps_no_leaf():
+    """One object per leaf kept is what a host with its own table avoids: on
+    200,000 leaves a reading left 410,000 objects for the garbage collector
+    to walk, and a full collection 61 ms long instead of 5."""
+    s = on_demand()
+    first = text(s)
+    gc.collect()
+    assert s.leaves.made and [r() for r in s.leaves.made if r() is not None] == []
+    s.leaves.made.clear()
+    assert text(s) == first == json.dumps(s.node("/"))
+
+
+def test_the_json_kept_is_read_again_without_making_the_leaves():
+    s = on_demand()
+    first = text(s)
+    s.leaves.made.clear()
+    assert text(s) == first and s.leaves.made == []
+
+
+def test_a_leaf_of_the_host_changed_in_place_and_said_is_written_again():
+    s = on_demand()
+    text(s)
+    dict.__setitem__(s.leaves, "/top", "two")
+    s.reindex(added=["/top"])
+    assert json.loads(text(s))["CONTENTS"]["top"]["DESCRIPTION"] == "two"
+
+
+def described(address, text):
+    return ParDesc("", address, "Float", text, address=address)
+
+
+def test_a_leaf_whose_attributes_change_is_written_again_by_change_and_update():
+    s = Server()
+    s.update([described("/a", "one"), described("/b", "one")], {"/a": (0.5,), "/b": (0.5,)})
+    text(s)
+    s.update([described("/a", "two"), described("/b", "one")], {"/a": (0.5,), "/b": (0.5,)})
+    assert text(s) == json.dumps(s.node("/")) and '"two"' in text(s)
+    s.change({"/a": leaf_of(described("/a", "three"))})
+    assert text(s) == json.dumps(s.node("/")) and '"three"' in text(s)
+
+
+def test_a_reading_under_way_when_the_leaves_are_replaced_leaves_no_old_json(monkeypatch):
+    """update() replaces the table of the leaves while a reading, a slice at a
+    time, still goes through the one before: what it writes is of its time."""
+    from prism_oscquery import server
+    monkeypatch.setattr(server, "SLICE", 1)
+    s = Server()
+    s.update([described(a, "one") for a in ("/a", "/b", "/c")], {})
+    reading = s.tree_json("/")
+    first = next(reading)
+    s.update([described(a, "two") for a in ("/a", "/b", "/c")], {})
+    whole = first + "".join(reading)
+    assert json.loads(whole)["CONTENTS"]["c"]["DESCRIPTION"] == "one"
+    assert text(s) == json.dumps(s.node("/"))

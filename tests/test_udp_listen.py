@@ -64,7 +64,7 @@ class Clock:
 class Udp(fake.Set):
     def __init__(self, **kw):
         super().__init__(**kw)
-        self.server._udp_out = self.udp = Recorder()
+        self.server._udp_from = self.udp = Recorder()
         self.server._spawn = self._spawn
         self.spawned = []
         self.clock = mock.patch.object(server_module, "time", Clock(self))

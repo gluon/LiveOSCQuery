@@ -358,7 +358,9 @@ def test_the_api_gives_the_senders_most_recent_first(server):
 @pytest.fixture
 def quick_pings(monkeypatch):
     """Before the server, whose first tick schedules the next ping."""
-    monkeypatch.setattr(core, "PING_PERIOD", 0.02)
+    # longer than any tick: past PING_PERIOD between two ticks, 47 ms on Windows,
+    # the server takes the silence for its own
+    monkeypatch.setattr(core, "PING_PERIOD", 0.1)
     monkeypatch.setattr(core, "PING_TIMEOUT", 0.3)
 
 

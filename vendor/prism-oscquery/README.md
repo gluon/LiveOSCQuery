@@ -20,8 +20,8 @@ turns them off with every other extension of the package (see
 
 Made at [PRISM](https://www.prism.cnrs.fr/) (CNRS). MIT licence.
 
-Version 0.6.4, 2026-12-23:
-[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.6.4).
+Version 0.7.3, 2026-12-30:
+[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.7.3).
 The same code is the core of the TouchDesigner component
 `oscquery` of [prism-td-components](https://gitlab.prism.cnrs.fr/labo/outils/prism-td-components),
 which embeds a frozen copy of a version of this package and is not where it is
@@ -30,7 +30,7 @@ developed. Every version: [CHANGELOG.md](CHANGELOG.md).
 ## Requirements
 
 - Python 3.11 or later. Tested on 3.11.14, 3.12.11, 3.13.13 and 3.14.6, macOS 15
-  (arm64). Not tested on Windows or Linux.
+  (arm64). The test suite also ran on Windows and Linux, Python 3.11 (see Limits).
 - [`websockets`](https://pypi.org/project/websockets/) 17 or later (BSD-3-Clause),
   installed with the package.
 - For mDNS, the `mdns` extra: [`zeroconf`](https://pypi.org/project/zeroconf/)
@@ -49,12 +49,12 @@ token, as in the lab's GitLab onboarding guide). `pip` also needs PyPI, for
 `websockets`, `zeroconf` and the build backend `hatchling`. The package is not
 on PyPI.
 
-In a venv, at a version tag, here `v0.6.4` (the tags are listed on the
+In a venv, at a version tag, here `v0.7.3` (the tags are listed on the
 repository's GitLab page; `@main` takes the latest work, untagged):
 
 ```
 python3 -m venv .venv
-.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.6.4"
+.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.7.3"
 ```
 
 or from a clone:
@@ -181,7 +181,7 @@ version number and has no security: neither does this package (see Limits).
 | `OSC_PORT`, `OSC_TRANSPORT` (l. 86, 87) | published, `UDP` | writes over UDP only to `UDP`; OSC over TCP: no | `test_demo_host_info`, `test_user_change_falls_back_to_udp_on_the_discovered_host` |
 | `WS_IP` (l. 88) | not published | not used: a server may publish 127.0.0.1 while it is reached over the network; the host is the one discovered or given | `test_urls_use_the_discovered_host_not_ws_ip` |
 | `WS_PORT` (l. 89) | not published: same port as HTTP | used if published | `test_demo_host_info` (read); its use: not by a test |
-| `ACCESS` (l. 96 to 99) | 1 for read-only, 3 otherwise, 0 for containers | `ACCESS` 0 skipped, 1 read-only and refused locally | `test_readonly_is_access_one`, `test_read_only_is_refused_locally`, `test_every_type_case` |
+| `ACCESS` (l. 96 to 99) | 1 for read-only, 2 for a function or a write-only parameter, 3 otherwise, 0 for containers | `ACCESS` 0 skipped, 1 read-only and refused locally, 2 without `VALUE` a function for `call()`: every call leaves | `test_readonly_is_access_one`, `test_read_only_is_refused_locally`, `test_every_type_case` |
 | `VALUE` (l. 100 to 102) | yes; a value not yet defined: `{}` | reads it; `{}` means no value yet | `test_a_value_not_yet_defined_is_an_empty_object`, `test_after_a_crossing_an_empty_object_means_no_value_yet` |
 | `RANGE`: `MIN`, `MAX`, `VALS` (l. 103 to 106) | `MIN` and `MAX` for numbers, `VALS` for a menu | yes; `VALS` on a string makes a menu | `test_float_range_follows_the_clamps`, `test_menu_publishes_its_names_and_strmenu_none`, `test_every_type_case` |
 | `DESCRIPTION` (l. 107) | yes | read, not given by the API | `test_tree_subtree_attribute_and_errors` |
@@ -255,8 +255,12 @@ which makes it a package, came with 0.4.0.
 | Server: a container removed, a leaf or a container renamed (listeners follow), a container described, write-only leaves, changes grouped | `remove`, `rename`, `describe`, `writeonly=`, `batch` | 0.5.0 | [API](docs/api.md#parameters) | `tests/test_structure.py`, `tests/test_path_changed.py` |
 | Server: the first client that listens to a leaf and the last one that stops, the counts | `on_listen`, `listeners`, `listen_counts` | 0.5.0 | [API](docs/api.md#who-follows-it) | `tests/test_listeners.py` |
 | Server: a client's write handed to the host, applied when it can, the real value back to the writer if it differs | `on_write`, `Write`, `applied`, `set(after=)` | 0.5.0 | [API](docs/api.md#what-clients-write) | `tests/test_writes.py` |
+| Server: the writer of a write `CLIPMODE` bounded told the bound, also when the host applies it; the value the host really holds published outside its range | `applied`, `bound=False` | 0.7.0 | [API](docs/api.md#what-clients-write) | `test_the_writer_of_a_bounded_write_is_told_once_the_host_applied_it`, `test_a_value_set_without_bound_is_published_as_the_host_holds_it` |
+| Server: a function of the host, every message to it a call, in order | `add_call`, `on_call`, `Call` | 0.7.0 | [API](docs/api.md#what-clients-write) | `tests/test_calls.py` |
+| Server: values over UDP to a program without WebSocket, subscribed by the host; a datagram taken by the host before it is read | `udp_open`, `udp_listen`, `udp_ignore`, `udp_close`, `on_datagram` | 0.7.0 | [API](docs/api.md#clients-that-have-udp-only) | `tests/test_udp_clients.py` |
 | Server: the tree written a slice at a time, its ETag, a reply bounded by its reader's inactivity | `http_idle_timeout` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `test_the_server_and_its_host_keep_ticking_while_the_tree_is_read`, `test_a_slow_reader_gets_the_whole_tree_past_the_handshake_bound`, `test_the_server_tags_the_tree_and_answers_304_while_it_is_unchanged` |
 | Server: the proposal only, no extension of ours | `proposal_only` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `tests/test_proposal_only.py` |
+| Server: a web page of another site neither reads nor writes; those of this machine and of its local network do | `allowed_origins`, `weborigin.WebOrigins` | 0.7.0 | [API](docs/api.md#oscqueryserver) | `tests/test_web_origin.py` |
 | Server: announced again when the machine's addresses change | `announce` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `tests/test_announce_again.py` |
 | Server and client: an address or a network gone is one line in the log of zeroconf, not a traceback | | 0.5.1 | [API](docs/api.md#logging) | `test_a_send_refused_because_the_address_went_away_is_one_line_without_traceback`, `test_every_error_of_a_gone_address_or_network_is_one_line`, `test_any_other_error_keeps_its_traceback`, `test_discovery_quiets_the_same_errors` |
 | Server: what clients write | `on_change` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_write_over_the_websocket_is_applied_relayed_and_not_echoed` |
@@ -279,10 +283,12 @@ which makes it a package, came with 0.4.0.
 | Client: by name without zeroconf, says what to install | | 0.4.0 | [Troubleshooting](#troubleshooting) | `test_following_by_name_without_zeroconf_says_what_to_install` |
 | Client: the device's parameters, their values, its state | `parameters`, `get`, `state`, `wait_connected` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_connecting_reads_the_tree_and_the_values` |
 | Client: every type both ways | `set`, `pulse`, `on_change` | 0.4.0 | [API](docs/api.md#oscqueryclient) | `test_every_type_goes_both_ways` |
+| Client: a function of the device called, every call sent, in order, of any type | `call` | 0.7.1 | [API](docs/api.md#calling-a-function) | `tests/test_client_calls.py` |
 | Client: every pulse of the device reported, in order, several in one tick included | `on_change`, `Pulsed` | 0.5.1 | [API](docs/api.md#callbacks) | `test_pulses_go_both_ways`, `test_the_pulses_of_one_tick_of_the_device_all_reach_the_client_in_order`, `test_every_pulse_received_in_one_tick_is_reported_in_order`, `test_pulses_received_are_bounded_and_counted` |
 | Client: tree and status callbacks | `on_tree`, `on_status` | 0.4.0 | [API](docs/api.md#callbacks) | `test_a_parameter_added_on_the_device_appears`, `test_status_is_reported` |
 | Client: what it listens to, chosen and changed | `listen=`, `listen`, `ignore` | 0.5.0 | [API](docs/api.md#oscqueryclient) | `test_a_client_that_listens_to_nothing_sends_no_listen_until_asked`, `test_a_chosen_address_is_listened_to_when_it_appears`, `test_listening_to_all_but_some` |
 | Client: a device of 340,000 leaves followed: `LISTEN` in batches, a step timed out without a byte, a tree kept by its ETag, decoded without stalling its host | | 0.5.0 | [API](docs/api.md#oscqueryclient) | `tests/test_client_large_tree.py`, `tests/test_client_stall.py` |
+| Client: what the device publishes, removes or renames while the client connects is not missed: the tree read once more once connected | `same_leaves`, `Session.confirming` | 0.7.3 | [Limits](#limits) | `tests/test_leaf_while_connecting.py` |
 | Client: `IGNORE` in batches as `LISTEN`; `close()` not held by what waits to be sent, the thread ended and the client freed without the garbage collector | `ignore`, `close` | 0.5.2 | [API](docs/api.md#oscqueryclient) | `tests/test_client_close.py`, `test_ignore_goes_in_batches_as_listen`, `test_ignore_waits_while_the_websocket_has_frames_waiting`, `test_one_address_at_a_time_still_goes_one_batch_per_frame`, `test_listening_again_before_the_ignore_left_sends_neither` |
 | Client: `LISTEN` as fast on a machine whose cores are busy; `close()` not held by what the device still sends; a request left at `close()` does not hold the client | `listen`, `close` | 0.5.3 | [Limits](#limits) | `test_listen_is_not_slowed_by_busy_cores`, `test_close_is_not_held_by_the_closing_handshake_while_the_device_sends`, `test_a_request_left_at_close_does_not_hold_the_client` |
 | Server: HTTP queries and other clients answered while a client's frames go or come; its writer and its reader let the loop run every 20 ms | `TURN` | 0.6.1 | [CHANGELOG](CHANGELOG.md#061---2026-12-12) | `tests/test_server_turns.py` |
@@ -298,14 +304,14 @@ which makes it a package, came with 0.4.0.
 | Server: a query on the WebSocket answered there, behind the `LISTEN` before it | `<address>?VALUE&FULL_PATH` | 0.6.0 | [API](docs/api.md#oscqueryserver) | `test_the_server_answers_value_and_full_path_on_the_websocket`, `test_the_server_gives_no_value_of_a_write_only_leaf` |
 | Client: a value received for an address ends the wait for the echo of the writes to it: a device that comes back to the value written is followed, the value that settles a crossing is applied | | 0.6.0 | [How it runs](#how-it-runs) | `test_a_device_that_comes_back_to_our_value_is_followed` |
 | Client: a write equal to the last value received, or to the tree's, is sent; only the repeat of the client's own last write is filtered, for a leaf listened to only | `set` | 0.6.0 | [API](docs/api.md#oscqueryclient) | `test_a_write_back_to_the_value_read_with_the_tree_is_sent`, `test_the_repeat_of_our_own_write_is_filtered_only_on_a_leaf_listened_to`, `test_a_write_equal_to_the_last_value_received_is_sent` |
-| Client: two HTTP connections at most, one lane for the tree, one for the values and `HOST_INFO`; `close()` ends a reading under way | | 0.6.0 | [How it runs](#how-it-runs) | `test_a_client_never_has_more_than_one_http_connection_per_lane`, `test_close_ends_an_http_reading_under_way` |
+| Client: two HTTP connections at most, one lane for the tree, one for the values and `HOST_INFO`; `close()` ends a reading under way | | 0.6.0 | [How it runs](#how-it-runs) | `test_a_client_never_has_more_than_one_http_connection_per_lane`, `test_close_ends_an_http_reading_under_way`, `test_close_ends_a_reading_whose_body_is_arriving`, `test_close_ends_the_decoding_of_a_tree` |
 | Server: HTTP query keys in any case; several attributes in one query all answered; the value of a write-only leaf never streamed | | 0.6.0 | [API](docs/api.md#oscqueryserver) | `test_host_info_in_lower_case_is_host_info`, `test_several_attributes_in_one_query_are_all_answered`, `test_a_value_written_to_a_write_only_leaf_is_not_relayed` |
 | Client: a value that does not suit the type of its leaf ignored, counted and logged once, as a value, as the answer to a reading or in the tree | `Session.stats["mistyped"]` | 0.6.0 | [API](docs/api.md#the-core) | `test_a_value_of_another_type_does_not_lose_the_values_of_the_frame`, `test_a_value_no_int_holds_is_ignored_for_an_int_leaf`, `test_a_reading_answered_with_a_value_of_another_type_is_said_not_raised`, `test_a_tree_whose_value_is_of_another_type_gives_the_leaf_without_that_value` |
 | Client: `get()` keeps the device's value after a `set()` the client refused | `get` | 0.6.0 | [API](docs/api.md#oscqueryclient) | `test_get_does_not_tell_a_value_the_device_refused` |
 | Client and server: an OSC string that is not UTF-8 is an undecodable packet, logged, the connection kept | | 0.6.0 | [API](docs/api.md#logging) | `test_a_string_that_is_not_utf8_is_an_osc_error`, `test_a_string_that_is_not_utf8_is_an_undecodable_frame_for_the_client`, `test_a_string_that_is_not_utf8_is_an_undecodable_packet_for_the_server` |
 | Server: NaN and the infinities refused for every leaf, their writer told; refused by `set()` | `set` | 0.6.0 | [API](docs/api.md#values) | `test_a_nan_written_by_a_client_leaves_the_tree_valid_json`, `test_an_infinity_written_by_a_client_is_refused`, `test_a_nan_for_an_int_leaf_is_refused_not_raised`, `test_a_nan_in_a_bundle_does_not_take_the_other_values_with_it`, `test_the_host_cannot_set_a_value_that_is_not_finite` |
 | Server: a write handed to the host that crossed a value sent to its writer goes back to it, however late the host applies it | `applied` | 0.6.0 | [API](docs/api.md#what-clients-write) | `test_a_deferred_write_that_crossed_a_value_goes_back_to_its_writer`, `test_a_deferred_write_that_crossed_is_answered_however_late_the_host_applies_it`, `test_a_deferred_write_that_did_not_cross_is_not_sent_back` |
-| Core server: a value of the host that is not finite, or that 32 bits do not hold for an int leaf, ignored and counted, the leaf keeps its value | `Server.stats["host_ignored"]` | 0.6.0 | [API](docs/api.md#the-core) | `test_a_value_of_the_host_the_server_cannot_hold_is_ignored_and_counted`, `test_a_leaf_the_host_gives_with_a_value_the_server_cannot_hold_has_no_value`, `test_a_host_that_says_it_applied_a_value_the_server_cannot_hold_keeps_the_value_held`, `test_the_largest_and_the_smallest_int32_of_the_host_are_values` |
+| Core server: a value of the host that is not finite, or that 32 bits do not hold, ignored and counted, the leaf keeps its value; a float beyond 32 bits refused by `set()` | `Server.stats["host_ignored"]`, `set()` | 0.6.0, 0.7.0 | [API](docs/api.md#the-core) | `test_a_value_of_the_host_the_server_cannot_hold_is_ignored_and_counted`, `test_a_leaf_the_host_gives_with_a_value_the_server_cannot_hold_has_no_value`, `test_a_host_that_says_it_applied_a_value_the_server_cannot_hold_keeps_the_value_held`, `test_the_largest_and_the_smallest_int32_of_the_host_are_values`, `test_the_largest_float32_of_the_host_is_a_value`, `test_a_float_no_float32_holds_is_refused_and_the_tick_goes_on` |
 | Server: a float 32 bits do not hold refused for an int leaf that does not bound it, its writer told | | 0.6.0 | [API](docs/api.md#the-core) | `test_a_float_no_int32_holds_is_refused_for_an_int_leaf`, `test_a_float_beyond_the_bounds_of_a_clamped_int_leaf_is_still_bounded` |
 | Client: NaN and the infinities refused by `set()`, never sent | `set` | 0.6.0 | [API](docs/api.md#oscqueryclient) | `test_the_client_refuses_to_write_a_value_that_is_not_finite`, `test_get_keeps_the_value_of_the_device_after_a_write_that_is_not_finite` |
 | Core server: a renaming costs what it moves; unknown addresses and commands grow no table | `MAX_LOGGED` | 0.6.0 | [API](docs/api.md#the-core) | `test_renaming_a_container_costs_what_it_moves`, `test_unknown_addresses_do_not_grow_the_tables_without_bound`, `test_unknown_commands_do_not_grow_the_lines_logged_without_bound` |
@@ -348,7 +354,11 @@ which makes it a package, came with 0.4.0.
   menus, colors and pulses. Access is read-only or read-write.
 - A client skips, and logs, the types with no equivalent: more than 4
   components, `h`, `d`, `t`, `S`, `c`, `r`, `b`, `m`, non-numeric mixes, and
-  `ACCESS` 0.
+  `ACCESS` 0. A function of mixed types, or of more than 4 arguments, is called
+  all the same (0.7.1).
+- A client cannot tell a function from a parameter that is only written: both
+  are `ACCESS` 2 without `VALUE`. The program chooses: `call()` sends every call,
+  `set()` the last value of a tick, and not its own last write again.
 - A client rereads the whole tree on each reconnection, keeping what did not
   change, unless the server says the tree is unchanged (`ETag`, answered 304).
 - Once after reading a whole large tree, a host thread in the client's process
@@ -406,6 +416,9 @@ which makes it a package, came with 0.4.0.
   programs running. In TouchDesigner 2025.33230, at the reconnection of a
   follower of `/` on that device, Ableton Live running: 0.09 to 0.34 s
   (load 2.6 to 3.5).
+- `close()` ends a reading under way, whether the device has answered or not,
+  and the decoding of its tree. It does not end a connection being opened: with
+  a device whose machine does not answer at all, it takes up to 4.5 s (macOS).
 - A request made from another thread (`listen()`, `ignore()`, a write) after
   `close()` has returned, and before a new `start()`, waits for that
   `start()`: until then it holds the client, or the server, which is freed
@@ -436,8 +449,36 @@ which makes it a package, came with 0.4.0.
   under way may predate it (D-0066, as in libossia prism.14). On the large tree
   bench, 8 batches 0.5 s apart give 3 readings of `/tracks` and none of a
   leaf.
-- Tested on macOS only. The examples and the cross bench were not run on Windows
-  or Linux.
+- A leaf the device publishes while a client connects, after the client read the
+  tree and before its WebSocket is open, comes after the connection (0.7.3): the
+  client reads the tree once more when its `LISTEN` have gone, so a program that
+  has just waited for `wait_connected()` may not have that leaf yet. A device
+  without `ETag`, or whose values moved, sends its whole tree for it. Measured on
+  342,992 leaves of which one moves, both programs on an Apple M1 Max, Python
+  3.11, on mains: every value read after 23.8 s instead of 22.7 s in 0.7.2, the
+  longest time between two ticks of the client unchanged (0.42 s).
+  If that reading fails, the log says so and the client stays on the first
+  tree, without that leaf until it connects again. A device that opens the
+  WebSocket some time before it counts the client among those it announces to
+  could still leave a gap if the client reads nothing on the WebSocket
+  (`read_after_listen=False`, or no leaf listened to), or if the device answers
+  nothing there; this package's server does both at once.
+- Developed and tested on macOS. On Windows and Linux, in virtual machines,
+  Python 3.11, the test suite ran on the code of 0.7.3. On Windows nothing
+  fails but the tests marked as expected failures, of rate and delay, not
+  explained yet: an HTTP reader that reads nothing not cut, on Linux too;
+  `LISTEN` slowed by busy cores; gaps of 0.158 s in the host's thread while a
+  large tree is read. On Linux 4 of 1240 tests fail, the same four as on two
+  runs of 0.7.2: two delays longer than the tests allow, and two tests that the
+  first of them disturbs by leaving a client open. On other runs of 0.7.2 from
+  2 to 6 failed, more when the other virtual machine of that computer works.
+  The same tests run in turn on 0.7.1 take as long and fail too: `LISTEN` of
+  200,000 leaves in more than 60 s, a value of a client more than 5 s to reach
+  another on a device made slow on purpose, the server or its host paused while
+  a tree of 100,000 leaves is read, for up to 0.54 s (0.28 s on Windows, on
+  some runs). On a second Mac, `LISTEN` goes half as fast when every core is
+  busy, with both versions. The cross bench was not run on Windows nor on
+  Linux.
 
 ## Troubleshooting
 

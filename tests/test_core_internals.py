@@ -38,7 +38,7 @@ from prism_oscquery.server import Server, _command  # noqa: E402
 
 from app.server import CountingServer, LiveServer  # noqa: E402
 
-VERSION = "0.6.4"
+VERSION = "0.7.3"
 
 # the core's own tables, written by CountingServer.restructure() and read by its flush_in()
 # and frame_values(): name -> what it holds
@@ -51,6 +51,8 @@ TABLES = {
     "_crossings": dict,     # address -> the writer whose deferred write crossed a value sent to it (0.6.0)
     "_unheld": set,         # leaves whose last value from the host the core did not take (0.6.0)
     "_texts": list,         # the tree commands waiting for the next flush_out()
+    "_json": dict,          # address -> the JSON of a leaf asked for by its address, dropped when the tree changes
+    "_json_values": dict,   # address -> the values it was written from
     "_generation": int,     # raised by every change of the leaves or the values; names the ETag
 }
 
@@ -61,7 +63,7 @@ SIGNATURES = {
         "flush_in": "(self, now: 'float | None' = None) -> 'list'",
         "flush_out": "(self) -> 'list'",
         "frame_values": "(self, values: 'dict') -> 'None'",
-        "applied": "(self, address, values, origin, written) -> 'list'",
+        "applied": "(self, address, values, origin, written, as_written=True) -> 'list'",
         "tick": "(self, now: 'float') -> 'list'",
         "etag": "(self) -> 'str'",
         "node": "(self, path: 'str') -> 'dict | None'",
@@ -70,7 +72,7 @@ SIGNATURES = {
         "_receive": "(self, data: 'bytes', origin, udp: 'bool', now: 'float | None' = None) -> 'list'",
         # a destination subscribed over UDP is a client of the core: opened, listening, heard, closed
         "ws_open": "(self, client, now: 'float | None' = None, host: 'str | None' = None, "
-                   "port: 'int | None' = None) -> 'list'",
+                   "port: 'int | None' = None, osc_port: 'int | None' = None) -> 'list'",
         "ws_text": "(self, client, text: 'str', now: 'float | None' = None) -> 'list'",
         "ws_close": "(self, client) -> 'list'",
         "ws_pong": "(self, client, now: 'float | None' = None) -> 'list'",
@@ -146,6 +148,13 @@ class Signatures(unittest.TestCase):
                     f = getattr(cls, name, None)
                     self.assertIsNotNone(f, f"{cls.__name__}.{name} is gone")
                     self.assertEqual(str(inspect.signature(f)), expected)
+
+    def test_no_method_of_this_project_has_the_name_of_another_of_the_core(self):
+        """A name both have is an override, listed here: 0.7.0 brought a _udp_command() of its own."""
+        overrides = {"__init__", "_announce_events", "_datagram", "_do", "_http", "_open", "_publish", "_set_local", "_shutdown",
+                     "_start_announcing", "_step", "listen_counts"}
+        both = {n for n in vars(LiveServer) if callable(getattr(LiveServer, n)) and hasattr(OscQueryServer, n)}
+        self.assertEqual(both - {"__doc__", "__module__"}, overrides)
 
     def test_command_writes_a_command_as_the_proposal_asks(self):
         self.assertEqual(json.loads(_command("PATH_ADDED", "/a")),

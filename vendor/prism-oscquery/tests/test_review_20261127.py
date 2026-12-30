@@ -350,6 +350,7 @@ def tree_of(s):
 
 
 @pytest.mark.parametrize("address, bad, held, moved", [("/look/gain", math.nan, 0.5, 0.75), ("/look/gain", math.inf, 0.5, 0.75),
+                                                       ("/look/gain", 1e300, 0.5, 0.75), ("/look/gain", -3.5e38, 0.5, 0.75),
                                                        ("/look/count", math.nan, 3, 4), ("/look/count", 10 ** 12, 3, 4),
                                                        ("/look/count", -2 ** 31 - 1, 3, 2 ** 31 - 1), ("/look/count", 1e12, 3, 4)])
 def test_a_value_of_the_host_the_server_cannot_hold_is_ignored_and_counted(address, bad, held, moved):
@@ -375,6 +376,19 @@ def test_a_value_of_the_host_the_server_cannot_hold_is_ignored_and_counted(addre
     s.frame_values({address: (bad,)})
     assert of(s.flush_out(), ServerLog) == [] and s.stats["host_ignored"] == 2      # said once, counted each time
     assert tree_of(s)["CONTENTS"]["look"]["CONTENTS"][name]["VALUE"] == [moved]
+
+
+def test_the_largest_float32_of_the_host_is_a_value():
+    """And so is what rounds to it: the encoder takes it."""
+    s = server()
+    listening(s, "a", "/look/gain")
+    largest = (2 - 2 ** -23) * 2.0 ** 127
+    for value in (largest, -largest, math.nextafter(2.0 ** 128 - 2.0 ** 103, 0)):
+        s.frame_values({"/look/gain": (value,)})
+        assert sent_to(s.flush_out(), "a") == [("/look/gain", (math.copysign(largest, value),))]
+    assert s.stats["host_ignored"] == 0
+    s.frame_values({"/look/gain": (2.0 ** 128 - 2.0 ** 103,)})
+    assert sent_to(s.flush_out(), "a") == [] and s.stats["host_ignored"] == 1
 
 
 def test_the_largest_and_the_smallest_int32_of_the_host_are_values():
@@ -405,6 +419,7 @@ def test_a_leaf_the_host_gives_with_a_value_the_server_cannot_hold_has_no_value(
 
 
 @pytest.mark.parametrize("address, wrote, tags, bad, held", [("/look/gain", 0.2, "f", math.nan, 0.5),
+                                                              ("/look/gain", 0.2, "f", 1e300, 0.5),
                                                               ("/look/count", 4, "i", 10 ** 12, 3)])
 def test_a_host_that_says_it_applied_a_value_the_server_cannot_hold_keeps_the_value_held(address, wrote, tags, bad, held):
     """defer_writes: the host answers applied() with NaN, or with a number 32

@@ -23,6 +23,8 @@ import live  # noqa: E402
 
 live.vendor_paths()
 
+from websockets.datastructures import Headers  # noqa: E402
+
 from app.server import LiveServer  # noqa: E402
 
 LEAVES = [
@@ -44,7 +46,12 @@ class Request:
 
     def __init__(self, path):
         self.path = path
-        self.headers = {}
+        self.headers = Headers()
+
+
+class Connection:
+    """The socket it came on: the core asks at which address it was reached."""
+    local_address = ("127.0.0.1", 7120)
 
 
 class Listening(unittest.TestCase):
@@ -121,18 +128,18 @@ class Http(unittest.TestCase):
 
     def test_an_attribute_query_is_answered(self):
         s = server()
-        response = asyncio.run(s._http(None, Request("/tempo?VALUE")))
+        response = asyncio.run(s._http(Connection(), Request("/tempo?VALUE")))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(json.loads(response.body)["VALUE"], [120.0])
 
     def test_value_on_a_function_is_no_content(self):
         s = server()
-        response = asyncio.run(s._http(None, Request("/fire?VALUE")))
+        response = asyncio.run(s._http(Connection(), Request("/fire?VALUE")))
         self.assertEqual(response.status_code, 204)
 
     def test_a_container_is_still_served_whole(self):
         s = server()
-        response = asyncio.run(s._http(None, Request("/")))
+        response = asyncio.run(s._http(Connection(), Request("/")))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(json.loads(response.body)["CONTENTS"]["tempo"]["VALUE"], [120.0])
 

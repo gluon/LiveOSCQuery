@@ -4,6 +4,30 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-30
+
+### Changed
+
+- The bundled OSCQuery library is prism-oscquery 0.7.3, the tree of its tag
+  `v0.7.3` (`4ca17b8`), from 0.6.4. Its Python client no longer misses a track
+  added or deleted while it connects, and its `call()` sends every call of a
+  function. Nothing changes for the other clients.
+- In the app, a clip that Live records into is red in the clips, with a dot
+  (`web/blocks.js`).
+
+### Fixed
+
+- In the app, the name of a locator of a few narrow letters, such as "Rise", was
+  not written on the ruler of the arrangement (`web/timeline.js`).
+- A value could stay wrong after a track moved while a client read the tree: with
+  a track inserted and the last one deleted meanwhile, `/live/tracks/2/name` kept
+  the name of the deleted track, for every client, as long as one listened to it.
+  What Live answers to a reading is now taken where each object is by then, and
+  never over what a listener said since (`app/server.py`). At least since 0.5.0.
+- A device deleted in Live while a client read the tree stopped Live's side of the
+  script, with `pump failed` and `tick failed` in the log, until that reading was
+  given up: the tree did not follow the set meanwhile (`app/schema.py`).
+
 ## [0.5.0] - 2026-12-30
 
 ### Added
