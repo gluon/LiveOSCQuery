@@ -108,6 +108,8 @@ class PadBlock extends Block {
   clear() { this.press = {}; return super.clear(); }
 }
 
+const RECORDS = "#ff3b30";                 // a clip that Live records into
+
 /** The clips: tracks from left to right, scenes from top to bottom, as in Live. Touching the name of a track selects it. */
 class Clips extends PadBlock {
   track = 0; scene = 0; #known = new Map();
@@ -195,15 +197,16 @@ class Clips extends PadBlock {
       if (!slot) return;
       const playing = slot.has && n === state.playing;
       pads.show(x, y, slot.has
-        ? { color: slot.color, level: playing ? 1 : 0.42, text: slot.name, blink: n === state.fired, progress: playing ? slot.progress : 0,
-            label: `${slot.name || "clip"}, ${state.name}${playing ? ", playing" : ""}` }
+        ? { color: slot.records ? RECORDS : slot.color, level: playing ? 1 : 0.42, text: slot.records ? `\u25cf ${slot.name || "Rec"}` : slot.name,
+            blink: n === state.fired, progress: playing && !slot.records ? slot.progress : 0,
+            label: `${slot.name || "clip"}, ${state.name}${slot.records ? ", recording" : playing ? ", playing" : ""}` }
         : { label: `empty, ${state.name}`, blink: n === state.fired });
     };
     const paintFoot = () => foot.show(x, 0, { color: state.color, level: 0.3, text: this.element.classList.contains("headless") ? `\u25a0 ${state.name}` : "\u25a0", progress: state.level,
                                               blink: state.fired === -2, label: `stop ${state.name}` });
     const paintHead = () => this.head.show(x, 0, { color: state.color, level: state.selected ? 1 : 0.35, text: state.name,
                                                   label: `select ${state.name}${state.selected ? ", selected" : ""}` });
-    const quiet = slot => { for (const stop of slot.follows.splice(0)) stop(); slot.progress = 0; };
+    const quiet = slot => { for (const stop of slot.follows.splice(0)) stop(); slot.progress = 0; slot.records = false; };
     const follow = y => {                   // where the clip that plays is, in its loop
       const slot = slots[y], at = `${track}/clip_slots/${scene + y}/clip`;
       if (!slot) return;
@@ -211,11 +214,12 @@ class Clips extends PadBlock {
       if (!slot.has || state.playing !== scene + y) return;
       let start = 0, end = 0;
       slot.follows.push(live.listen(`${at}/loop_start`, v => { start = v; }), live.listen(`${at}/loop_end`, v => { end = v; }),
+                        live.listen(`${at}/is_recording`, on => { slot.records = !!on; paint(y); }),
                         live.listen(`${at}/playing_position`, v => { slot.progress = end > start ? (v - start) / (end - start) : 0; paint(y); }));
     };
     for (let y = 0; y < rows; y++) {
       if (!scenes[y]) { pads.show(x, y, { disabled: true }); continue; }
-      const at = `${track}/clip_slots/${scene + y}`, slot = slots[y] = { has: false, color: "#808080", name: "", progress: 0, own: [], follows: [] };
+      const at = `${track}/clip_slots/${scene + y}`, slot = slots[y] = { has: false, color: "#808080", name: "", progress: 0, records: false, own: [], follows: [] };
       const end = () => { for (const stop of slot.own.splice(0)) stop(); quiet(slot); };
       this.onclear(end);
       this.listen(`${at}/has_clip`, has => {

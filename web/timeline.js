@@ -213,7 +213,7 @@ export class Timeline {
     this.#flags = marks.map(({ time, name }, n) => {
       const x = Math.round(this.#x(time)), next = marks[n + 1] ? this.#x(marks[n + 1].time) : width;
       if (x < -200 || x > width) return null;
-      const room = Math.min(next - x - 4, draw.measureText(name).width + 10);
+      const long = draw.measureText(name).width, room = Math.min(next - x - 4, long + 10);
       box("rgb(240 239 236 / .45)", x, 0, 1, height);
       draw.fillStyle = "#f0efec";
       draw.beginPath();
@@ -221,7 +221,7 @@ export class Timeline {
       draw.lineTo(x + 8, FLAGS / 2);
       draw.lineTo(x, FLAGS - 4);
       draw.fill();
-      if (room > 34) text(name, x + 11, FLAGS / 2, room - 4, "#f0efec");
+      if (room > Math.min(34, long)) text(name, x + 11, FLAGS / 2, Math.max(14, room - 4), "#f0efec");
       return { from: x, to: x + Math.max(12, room) };
     });
     if (end < to + 1e-6) box("#45454b", Math.min(width - 1, Math.round(this.#x(end))), RULER, 1, height - RULER);

@@ -25,6 +25,7 @@ python3 tools/demo_set.py
 | [Mixer, selected device, clip notes](#patches-for-max-nothing-to-install) | Max, nothing to install |
 | [Tempo, track 1, scenes](#a-patch-for-max-with-the-ossia-package) | Max, with the ossia package |
 | [Live in TouchDesigner](#ableton-live-in-touchdesigner) | TouchDesigner, nothing to install |
+| [Everything Live tells, on a TouchDesigner screen](#everything-live-tells-on-a-touchdesigner-screen) | TouchDesigner, nothing to install |
 | [A fade](#a-fade-in-python) | Python |
 | [A clip that changes by itself](#a-clip-that-changes-by-itself-in-python) | Python |
 
@@ -219,6 +220,45 @@ A value written comes back on the output, as every value of Live does.
 
 If you use TDAbleton: [what replaces what, and what it does that this does
 not](../docs/coming-from-tdableton.md).
+
+## Everything Live tells, on a TouchDesigner screen
+
+[`touchdesigner/live_on_screen.py`](touchdesigner/live_on_screen.py) builds a
+component, `live_screen`: a picture of the whole set, and a hand on it.
+
+1. Drop the file in a network. It becomes a Text DAT.
+2. Right-click it, **Run Script**. The component `live_screen` appears beside it.
+3. To touch it, make its viewer active, with the small button at its lower right,
+   or open it in a window.
+
+One part of the circle for each track, in its colour. From the centre:
+
+- **its clips**, the one that plays bright: a click launches it;
+- **one bar for each value**: volume, pan, sends, every parameter of every device,
+  then mute, solo and arm. Drag a bar, Live moves;
+- **the song**, from the top, with its locators and the playhead: a click goes to
+  the locator.
+
+A value that moves in Live runs out from the centre, in the colour of its track. A
+value given from here runs back in, orange. On the left, each address with its
+value, and the way it went. A track added, deleted, renamed or moved is drawn at
+once: LiveOSCQuery says so on the WebSocket, nothing is asked again and again.
+
+Any address can be written, from any script, a CHOP Execute DAT for instance:
+
+```python
+screen = op('live_screen/logic').module
+screen.write('/live/tracks/0/mixer_device/volume/value', 0.5)
+screen.write('/live/tracks/0/clip_slots/0/fire')
+screen.jump('Drop')                     # a locator, by its name
+```
+
+`live_screen/out` is the picture. The table `live_screen/section` has the name of the
+section of the song that plays, its number, and how far in it one is, 0 to 1.
+
+At most: 64 tracks with 16 devices each and 256 parameters a device, 8 scenes. With
+more bars than the circle holds, the last ones of the longest tracks are followed
+and not drawn. The devices inside a rack are not shown, its macros are.
 
 ## A fade in Python
 
