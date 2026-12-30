@@ -470,6 +470,17 @@ class Mover:
         return address
 
 
+def _moved(address, batches):
+    """Where the object at `address` is after `batches`, (removed, Mover)
+    each; None once it left Live."""
+    for removed, move in batches:
+        if any(_under(address, r) for r in removed):
+            return None
+        if move is not None:
+            address = move(address)
+    return address
+
+
 @dataclass
 class CountingServer(Server):
     """The core's server, taking its tree in batches instead of through
@@ -691,6 +702,7 @@ class LiveServer(OscQueryServer):
         self._fresh = set()         # addresses Live keeps up to date: a listener or polling
         self._reads = {}            # target of an HTTP query -> the reading of its values under way
         self._waiting = set()       # futures of the readings waiting for Live
+        self._crossed = []          # one list per reading under way: (removed, Mover) of each batch since it was asked
         self.answering = 0          # HTTP queries being answered
         self._set_since = {}        # address -> values set since the last tick (the core's _dirty is its own)
         self._last_step = None
@@ -947,6 +959,10 @@ class LiveServer(OscQueryServer):
                 except (ValueError, TypeError):
                     pass
         removed, renames = batch["removed"], batch["renamed"]
+        move = Mover(renames) if renames else None
+        if removed or renames:
+            for batches in self._crossed:
+                batches.append((removed, move))
         if removed:
             for d in (self._values, self._forwarded, self._answered, self._on_its_way):
                 for a in [a for a in d if any(_under(a, r) for r in removed)]:
@@ -954,7 +970,6 @@ class LiveServer(OscQueryServer):
             self._fresh = {a for a in self._fresh if not any(_under(a, r) for r in removed)}
             self._set_since = {a: v for a, v in self._set_since.items() if not any(_under(a, r) for r in removed)}
         if renames:
-            move = Mover(renames)
             self._values = {move(a): v for a, v in self._values.items()}
             self._forwarded = {move(a): v for a, v in self._forwarded.items()}
             self._answered = {move(a): v for a, v in self._answered.items()}
@@ -1390,6 +1405,16 @@ class LiveServer(OscQueryServer):
             log.exception("reading %s", target)
 
     async def _reading(self, target, addresses):
+        crossed = []
+        self._crossed.append(crossed)
+        try:
+            await self._read_in_live(addresses, crossed)
+        finally:
+            self._crossed = [c for c in self._crossed if c is not crossed]
+
+    async def _read_in_live(self, addresses, crossed):
+        """Live's values of `addresses`, taken where each object is now:
+        `crossed` holds the batches of the tree applied since they were asked."""
         loop = asyncio.get_running_loop()
         future = loop.create_future()
         ticket = Ticket()
@@ -1429,7 +1454,9 @@ class LiveServer(OscQueryServer):
                 value = values[i]
                 if value is None:
                     continue
-                address = addresses[i]
+                address = _moved(addresses[i], crossed) if crossed else addresses[i]
+                if address is None or address in self._fresh:
+                    continue            # it left Live; or a listener added since then says what Live holds
                 current = held.get(address)
                 if current is not None and len(current) == 1 and current[0] == value \
                         and type(current[0]) is type(value):

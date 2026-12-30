@@ -27,6 +27,11 @@ Every notable change of LiveOSCQuery. Format:
 
 - In the app, the name of a locator of a few narrow letters, such as "Rise", was
   not written on the ruler of the arrangement (`web/timeline.js`).
+- A value could stay wrong after a track moved while a client read the tree: with
+  a track inserted and the last one deleted meanwhile, `/live/tracks/2/name` kept
+  the name of the deleted track, for every client, as long as one listened to it.
+  What Live answers to a reading is now taken where each object is by then, and
+  never over what a listener said since (`app/server.py`). At least since 0.5.0.
 
 ## [0.5.0] - 2026-12-30
 
