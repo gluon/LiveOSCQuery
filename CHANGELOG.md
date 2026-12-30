@@ -8,9 +8,11 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Added
 
-- An example for TouchDesigner, `examples/touchdesigner/live_on_screen.py`: the
-  arrangement on a screen, the name of the section that plays written by a room of
-  squares, and a click on the song that goes to its locator.
+- An example for TouchDesigner, `examples/touchdesigner/live_on_screen.py`:
+  everything Live tells on one picture, one bar for each value of each track, and
+  the way back: a bar that is dragged, a clip or a part of the song that is clicked
+  moves Live. It follows the set over the WebSocket: a track that comes or goes is
+  drawn at once.
 
 ### Changed
 
