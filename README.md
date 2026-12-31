@@ -2,9 +2,8 @@
 
 <img src="docs/img/banner.png" width="900" alt="An Ableton Live set linked to Max, TouchDesigner, Chataigne, ossia score, VDMX, Python and any browser, with the mixer of the set on a phone.">
 
-[![Release](https://img.shields.io/github/v/release/gluon/LiveOSCQuery?style=for-the-badge&color=f5a742)](https://github.com/gluon/LiveOSCQuery/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/gluon/LiveOSCQuery/total?style=for-the-badge&color=f5a742)](https://github.com/gluon/LiveOSCQuery/releases)
-
+[![Release](https://img.shields.io/github/v/release/gluon/LiveOSCQuery)](https://github.com/gluon/LiveOSCQuery/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/gluon/LiveOSCQuery/total)](https://github.com/gluon/LiveOSCQuery/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 [![Ableton Live 12.1 or later](https://img.shields.io/badge/Ableton_Live-12.1%2B-black)](docs/install.md)
 [![macOS and Windows](https://img.shields.io/badge/macOS_%7C_Windows-lightgrey)](docs/limits.md)
