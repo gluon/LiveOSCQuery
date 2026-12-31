@@ -67,7 +67,7 @@ arrangement, macros and the XY pad: [The app](docs/app.md).
 | Chataigne | its OSCQuery module, address `127.0.0.1`, port 7120 | yes |
 | ossia score | Add device, OSCQuery, host `ws://127.0.0.1:7120` | yes |
 | VDMX | its OSCQuery Browser, found by name | writes only, in the browser |
-| Processing | [a sketch](examples/README.md#the-set-writes-its-score-in-processing), and its connection to copy into yours | yes |
+| Processing | [a board](examples/README.md#a-board-in-processing), and its connection to copy into your sketch | yes |
 | Python | [the client in this repository](docs/clients.md#python), or [two short scripts](examples/README.md#a-fade-in-python) | yes |
 | A web page | [`web/oscquery.js`](web/README.md), or [three pages to start from](examples/README.md) | yes |
 | Any OSC tool | plain OSC on port 7121, and [LISTEN over UDP](docs/clients.md#a-plain-osc-client-listen-over-udp) | yes |

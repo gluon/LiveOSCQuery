@@ -26,7 +26,7 @@ python3 tools/demo_set.py
 | [Tempo, track 1, scenes](#a-patch-for-max-with-the-ossia-package) | Max, with the ossia package |
 | [Live in TouchDesigner](#ableton-live-in-touchdesigner) | TouchDesigner, nothing to install |
 | [Everything Live tells, on a TouchDesigner screen](#everything-live-tells-on-a-touchdesigner-screen) | TouchDesigner, nothing to install |
-| [The set writes its score](#the-set-writes-its-score-in-processing) | Processing, nothing to install |
+| [A board: song, clips, faders](#a-board-in-processing) | Processing, nothing to install |
 | [A fade](#a-fade-in-python) | Python |
 | [A clip that changes by itself](#a-clip-that-changes-by-itself-in-python) | Python |
 
@@ -261,17 +261,18 @@ At most: 64 tracks with 16 devices each and 256 parameters a device, 8 scenes. W
 more bars than the circle holds, the last ones of the longest tracks are followed
 and not drawn. The devices inside a rack are not shown, its macros are.
 
-## The set writes its score, in Processing
+## A board in Processing
 
-[`processing/live_score`](processing/live_score): open `live_score.pde` in
-[Processing](https://processing.org) 4, press Run. One band for each track: its
-clips, its sound, and one line for each of its parameters, as they move.
+[`processing/live_board`](processing/live_board): open `live_board.pde` in
+[Processing](https://processing.org) 4, press Run. The song at the top, with its
+clips and its locators; the clips of each track, that fill as they play; a fader
+with its sound, mute and solo.
 
-<img src="img/processing.png" width="880" alt="Eight bands, from Drums to FX, in the colours of the tracks. In each, the shape of its sound and the lines of its parameters; the names of the clips where they begin; white lines at Build and Drop. On the band Voice, an orange line: the volume moved from the sketch.">
+<img src="img/processing.png" width="880" alt="The board on eight tracks, from Drums to FX. At the top, the clips of the arrangement and the locators from Intro to Outro. Under it, a column for each track: its clips, those that play partly filled, its fader and its level.">
 
-On a simulated set. It goes both ways: drag a dot on the right and that value
-moves in Live, orange in the score. A square launches its clip, a part of the song
-at the top jumps to its locator, the space bar plays and stops.
+On a simulated set. Click a clip and it plays, click it again and the track stops.
+Click the song and Live goes there. Drag a fader: one Undo in Live for the whole
+move. The space bar plays and stops.
 
 For a sketch of your own, copy `LiveSet.pde` beside it: it needs no library.
 
@@ -288,10 +289,9 @@ void mousePressed() {
 }
 ```
 
-It follows the names, clips, meters, mixer and device parameters of the tracks,
-the position, the tempo and the locators; `write` takes any address. For Live on
-another computer, change `ADDRESS`. Not tried in Live yet
-([docs/checks/processing.md](../docs/checks/processing.md)).
+`write` takes any address. What is followed is in three lists at the top of the
+file: add yours. For Live on another computer, change `ADDRESS`. Not tried in Live
+yet ([docs/checks/processing.md](../docs/checks/processing.md)).
 
 ## A fade in Python
 

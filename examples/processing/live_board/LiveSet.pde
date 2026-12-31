@@ -5,14 +5,20 @@
 // this file beside any sketch of yours.
 //
 //   LiveSet live = new LiveSet("127.0.0.1", 7120);     // the computer that runs Live
-//   live.tracks                                        // each with its name, colour, clips and parameters
-//   live.get("/live/tempo")                            // the last value heard
+//   live.tracks                                        // each with its name, colour and clips
+//   live.locators                                      // in the order of the song
+//   live.number("/live/tempo", 120)                    // the last value heard, 120 before there is one
 //   live.write("/live/tempo", 124.0)                   // any address of LiveOSCQuery
 //   live.write("/live/scenes/0/fire")                  // one that is only triggered
-//   for (Change c = live.next(); c != null; c = live.next()) ...      // all that moved since the last frame
 //
 // It connects by itself, again when Live is closed and opened, and reads the set
-// again when a track, a device, a clip or a locator comes, goes or is renamed.
+// again when a track, a clip or a locator comes, goes or is renamed. To follow
+// something else, add it to one of the three lists below.
+
+final String[] OF_SONG = {"current_song_time", "is_playing", "tempo", "signature_numerator", "last_event_time", "back_to_arranger"};
+final String[] OF_TRACK = {"mute", "solo", "playing_slot_index", "fired_slot_index", "output_meter_level", "arrangement",
+  "mixer_device/volume/value", "mixer_device/volume/value_text"};
+final String[] OF_CLIP = {"playing_position", "loop_start", "loop_end", "length", "looping"};
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,22 +28,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 
-class Parameter {
-  String address, name;      // address: of the object, its value is at address + "/value"
-  float low, high;
-  boolean steps;             // whole values only: a switch, a menu
-  Track track;
-}
-
 class Clip {
   String address, name;
-  int slot, tint;
+  int slot, tint;            // slot: its place in the track, 0 for the first
 }
 
 class Track {
   String address, name;
   int tint;
-  ArrayList<Parameter> parameters = new ArrayList<Parameter>();     // the mixer first, then each device
   ArrayList<Clip> clips = new ArrayList<Clip>();
 }
 
@@ -46,25 +44,17 @@ class Locator {
   float time;                // in beats
 }
 
-class Change {
-  String address;
-  Object value;              // Float, Integer, Boolean or String; null when it was only triggered
-  boolean mine;              // written from here, not in Live
-}
-
 class LiveSet implements WebSocket.Listener {
-  final int TRACKS = 32, DEVICES = 8, PARAMETERS = 64, SCENES = 8, LOCATORS = 64;     // at most: raise them for a larger set
+  final int TRACKS = 32, SCENES = 8, LOCATORS = 64;     // at most: raise them for a larger set
 
   volatile ArrayList<Track> tracks = new ArrayList<Track>();
-  volatile ArrayList<Locator> locators = new ArrayList<Locator>();                    // in the order of the song
-  volatile HashMap<String, Parameter> parameters = new HashMap<String, Parameter>();  // by the address of their value
+  volatile ArrayList<Locator> locators = new ArrayList<Locator>();
   volatile boolean connected;
 
   private final String host;
   private final int port;
   private final ConcurrentHashMap<String, Object> values = new ConcurrentHashMap<String, Object>();
   private final ConcurrentHashMap<String, Long> written = new ConcurrentHashMap<String, Long>();
-  private final ConcurrentLinkedQueue<Change> changes = new ConcurrentLinkedQueue<Change>();
   private final LinkedBlockingQueue<Object> inbox = new LinkedBlockingQueue<Object>();      // String, byte[], or "" once closed
   private final StringBuilder text = new StringBuilder();
   private final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -94,9 +84,9 @@ class LiveSet implements WebSocket.Listener {
     return value instanceof Number ? ((Number) value).floatValue() : value instanceof Boolean ? ((Boolean) value ? 1 : 0) : otherwise;
   }
 
-  /** The next thing that moved, null when there is none left. */
-  Change next() {
-    return changes.poll();
+  String text(String address) {
+    Object value = values.get(address);
+    return value == null ? "" : value.toString();
   }
 
   void write(String address) {
@@ -112,7 +102,6 @@ class LiveSet implements WebSocket.Listener {
       values.put(address, value);
       written.put(address, System.currentTimeMillis());
     }
-    changed(address, value, true);
   }
 
   // --- the connection, in its own thread
@@ -196,7 +185,10 @@ class LiveSet implements WebSocket.Listener {
     }
     JSONObject node = parseJSONObject((String) got);
     if (node == null) return null;
-    if (!node.hasKey("COMMAND")) return node;
+    if (!node.hasKey("COMMAND")) {                      // a text, such as "-6.0 dB", comes this way
+      keep(node.getString("FULL_PATH", ""), leaf(node));
+      return node;
+    }
     if (node.getString("COMMAND").startsWith("PATH_")) again();
     return null;
   }
@@ -206,18 +198,9 @@ class LiveSet implements WebSocket.Listener {
     quiet = System.currentTimeMillis();
   }
 
-  private void changed(String address, Object value, boolean mine) {
-    Change change = new Change();
-    change.address = address;
-    change.value = value;
-    change.mine = mine;
-    changes.add(change);
-    while (changes.size() > 20000) changes.poll();      // a sketch that does not read them
-  }
-
   // --- reading the set
 
-  /** What LiveOSCQuery answers for each address, asked with VALUE or VALUE&RANGE. Those it does not have are not in it. */
+  /** What LiveOSCQuery answers for each address. Those it does not have are not in it. */
   private HashMap<String, JSONObject> ask(ArrayList<String> addresses, String what) throws Exception {
     HashMap<String, JSONObject> answers = new HashMap<String, JSONObject>();
     for (int at = 0; at < addresses.size(); at += 200) {
@@ -253,14 +236,10 @@ class LiveSet implements WebSocket.Listener {
   }
 
   private void read() throws Exception {
-    ArrayList<String> places = new ArrayList<String>();
+    ArrayList<String> places = new ArrayList<String>(), slots = new ArrayList<String>(), rest = new ArrayList<String>();
     for (int i = 0; i < TRACKS; i++) places.add("/live/tracks/" + i);
-    for (int i = 0; i < 12; i++) places.add("/live/return_tracks/" + i);
-    places.add("/live/master_track");
-    HashMap<String, JSONObject> got = ask(under(places, "/name", "/color"), "VALUE");
+    HashMap<String, JSONObject> got = ask(under(places, "name", "color"), "VALUE");
     ArrayList<Track> found = new ArrayList<Track>();
-    ArrayList<String> more = new ArrayList<String>(), ranged = new ArrayList<String>();
-    HashSet<String> follow = new HashSet<String>();
     for (String place : places) {
       if (!got.containsKey(place + "/name")) continue;
       Track track = new Track();
@@ -268,82 +247,45 @@ class LiveSet implements WebSocket.Listener {
       track.name = words(got.get(place + "/name"));
       track.tint = tint(got.get(place + "/color"), 0xff8d8c89);
       found.add(track);
-      for (String name : new String[] {"mute", "solo", "arm", "playing_slot_index", "output_meter_level"}) more.add(place + "/" + name);
-      for (int i = 0; i < SCENES; i++) {
-        more.add(place + "/clip_slots/" + i + "/clip/name");
-        more.add(place + "/clip_slots/" + i + "/clip/color");
-      }
-      for (int i = 0; i < DEVICES; i++) more.add(place + "/devices/" + i + "/name");
-      ranged.add(place + "/mixer_device/volume/value");
-      ranged.add(place + "/mixer_device/panning/value");
-      for (int i = 0; i < 12; i++) ranged.add(place + "/mixer_device/sends/" + i + "/value");
+      for (int i = 0; i < SCENES; i++) slots.add(place + "/clip_slots/" + i + "/clip");
+      for (String name : OF_TRACK) rest.add(place + "/" + name);
     }
-    for (String name : new String[] {"current_song_time", "is_playing", "tempo", "signature_numerator", "last_event_time"}) more.add("/live/" + name);
-    for (int i = 0; i < LOCATORS; i++) {
-      more.add("/live/cue_points/" + i + "/name");
-      more.add("/live/cue_points/" + i + "/time");
-    }
-    HashMap<String, JSONObject> leaves = ask(more, "VALUE");
+    got.putAll(ask(under(slots, "name", "color"), "VALUE"));
     for (Track track : found) {
-      for (int i = 0; i < DEVICES; i++) {
-        String device = track.address + "/devices/" + i;
-        if (leaves.containsKey(device + "/name")) for (int n = 0; n < PARAMETERS; n++) ranged.add(device + "/parameters/" + n + "/value");
-      }
-    }
-    HashMap<String, JSONObject> valued = ask(ranged, "VALUE&RANGE");
-    ArrayList<String> named = new ArrayList<String>();
-    for (String address : ranged) if (valued.containsKey(address)) named.add(address.substring(0, address.length() - 6));
-    HashMap<String, JSONObject> about = ask(under(named, "/name", "/is_quantized"), "VALUE");
-
-    HashMap<String, Parameter> all = new HashMap<String, Parameter>();
-    for (Track track : found) {
-      follow.add(track.address + "/name");
-      follow.add(track.address + "/color");
       for (int i = 0; i < SCENES; i++) {
         String at = track.address + "/clip_slots/" + i + "/clip";
-        if (!leaves.containsKey(at + "/name")) continue;
+        if (!got.containsKey(at + "/name")) continue;
         Clip clip = new Clip();
         clip.address = at;
         clip.slot = i;
-        clip.name = words(leaves.get(at + "/name"));
-        clip.tint = tint(leaves.get(at + "/color"), track.tint);
+        clip.name = words(got.get(at + "/name"));
+        clip.tint = tint(got.get(at + "/color"), track.tint);
         track.clips.add(clip);
-      }
-      for (String at : named) {
-        JSONObject node = valued.get(at + "/value");
-        if (!at.startsWith(track.address + "/") || node.isNull("RANGE")) continue;
-        JSONObject range = node.getJSONArray("RANGE").getJSONObject(0);
-        if (range == null || range.isNull("MIN") || range.isNull("MAX") || range.getFloat("MAX") <= range.getFloat("MIN")) continue;
-        Parameter parameter = new Parameter();
-        parameter.address = at;
-        parameter.name = words(about.get(at + "/name"));
-        parameter.low = range.getFloat("MIN");
-        parameter.high = range.getFloat("MAX");
-        parameter.steps = "true".equals(words(about.get(at + "/is_quantized"))) || "1".equals(words(about.get(at + "/is_quantized")));
-        parameter.track = track;
-        track.parameters.add(parameter);
-        all.put(at + "/value", parameter);
+        for (String name : OF_CLIP) rest.add(at + "/" + name);
       }
     }
+    for (String name : OF_SONG) rest.add("/live/" + name);
+    ArrayList<String> cues = new ArrayList<String>();
+    for (int i = 0; i < LOCATORS; i++) cues.add("/live/cue_points/" + i);
+    got.putAll(ask(under(cues, "name", "time"), "VALUE"));
     ArrayList<Locator> marks = new ArrayList<Locator>();
-    for (int i = 0; i < LOCATORS; i++) {
-      String at = "/live/cue_points/" + i;
-      if (!(leaf(leaves.get(at + "/time")) instanceof Number)) continue;
+    for (String at : cues) {
+      if (!(leaf(got.get(at + "/time")) instanceof Number)) continue;
       Locator mark = new Locator();
       mark.address = at;
-      mark.name = words(leaves.get(at + "/name"));
-      mark.time = ((Number) leaf(leaves.get(at + "/time"))).floatValue();
+      mark.name = words(got.get(at + "/name"));
+      mark.time = ((Number) leaf(got.get(at + "/time"))).floatValue();
       int n = marks.size();                             // Live gives them in the order they were made
       while (n > 0 && marks.get(n - 1).time > mark.time) n--;
       marks.add(n, mark);
     }
-    follow.addAll(leaves.keySet());
-    follow.addAll(all.keySet());
+    HashMap<String, JSONObject> leaves = ask(rest, "VALUE");
     for (Map.Entry<String, JSONObject> one : leaves.entrySet()) keep(one.getKey(), leaf(one.getValue()));
-    for (String address : all.keySet()) keep(address, leaf(valued.get(address)));
+    for (Map.Entry<String, JSONObject> one : got.entrySet()) keep(one.getKey(), leaf(one.getValue()));
     tracks = found;
-    parameters = all;
     locators = marks;
+    HashSet<String> follow = new HashSet<String>(got.keySet());
+    follow.addAll(leaves.keySet());
     for (String address : listened) if (!follow.contains(address)) send("{\"COMMAND\":\"IGNORE\",\"DATA\":\"" + address + "\"}");
     for (String address : follow) send("{\"COMMAND\":\"LISTEN\",\"DATA\":\"" + address + "\"}");       // said again: an address may be another thing now
     listened = follow;
@@ -357,7 +299,7 @@ class LiveSet implements WebSocket.Listener {
 
   private ArrayList<String> under(ArrayList<String> places, String... names) {
     ArrayList<String> addresses = new ArrayList<String>();
-    for (String place : places) for (String name : names) addresses.add(place + name);
+    for (String place : places) for (String name : names) addresses.add(place + "/" + name);
     return addresses;
   }
 
@@ -381,7 +323,6 @@ class LiveSet implements WebSocket.Listener {
       : tag == 's' ? (Object) string(data) : tag == 'T' ? (Object) true : tag == 'F' ? (Object) false : null;
     if (value == null) return;
     Object before = values.put(address, value);
-    changed(address, value, false);
     String name = address.substring(address.lastIndexOf('/') + 1);
     if ((name.equals("name") || name.equals("color") || name.equals("time")) && !value.equals(before)) again();
   }

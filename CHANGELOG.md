@@ -14,9 +14,9 @@ Every notable change of LiveOSCQuery. Format:
   moves Live. It follows the set over the WebSocket: a track that comes or goes is
   drawn at once.
 
-- An example for Processing, `examples/processing/live_score`: the set writes its
-  score, one band for each track, and the way back. Its tab `LiveSet.pde` connects
-  any sketch to Live, with no library.
+- An example for Processing, `examples/processing/live_board`: the song, the clips
+  and the faders on one board. Its tab `LiveSet.pde` connects any sketch to Live,
+  with no library.
 
 ### Changed
 
