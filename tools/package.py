@@ -10,7 +10,7 @@ The archive unpacks to one folder, LiveOSCQuery/, to put in Live's Remote
 Scripts folder. It holds what Live needs at run time (the entry point, app/,
 the vendored packages, the files of the app that app/webapp.py lists in
 FILES) plus LICENSE.md, THIRD-PARTY.md, README.md, CHANGELOG.md, the
-images the README shows (docs/img/*.png) and the vendored licences: no bench/, tools/,
+README's pages and images (docs/*.md it is made of, docs/img/*.png) and the vendored licences: no bench/, tools/,
 tests/, development documents, diagram sources or command files.
 Its files are those committed at HEAD, so the archive is the commit: a file
 changed and not committed stops the build. The same commit gives the same
@@ -39,6 +39,7 @@ KEEP = [
     r"app/without_ctypes/ifaddr/[^/]+\.py",  # ifaddr for a Python without ctypes
     r"LICENSE\.md", r"THIRD-PARTY\.md", r"README\.md", r"CHANGELOG\.md",
     r"docs/img/[^/]+\.png",                 # the README's images, light and dark
+    r"docs/(install|app|settings|addresses|clients|performance|limits|protocol)\.md",  # the README's pages
     r"vendor/cpython-ctypes/.+",
     r"vendor/ifaddr/.+",
     r"vendor/websockets/.+",

@@ -6,8 +6,8 @@ from other setups are what helps most. Everyone taking part follows the
 
 ## Report a problem
 
-Look at [Troubleshooting](README.md#troubleshooting) and
-[Limits](README.md#limits) first, then open an
+Look at [Troubleshooting](docs/install.md#troubleshooting) and
+[Limits](docs/limits.md) first, then open an
 [issue](https://github.com/gluon/LiveOSCQuery/issues) with:
 
 - the version of LiveOSCQuery, of Live and of macOS or Windows;
@@ -50,8 +50,8 @@ Once it is agreed:
    python3 -m unittest discover tests
    ```
 
-4. Add a line to [CHANGELOG.md](CHANGELOG.md), and change the README if a
-   user sees the difference.
+4. Add a line to [CHANGELOG.md](CHANGELOG.md), and change the README or
+   its page in `docs/` if a user sees the difference.
 5. Say in the pull request what you checked in Live, in which version, and
    what you could not check.
 
