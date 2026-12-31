@@ -47,7 +47,7 @@ python3 -m http.server 8000 --directory examples/web
 - **On a tablet or a phone of the same network**, open
   `http://<address of that computer>:8000/mixer.html`. Use its IP address, not
   its name: LiveOSCQuery answers a page served from its own address, and
-  refuses the others unless [`allowed_origins`](../README.md#settings) opens
+  refuses the others unless [`allowed_origins`](../docs/settings.md) opens
   them.
 - **Not by a double-click on the file**: a browser gives such a page no
   origin, and LiveOSCQuery refuses it.
@@ -119,7 +119,7 @@ slides goes on, and the column being played is lit.
 - Notes drawn in Live, or by [`mutate_clip.py`](python/mutate_clip.py), show
   at once. Each touch is one Undo.
 
-The [app](../README.md#the-app) the script serves has the same clips and steps,
+The [app](../docs/app.md) the script serves has the same clips and steps,
 with the mixer and the device, as blocks to place as you want.
 
 The grid is [`web/pads.js`](../web/README.md#a-grid-of-pads) and the parameters

@@ -27,6 +27,9 @@ NEEDED = ["__init__.py", "Open the app.html", "app/__init__.py", "app/main.py", 
           "docs/img/how-it-works.png", "docs/img/how-it-works-dark.png"]
 
 
+PAGES = [f"docs/{n}.md" for n in ("install", "app", "settings", "addresses", "clients", "performance", "limits", "protocol")]
+
+
 class Selection(unittest.TestCase):
     """On the files committed: what goes in, what never does."""
 
@@ -46,15 +49,21 @@ class Selection(unittest.TestCase):
         self.assertEqual([p for p in self.files if p.startswith("web/")], sorted(package.app_files()),
                          "of web/, the app's files only: not check.html, not README.md")
         docs = [p for p in self.files if p.startswith("docs/")]
-        self.assertTrue(docs and all(p.startswith("docs/img/") and p.endswith(".png") for p in docs), docs)
+        pages = {p for p in docs if p.endswith(".md")}
+        self.assertEqual(pages, set(PAGES))
+        rest = [p for p in docs if p not in pages]
+        self.assertTrue(rest and all(p.startswith("docs/img/") and p.endswith(".png") for p in rest), rest)
         core = {p.split("/")[2] for p in self.files if p.startswith("vendor/prism-oscquery/")}
         self.assertEqual(core, {"src", "LICENSE", "LICENSES", "REUSE.toml"})
         for p in self.files:
             self.assertNotRegex(p, r"(__pycache__|\.pyc$|\.DS_Store|(^|/)\.gitignore$)")
 
     def test_every_image_the_readme_shows_is_in(self):
-        readme = open(os.path.join(package.ROOT, "README.md"), encoding="utf-8").read()
-        shown = set(re.findall(r'(?:src|srcset)="(docs/img/[^"]+)"', readme))
+        shown = set()
+        for page in ["README.md", *PAGES]:
+            text = open(os.path.join(package.ROOT, page), encoding="utf-8").read()
+            shown |= {os.path.normpath(os.path.join(os.path.dirname(page), src))
+                      for src in re.findall(r'(?:src|srcset)="([^"]+)"', text)}
         self.assertTrue(shown)
         self.assertEqual(sorted(shown - set(self.files)), [])
         committed = {p for p in package.git("ls-files", "docs/img").split() if p.endswith(".png")}
