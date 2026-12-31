@@ -26,6 +26,7 @@ python3 tools/demo_set.py
 | [Tempo, track 1, scenes](#a-patch-for-max-with-the-ossia-package) | Max, with the ossia package |
 | [Live in TouchDesigner](#ableton-live-in-touchdesigner) | TouchDesigner, nothing to install |
 | [Everything Live tells, on a TouchDesigner screen](#everything-live-tells-on-a-touchdesigner-screen) | TouchDesigner, nothing to install |
+| [The set writes its score](#the-set-writes-its-score-in-processing) | Processing, nothing to install |
 | [A fade](#a-fade-in-python) | Python |
 | [A clip that changes by itself](#a-clip-that-changes-by-itself-in-python) | Python |
 
@@ -259,6 +260,38 @@ section of the song that plays, its number, and how far in it one is, 0 to 1.
 At most: 64 tracks with 16 devices each and 256 parameters a device, 8 scenes. With
 more bars than the circle holds, the last ones of the longest tracks are followed
 and not drawn. The devices inside a rack are not shown, its macros are.
+
+## The set writes its score, in Processing
+
+[`processing/live_score`](processing/live_score): open `live_score.pde` in
+[Processing](https://processing.org) 4, press Run. One band for each track: its
+clips, its sound, and one line for each of its parameters, as they move.
+
+<img src="img/processing.png" width="880" alt="Eight bands, from Drums to FX, in the colours of the tracks. In each, the shape of its sound and the lines of its parameters; the names of the clips where they begin; white lines at Build and Drop. On the band Voice, an orange line: the volume moved from the sketch.">
+
+On a simulated set. It goes both ways: drag a dot on the right and that value
+moves in Live, orange in the score. A square launches its clip, a part of the song
+at the top jumps to its locator, the space bar plays and stops.
+
+For a sketch of your own, copy `LiveSet.pde` beside it: it needs no library.
+
+```java
+LiveSet live = new LiveSet("127.0.0.1", 7120);
+
+void draw() {
+  background(0);
+  circle(width / 2, height / 2, 400 * live.number("/live/tracks/0/output_meter_level", 0));
+}
+
+void mousePressed() {
+  live.write("/live/scenes/0/fire");
+}
+```
+
+It follows the names, clips, meters, mixer and device parameters of the tracks,
+the position, the tempo and the locators; `write` takes any address. For Live on
+another computer, change `ADDRESS`. Not tried in Live yet
+([docs/checks/processing.md](../docs/checks/processing.md)).
 
 ## A fade in Python
 
