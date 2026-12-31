@@ -26,7 +26,9 @@ or a web page can read, follow and change.
 
 [<img src="docs/img/film.png" width="640" alt="Watch the film: a Live set, and its mixer in the browser of a phone.">](https://youtu.be/0WvMTiwXfIM)
 
-▶ [Watch the film on YouTube](https://youtu.be/0WvMTiwXfIM): 1 min 49, from the install to the phone.
+[![Watch on YouTube](https://img.shields.io/badge/Watch_on_YouTube-1_min_49-red?style=for-the-badge&logo=youtube&logoColor=white&labelColor=red)](https://youtu.be/0WvMTiwXfIM)
+
+From the install to the phone.
 
 ## How to install
 
