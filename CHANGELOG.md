@@ -4,6 +4,15 @@ Every notable change of LiveOSCQuery. Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions:
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The README is short: what it does, the install, the app, the tools it works
+  with. The rest has its own pages in `docs/`, which the release holds too:
+  install and troubleshooting, the app, settings, connecting, what is exposed,
+  performance, limits and what was tested, deviations and extensions.
+
 ## [0.5.1] - 2026-12-30
 
 ### Changed

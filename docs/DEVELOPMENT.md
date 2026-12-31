@@ -42,7 +42,7 @@ Live, since a reload imports `app/` again and nothing else.
 
 ## The diagrams
 
-The six diagrams of the README and of `docs/schema.md` are images made from
+The six diagrams of the README's pages and of `docs/schema.md` are images made from
 sources kept here, one HTML page per diagram in `docs/diagrams/`, all sharing
 `docs/diagrams/style.css`. Each box names in an HTML comment the module it
 stands for. One command renders them all:
@@ -61,8 +61,9 @@ chromium`).
 A change to a diagram is a change to its HTML, then `tools/diagrams.sh`, then
 a look at both images, and the three are committed together.
 
-The release archive holds the README and the PNGs of `docs/img/`, so that
-the README shows its images in the unpacked folder too; the HTML sources and
+The release archive holds the README, its pages (`docs/install.md` and the seven
+others `tools/package.py` lists) and the PNGs of `docs/img/`, so that they read
+whole in the unpacked folder too; the HTML sources and
 the rest of `docs/` stay out (`tools/package.py`, `tests/test_package.py`).
 
 ## A release
