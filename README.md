@@ -24,9 +24,9 @@ or a web page can read, follow and change.
 - **One script inside Live.** No other program to start, no account, free and
   open source.
 
-[<img src="docs/img/film.png" width="640" alt="The film: a Live set, and its mixer in the browser of a phone.">](https://youtu.be/0WvMTiwXfIM)
+[<img src="docs/img/film.png" width="640" alt="Watch the film: a Live set, and its mixer in the browser of a phone.">](https://youtu.be/0WvMTiwXfIM)
 
-[The film](https://youtu.be/0WvMTiwXfIM), 1 min 49, from the install to the phone.
+▶ [Watch the film on YouTube](https://youtu.be/0WvMTiwXfIM): 1 min 49, from the install to the phone.
 
 ## How to install
 
