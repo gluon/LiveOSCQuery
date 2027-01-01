@@ -22,7 +22,7 @@ or a web page can read, follow and change.
 - **Nothing to configure.** Programs find Live on the network by its name and
   read the list of every address, with its type and its range.
 - **It follows the set.** A track you create appears, a track you delete goes.
-- **Several sets at once.** Two Lives on one network [have two
+- **Several sets at once.** Two computers that run Live [have two
   names](docs/settings.md#several-lives-on-one-network), and one program plays both.
 - **An app for a phone or a tablet comes with it.** Type `myliveset.local` in a
   browser: clips, steps, mixer, device, arrangement. Nothing to install there.
