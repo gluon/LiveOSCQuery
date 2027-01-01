@@ -24,9 +24,11 @@ or a web page can read, follow and change.
 - **One script inside Live.** No other program to start, no account, free and
   open source.
 
-[<img src="docs/img/film.png" width="640" alt="The film: a Live set, and its mixer in the browser of a phone.">](https://youtu.be/0WvMTiwXfIM)
+[<img src="docs/img/film.png" width="640" alt="Watch the film: a Live set, and its mixer in the browser of a phone.">](https://youtu.be/0WvMTiwXfIM)
 
-[The film](https://youtu.be/0WvMTiwXfIM), 1 min 49, from the install to the phone.
+[![Watch on YouTube](https://img.shields.io/badge/Watch_on_YouTube-1_min_49-red?style=for-the-badge&logo=youtube&logoColor=white&labelColor=red)](https://youtu.be/0WvMTiwXfIM)
+
+From the install to the phone.
 
 ## How to install
 
@@ -66,6 +68,7 @@ arrangement, macros and the XY pad: [The app](docs/app.md).
 | Chataigne | its OSCQuery module, address `127.0.0.1`, port 7120 | yes |
 | ossia score | Add device, OSCQuery, host `ws://127.0.0.1:7120` | yes |
 | VDMX | its OSCQuery Browser, found by name | writes only, in the browser |
+| Processing | [a board](examples/README.md#a-board-in-processing), and its connection to copy into your sketch | yes |
 | Python | [the client in this repository](docs/clients.md#python), or [two short scripts](examples/README.md#a-fade-in-python) | yes |
 | A web page | [`web/oscquery.js`](web/README.md), or [three pages to start from](examples/README.md) | yes |
 | Any OSC tool | plain OSC on port 7121, and [LISTEN over UDP](docs/clients.md#a-plain-osc-client-listen-over-udp) | yes |
@@ -101,7 +104,7 @@ from 1.
 | [Install, update, uninstall](docs/install.md) | every step, Windows, troubleshooting |
 | [The app](docs/app.md) | pages, arrangement, macros, phone and tablet |
 | [Settings](docs/settings.md) | name, ports, who may connect, several Lives |
-| [Examples](examples/README.md) | Max, TouchDesigner, Python, web pages |
+| [Examples](examples/README.md) | Max, TouchDesigner, Processing, Python, web pages |
 | [Connecting to Live](docs/clients.md) | how it works, Python, Max, plain OSC |
 | [What is exposed](docs/addresses.md) | the addresses: clips, notes, arrangement, scale, selection |
 | [The common schema](docs/schema.md) | `/transport`, `/tracks`, `/master` |

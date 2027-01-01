@@ -8,6 +8,12 @@ Every notable change of LiveOSCQuery. Format:
 
 ## [0.5.2] - 2027-01-01
 
+### Added
+
+- An example for Processing, `examples/processing/live_board`: the song, the clips
+  and the faders on one board. Its tab `LiveSet.pde` connects any sketch to Live,
+  with no library.
+
 ### Changed
 
 - The bundled OSCQuery library is prism-oscquery 0.8.0, the tree of its tag

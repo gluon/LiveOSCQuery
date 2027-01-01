@@ -15,6 +15,12 @@ and is kept.
   another object of a list, moved at the same moment: their fader kept the value
   before it. It now reaches them at the new address.
 
+## Added
+
+- An example for Processing, in the repository
+  ([examples](https://github.com/gluon/LiveOSCQuery/blob/v0.5.2/examples/README.md#a-board-in-processing)):
+  the song, the clips and the faders on one board.
+
 ## Changed
 
 - The bundled OSCQuery library is prism-oscquery 0.8.0. A Python client made with it
