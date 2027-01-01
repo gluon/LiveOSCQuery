@@ -229,16 +229,17 @@ component, `live_screen`: a picture of the whole set, and a hand on it.
 
 1. Drop the file in a network. It becomes a Text DAT.
 2. Right-click it, **Run Script**. The component `live_screen` appears beside it.
-3. To touch it, make its viewer active, with the small button at its lower right,
-   or open it in a window.
+3. To touch it, press **Open in a window** in its parameters, or make its viewer
+   active with the small button at its lower right.
 
 One part of the circle for each track, in its colour. From the centre:
 
 - **its clips**, the one that plays bright: a click launches it;
 - **one bar for each value**: volume, pan, sends, every parameter of every device,
-  then mute, solo and arm. Drag a bar, Live moves;
-- **the song**, from the top, with its locators and the playhead: a click goes to
-  the locator.
+  then mute, solo and arm. Drag a bar, Live moves.
+
+Time is not in the circle. It has **a line of its own, under it**: the song from left
+to right, its locators and the playhead. A click goes to the locator.
 
 A value that moves in Live runs out from the centre, in the colour of its track. A
 value given from here runs back in, orange. On the left, each address with its

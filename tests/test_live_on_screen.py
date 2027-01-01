@@ -150,10 +150,16 @@ class OnScreen(unittest.TestCase):
         """On a clip, on a part of the song, in the middle, on a mute; and on nothing."""
         screen, part, wrote = self.screen, self.state["song"]["parts"][0], []
         write, screen.write = screen.write, lambda address, value=None: wrote.append(address) or write(address, value)
-        for far, turn in ((screen.CLIPS[0] + 9, part["turn"]), (screen.CLIPS[1] - 3, part["turn"]), ((screen.SONG[0] + screen.SONG[1]) / 2, 140 / 224),
-                          (10, 0), (350, 0.2)):
+        for far, turn in ((screen.CLIPS[0] + 9, part["turn"]), (screen.CLIPS[1] - 3, part["turn"]), (screen.BARS[1] + 8, 140 / 224)):
             self.mouse(True, far, turn)
             self.mouse(False)
+        left, right, top, bottom = screen.SONG                          # a line, apart from the circle
+        self.panel.lselect.val, self.panel.u.val = 1.0, (left + 140 / 224 * (right - left)) / 1280
+        self.panel.v.val = 1 - (top + bottom) / 2 / 720
+        self.frames(1)
+        self.mouse(False)
+        self.mouse(True, 10, 0)
+        self.mouse(False)
         self.assertEqual(wrote, ["/live/tracks/0/clip_slots/1/fire", "/live/cue_points/3/jump", "/live/start_playing"])
         ring, column = self.state["cells"]["/live/tracks/0/mute"]
         self.mouse(True, screen.BARS[0] + (ring + 0.5) * (screen.BARS[1] - screen.BARS[0]) / self.state["rings"], (column + 0.5) / self.state["around"])

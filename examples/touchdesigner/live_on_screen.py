@@ -9,9 +9,9 @@ needs LiveOSCQuery 0.5.0 chosen as a control surface, and nothing else.
 
 One part of the circle for each track, in its colour. From the centre: its
 clips, then one bar for each value it has, the mixer and all the parameters of
-its devices, then the song and its locators. A value that moves in Live runs
-out from the centre. Drag a bar, click a clip or a part of the song: it runs
-back in, orange, and Live does it.
+its devices. A value that moves in Live runs out from the centre. The time is
+apart, on a line under the circle: the song, its locators and the playhead.
+Drag a bar, click a clip or a part of the song: Live does it, in orange.
 
     out      the picture
     section  a Table DAT: the section of the song that plays, its number, how far in it
@@ -40,9 +40,10 @@ import cv2
 import numpy as np
 
 WIDTH, HEIGHT = 1280, 720
-MIDDLE = 915, 360                               # the centre of the circle, from the upper left corner
+MIDDLE = 915, 322                               # the centre of the circle, from the upper left corner
 LEFT = 540                                      # the width of the words, on the left
-CORE, CLIPS, BARS, SONG = 78, (88, 136), (146, 268), (278, 294)     # its rings, in pixels from the centre
+CORE, CLIPS, BARS = 78, (88, 136), (146, 282)   # its rings, in pixels from the centre
+SONG = 40, 1240, 664, 696                       # the line of the song: left, right, top, bottom
 SCENES, RINGS, COLUMNS = 8, 6, 260              # at most: clips of a track, rings of bars, bars around
 TRACKS, DEVICES, PARAMETERS, MARKS = 64, 16, 256, 128       # at most: tracks, devices of a track, their parameters, locators
 WHITE, GREY, DARK, ORANGE = (240, 239, 236), (141, 140, 137), (10, 10, 11), (245, 167, 66)
@@ -385,12 +386,13 @@ def jump(where):
 
 def under(u, v):
     """What is at a place of the picture, 0 to 1 from its lower left corner: its kind, which one, and how far along it."""
+    left, right, top, bottom = SONG
+    if left <= u * WIDTH < right and top - 4 <= (1 - v) * HEIGHT < bottom + 4:
+        return "song", section(state["song"], (u * WIDTH - left) / (right - left) * state["song"]["end"])[0], 0.0
     x, y = u * WIDTH - MIDDLE[0], v * HEIGHT - (HEIGHT - MIDDLE[1])
     far, turn = math.hypot(x, y), math.atan2(x, y) / (2 * math.pi) % 1
     if far < CORE:
         return "core", None, 0.0
-    if SONG[0] - 4 <= far <= SONG[1] + 12:
-        return "song", section(state["song"], turn * state["song"]["end"])[0], 0.0
     column = int(turn * state["around"])
     part = int(state["table"][1, column, 0])
     if part < 0:
@@ -534,7 +536,7 @@ def moved(address, value, back=False):
             line["value"] = value
             break
     else:
-        state["log"] = [{"at": address, "value": value, "back": back, "color": color}] + state["log"][:10]
+        state["log"] = [{"at": address, "value": value, "back": back, "color": color}] + state["log"][:9]
     state["stale"] = True
 
 
@@ -579,7 +581,7 @@ def draw_labels(song):
     picture = sheet(WIDTH, HEIGHT)
     last = -1.0
     for part in song["parts"]:
-        turn, far = part["turn"], SONG[1] + 14
+        turn, far = part["turn"], BARS[1] + 12
         if turn - last < 0.018:                 # no room for its name
             continue
         last, side = turn, math.sin(2 * math.pi * turn)
@@ -590,6 +592,25 @@ def draw_labels(song):
         wide = cv2.getTextSize(name, cv2.FONT_HERSHEY_DUPLEX, 0.4, 1)[0][0]
         words(picture, name, x if side > 0.3 else x - wide if side < -0.3 else x - wide / 2, y + 5, 0.4, rgb(part["color"]))
     return smaller(picture)
+
+
+def draw_song(song):
+    """The words of the line of the song: where it is, above, and the names of its locators, in it."""
+    left, right, top, bottom = SONG
+    up, n = top - 26, state["section"]
+    line = sheet(WIDTH, HEIGHT - up)
+    if not song["parts"]:
+        return line
+    beat, marks = max(0.0, state["beat"]), song["marks"]
+    here = marks[n]["name"] + "   " if n is not None and n >= 0 else ""
+    words(line, "SONG", left, 16, 0.42, GREY)
+    words(line, "%sbar %d . %d" % (here, beat // song["bar"] + 1, beat % song["bar"] + 1), left + 52, 16, 0.42, WHITE, 400)
+    for i, mark in enumerate(marks):
+        x = left + mark["time"] / song["end"] * (right - left)
+        after = left + (marks[i + 1]["time"] if i + 1 < len(marks) else song["end"]) / song["end"] * (right - left)
+        if after - x > 24:
+            words(line, mark["name"], x + 8, (top + bottom) / 2 - up + 5, 0.42, WHITE if i == n else (190, 189, 186), after - x - 12)
+    return line
 
 
 def draw_words(song):
@@ -608,23 +629,23 @@ def draw_words(song):
         words(left, now["part"], 40, 182, 0.6, GREY, 490)
         words(left, state["text"] or number(state["values"].get(now["at"])), 38, 244, 1.5, color, 490, 2)
     for i, line in enumerate(state["log"]):
-        fade, y = 1 - i / 14, 304 + i * 27
+        fade, y = 1 - i / 14, 296 + i * 25
         color = [int(c * fade) for c in (ORANGE if line["back"] else rgb(line["color"]))]
         arrow(left, 40, y - 5, line["back"], color)
         words(left, line["at"], 62, y, 0.42, [int(c * fade) for c in WHITE], 372)
         words(left, number(line["value"]), 442, y, 0.42, color, 90)
     if song["parts"]:
-        words(left, "%d values followed, %d a second" % (state["count"], state["rate"]), 40, 640, 0.5, WHITE, 490)
-        words(left, "Drag a bar, click a clip or the song: Live does it.", 40, 666, 0.5, GREY, 490)
-    core, n = sheet(2 * CORE, 2 * CORE), state["section"]
+        words(left, "%d values followed, %d a second" % (state["count"], state["rate"]), 40, 566, 0.5, WHITE, 490)
+        words(left, "Drag a bar, click a clip or the song: Live does it.", 40, 590, 0.5, GREY, 490)
+    core = sheet(2 * CORE, 2 * CORE)
     if song["parts"]:
-        beat = max(0.0, state["beat"])
-        words(core, song["marks"][n]["name"] if n is not None and n >= 0 else "Live", CORE, CORE + 2, 0.7, WHITE, 132, 1, True)
-        words(core, "%d . %d" % (beat // song["bar"] + 1, beat % song["bar"] + 1), CORE, CORE + 28, 0.5, GREY, 120, 1, True)
+        words(core, "Live", CORE, CORE + 2, 0.7, WHITE, 132, 1, True)
+        words(core, "playing" if state["values"].get("/live/is_playing") else "stopped", CORE, CORE + 26, 0.45, GREY, 120, 1, True)
     whole = state["labels"].copy()
     whole[:, :LEFT] = smaller(left)
     top, side = MIDDLE[1] - CORE, MIDDLE[0] - CORE
     whole[top:top + 2 * CORE, side:side + 2 * CORE] = smaller(core)
+    whole[SONG[2] - 26:] = smaller(draw_song(song))
     return whole[::-1].copy()                   # TouchDesigner has its first row at the bottom
 
 
@@ -741,9 +762,10 @@ def frame(seconds):
 
 SHADER = '''// The circle. Input 0: the numbers, 1: the words.
 out vec4 fragColor;
-const vec2 SIZE = vec2(1280.0, 720.0), MIDDLE = vec2(915.0, 360.0);
+const vec2 SIZE = vec2(1280.0, 720.0), MIDDLE = vec2(915.0, 398.0);               // from the lower left corner
 const float CORE = 78.0, TURN = 6.2831853;
-const vec2 CLIPS = vec2(88.0, 136.0), BARS = vec2(146.0, 268.0), SONG = vec2(278.0, 294.0);
+const vec2 CLIPS = vec2(88.0, 136.0), BARS = vec2(146.0, 282.0);
+const vec4 SONG = vec4(40.0, 1240.0, 24.0, 56.0);                       // left, right, bottom, top
 const vec3 ORANGE = vec3(0.961, 0.655, 0.259), RED = vec3(1.0, 0.353, 0.212);
 
 vec4 number(int x, int y) { return texelFetch(sTD2DInputs[0], ivec2(x, y), 0); }
@@ -771,7 +793,7 @@ void main()
     float across = turn * whole.x;
     int column = int(across);
     vec4 own = number(column, 1);
-    if (own.x >= 0.0 && far > CORE && far < SONG.x - 4.0) {
+    if (own.x >= 0.0 && far > CORE && far < BARS.y + 2.0) {
         vec4 track = number(int(own.x), 3), flow = number(column, 2), began = number(column, 19);
         float pixel = TURN * far / whole.x;                               // the width of a column here
         float side = min(fract(across), 1.0 - fract(across)) * pixel;   // from its edges
@@ -802,22 +824,20 @@ void main()
         color = mix(color, ORANGE, middle * trait(far, BARS.x + flow.w * tall, flow.y, began.y, whole.w, -1.0));
     }
 
-    if (far > SONG.x - 1.0 && far < SONG.y + 1.0) {                     // the song, from the top, and its locators
-        float body = inside(far, SONG.x, SONG.y);
-        vec3 lane = vec3(0.10);
+    vec2 pixel = vUV.st * SIZE;                                          // the song, a line of its own, and its locators
+    float when = (pixel.x - SONG.x) / (SONG.y - SONG.x);
+    if (when >= 0.0 && when < 1.0 && pixel.y > SONG.z && pixel.y < SONG.w) {
+        color = vec3(when < song.x ? 0.15 : 0.085);
         for (int i = 0; i < min(int(song.y), 128); i++) {
             vec4 part = number(i, 18);
-            if (turn >= part.x && turn < part.y) {
-                lane = float(i) == song.z ? (turn < song.x ? vec3(0.94, 0.94, 0.925) : vec3(0.34)) : vec3(0.19);
-                lane *= clamp((turn - part.x) * TURN * far - 1.0, 0.0, 1.0);
+            if (when >= part.x && when < part.y) {
+                color = vec3((float(i) == song.z ? 0.30 : 0.15) + (when < song.x ? 0.07 : 0.0));
+                color *= step(2.0, (when - part.x) * (SONG.y - SONG.x));
             }
         }
-        color = mix(color, lane, body);
     }
-    if (far > SONG.x - 6.0 && far < SONG.y + 6.0) {
-        float off = abs(fract(turn - song.x + 0.5) - 0.5) * TURN * far;
-        color = mix(color, RED, clamp(2.2 - off, 0.0, 1.0));
-    }
+    if (pixel.y > SONG.z - 5.0 && pixel.y < SONG.w + 5.0)
+        color = mix(color, RED, clamp(1.7 - abs(pixel.x - mix(SONG.x, SONG.y, song.x)), 0.0, 1.0));
     vec4 word = texture(sTD2DInputs[1], vUV.st);
     fragColor = TDOutputSwizzle(vec4(mix(color, word.rgb / max(word.a, 0.001), word.a), 1.0));
 }
@@ -842,7 +862,10 @@ CHANGED = '''def onValueChange(par, prev):
 
 
 def onPulse(par):
-    op("logic").module.start()
+    if par.name == "Window":
+        parent().openViewer()
+    else:
+        op("logic").module.start()
 '''
 
 
@@ -855,6 +878,7 @@ def build(where, name="live_screen"):
     page = comp.appendCustomPage("LiveOSCQuery")
     page.appendStr("Address", label="Address of Live's computer")
     page.appendInt("Httpport", label="Port")
+    page.appendPulse("Window", label="Open in a window, to touch it")
     page.appendPulse("Refresh", label="Connect again")
     comp.par.Address, comp.par.Httpport = "127.0.0.1", 7120
 
@@ -883,7 +907,7 @@ def build(where, name="live_screen"):
 
     changed = add(parameterexecuteDAT, "changed", 400, 150, CHANGED)
     changed.par.op = ".."
-    changed.par.pars = "Address Httpport Refresh"
+    changed.par.pars = "Address Httpport Window Refresh"
     changed.par.valuechange = changed.par.onpulse = True
     clock = add(executeDAT, "clock", 600, 300, FRAME)
     clock.par.framestart = True
