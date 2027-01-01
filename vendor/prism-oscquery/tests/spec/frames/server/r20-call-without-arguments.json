@@ -1,0 +1,22 @@
+{
+  "frame": 1,
+  "id": "r20-call-without-arguments",
+  "rule": "R20",
+  "title": "Two calls of a function that takes no argument are two messages for a listener",
+  "role": "server",
+  "needs": ["host.listen_calls"],
+  "tree": {
+    "/go": {"TYPE": "I", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/go"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f676f002c000000"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f676f002c000000"},
+    {"peer": "b", "do": "expect_osc", "address": "/go", "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "address": "/go", "within_ms": 1000},
+    {"peer": "b", "do": "expect_no_osc", "address": "/go", "for_ms": 400}
+  ]
+}

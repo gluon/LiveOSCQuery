@@ -45,6 +45,7 @@ class Leaf:
     critical: bool = False
     raw: dict = field(default_factory=dict, compare=False, repr=False)     # kept for compatibility: no longer filled
     has_value: bool = True      # its node carries a VALUE; `value` of a T or an F is made from its TYPE without one
+    listen_calls: bool | None = None    # LISTEN_CALLS: whether the calls of a function can be listened to
 
     @property
     def page(self) -> str:
@@ -214,6 +215,7 @@ def parse_leaf(node: dict, warnings: list | None = None) -> Leaf:
         extended_types=_per_value_or_given(typetags, node.get("EXTENDED_TYPE")),
         critical=bool(node.get("CRITICAL", False)),
         has_value=bool(as_list(node.get("VALUE"))),
+        listen_calls=node["LISTEN_CALLS"] if isinstance(node.get("LISTEN_CALLS"), bool) else None,
     )
 
 

@@ -548,9 +548,16 @@ class CountingServer(Server):
         return info
 
     def extensions(self):
-        """The core's, and UDP_LISTEN: this project's, as the core's own are its own."""
-        found = super().extensions()
+        """The core's without LISTEN_CALLS (attributes()), and UDP_LISTEN: this
+        project's, as the core's own are its own."""
+        found = tuple(e for e in super().extensions() if e != "LISTEN_CALLS")
         return found if self.proposal_only else found + ("UDP_LISTEN",)
+
+    def attributes(self):
+        """The core's, without LISTEN_CALLS (0.8.0): a call of a function of
+        Live goes to Live and to no client, so the device does not say that
+        calls can be listened to, neither here nor in the tree."""
+        return tuple(a for a in super().attributes() if a != "LISTEN_CALLS")
 
     def flush_in(self, now=None):
         """The core's, noting which values it had to bound. With
@@ -563,9 +570,11 @@ class CountingServer(Server):
 
     # -- the tree ----------------------------------------------------------------
 
-    def frame_values(self, values):
+    def frame_values(self, values, places=None):
         """As the core's, without making a Leaf per value: a value that
-        differs from the one known is kept, and sent if a client listens."""
+        differs from the one known is kept, and sent if a client listens.
+        `places`: address -> its place() among what leaves in this frame."""
+        places = places or {}
         leaves, known, refs, out = self.leaves, self.values, self.listeners, self._out
         for address, v in values.items():
             if not dict.__contains__(leaves, address) or leaves.is_function(address):
@@ -574,7 +583,7 @@ class CountingServer(Server):
                 continue
             known[address] = v
             if address in refs:
-                out[address] = (v, None)
+                out[address] = (v, None, places.get(address, -1))
 
     def restructure(self, removed, renames, leaves, values, added, changed, descriptions):
         """Apply a batch of app/lom.py to the core's state and queue its
@@ -610,7 +619,8 @@ class CountingServer(Server):
             for client in self.clients:
                 self.clients[client] = {move(p) for p in self.clients[client]}
             self._in = {a: v for a, v in self._in.items() if move(a) == a}
-            self._out = {a: v for a, v in self._out.items() if move(a) == a}
+            # its listeners follow a leaf that moved: what was to leave goes to them from its new address (0.8.0)
+            self._out = {move(a): v for a, v in self._out.items()}
             self._sent = {}
             # as the core's _rename(): what waited on a moved leaf is dropped, not moved (0.6.0)
             self._crossings = {a: c for a, c in self._crossings.items() if move(a) == a}
@@ -704,7 +714,8 @@ class LiveServer(OscQueryServer):
         self._waiting = set()       # futures of the readings waiting for Live
         self._crossed = []          # one list per reading under way: (removed, Mover) of each batch since it was asked
         self.answering = 0          # HTTP queries being answered
-        self._set_since = {}        # address -> values set since the last tick (the core's _dirty is its own)
+        # address -> (values, place among what leaves) set since the last tick (the core's _dirty is its own)
+        self._set_since = {}
         self._last_step = None
         self.intervals = collections.deque(maxlen=SAMPLES)     # seconds between two ticks
         self.tree_times = collections.deque(maxlen=SAMPLES)    # (leaves added, seconds) per batch
@@ -766,7 +777,13 @@ class LiveServer(OscQueryServer):
             self.stats["stale"] += 1
             return
         if address in self.core.leaves:
-            self._values[address] = self._set_since[address] = values
+            self._changed_now(address, values)
+
+    def _changed_now(self, address, values):
+        """A value of Live, to compare with the one known at the next tick,
+        and to send in the order it came (the core's place())."""
+        self._values[address] = values
+        self._set_since[address] = values, self.core.place()
 
     def _listening(self, address, on, count, why):
         self.to_live.put(("listen", address, on, count, why, self.generation))
@@ -816,7 +833,7 @@ class LiveServer(OscQueryServer):
         self._drain()
         if self._set_since:
             since, self._set_since = self._set_since, {}
-            self.core.frame_values(since)
+            self.core.frame_values({a: v for a, (v, _) in since.items()}, {a: n for a, (_, n) in since.items()})
         self._do(self._flush_out(now))
 
     def _announce_events(self):
@@ -863,7 +880,7 @@ class LiveServer(OscQueryServer):
             return
         if values == self.core.values.get(address):
             values = self.core.values[address]      # one tuple for both tables, not two equal ones
-        self._values[address] = self._set_since[address] = values
+        self._changed_now(address, values)
 
     def _applied_write(self, write, values):
         """Live applied a write: the core decides who hears the value it
@@ -881,7 +898,7 @@ class LiveServer(OscQueryServer):
             # does not (_flush_out), nor any answer about it; its last write's answer is its own
             self.stats["passed_on"] += 1
             self._values[write.address] = values
-            self.core.frame_values({write.address: values})
+            self.core.frame_values({write.address: values}, {write.address: self.core.place()})
             return
         bounded = self._bounded.pop(write.address, None) == write.number
         if values != write.values:
@@ -1198,7 +1215,7 @@ class LiveServer(OscQueryServer):
             return self._app_answer(request, path, query, host)
         self.answering += 1
         try:
-            return await self._answer(connection, request)
+            return await self._http_answer(connection, request)
         finally:
             self.answering -= 1
 
@@ -1265,7 +1282,7 @@ class LiveServer(OscQueryServer):
             headers["Content-Type"] = kind
         return Response(code, reasons[code], headers, body)
 
-    async def _answer(self, connection, request):
+    async def _http_answer(self, connection, request):
         # an answer is cut only after http_idle_timeout seconds in which its reader took nothing,
         # not after 10 s whatever it reads: a full tree of a large set takes longer than that
         self._unbound(connection)

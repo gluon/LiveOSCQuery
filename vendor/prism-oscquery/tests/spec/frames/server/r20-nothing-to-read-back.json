@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r20-nothing-to-read-back",
+  "rule": "R20",
+  "title": "A call made before a LISTEN is given to nobody afterwards: not by LISTEN, not in the tree, not by ?VALUE",
+  "role": "server",
+  "needs": ["host.listen_calls", "host.calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"host": "expect_calls", "address": "/hit", "calls": [[0.25, 0.5]], "within_ms": 1000},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400},
+    {"peer": "a", "do": "http_get", "target": "/hit", "expect": {"status": 200, "json": {"FULL_PATH": "/hit", "LISTEN_CALLS": true}, "body_lacks": ["\"VALUE\"", "0.25"]}},
+    {"peer": "a", "do": "http_get", "target": "/hit?VALUE", "expect": {"status": [200, 204], "body_lacks": ["0.25"]}}
+  ]
+}

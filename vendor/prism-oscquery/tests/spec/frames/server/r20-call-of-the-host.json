@@ -1,0 +1,31 @@
+{
+  "frame": 1,
+  "id": "r20-call-of-the-host",
+  "rule": "R20",
+  "title": "A call the host makes goes to every client that listens, identical ones included",
+  "role": "server",
+  "needs": ["host.listen_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"peer": "c", "do": "ws_open"},
+    {"wait_ms": 200},
+    {"host": "call", "address": "/hit", "arguments": [0.25, 0.5]},
+    {"host": "call", "address": "/hit", "arguments": [0.25, 0.5]},
+    {"host": "call", "address": "/hit", "arguments": [0.5, 0.75]},
+    {"peer": "a", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "a", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "a", "do": "expect_osc", "osc": "2f686974000000002c6666003f0000003f400000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003f0000003f400000", "within_ms": 1000},
+    {"peer": "a", "do": "expect_no_osc", "address": "/hit", "for_ms": 400},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400},
+    {"peer": "c", "do": "expect_no_osc", "address": "/hit", "for_ms": 400}
+  ]
+}

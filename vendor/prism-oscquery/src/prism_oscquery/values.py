@@ -174,6 +174,14 @@ def encode_call(leaf: Leaf, spec: ParSpec | None, args) -> bytes | Refusal:
             return Refusal(leaf.address, f"{len(args)} arguments for the type {leaf.typetags!r}")
         if spec is not None and len(args) == spec.size:
             return encode_write(spec, args)
+    wire, values = call_args(published, args)
+    return encode_message(leaf.address, values, wire)
+
+
+def call_args(published: str, args) -> tuple[str, list]:
+    """The type tags and the values of a call: the types of `published`, then
+    those of the Python values beyond it. As many arguments as `published`
+    has types, at least."""
     wire, values, rest = "", [], iter(args)
     for tag in published:
         if tag in "[]":
@@ -190,7 +198,7 @@ def encode_call(leaf: Leaf, spec: ParSpec | None, args) -> bytes | Refusal:
         wire += typetag_of(v)
         values.append(v)
     check_osc_args(wire, values)
-    return encode_message(leaf.address, values, wire)
+    return wire, values
 
 
 def prepare_write(spec: ParSpec, values, repeats: RepeatFilter, listened: bool = True) -> bytes | Refusal | None:

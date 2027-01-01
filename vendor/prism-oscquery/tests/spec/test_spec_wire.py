@@ -169,14 +169,16 @@ STEPS = {
     "peer": {"http_get", "ws_open", "ws_close", "ws_text", "udp_open", "send_osc", "expect_osc", "expect_no_osc",
              "expect_last_osc", "expect_bundle", "expect_all_osc", "expect_ws_text", "expect_no_ws_text", "drain"},
     "host": {"set", "set_many", "expect", "expect_stays", "pulse", "expect_pulses", "touch", "rename", "remove",
-             "add", "defer_writes", "apply_writes", "stop"},
+             "add", "defer_writes", "apply_writes", "stop", "expect_calls", "call", "judge_calls", "accept_call",
+             "refuse_call", "expect_refused_calls", "interval"},
     "device": {"expect_http", "expect_no_http", "expect_ws_text", "expect_no_ws_text", "expect_osc", "expect_no_osc",
                "expect_read", "send_osc", "send_text", "set", "add", "expect_max_http_connections",
                "expect_ws_ping", "expect_ws_open", "expect_ws_closed", "drain"},
-    "client": {"connect", "disconnect", "listen", "set", "expect"},
+    "client": {"connect", "disconnect", "listen", "bind", "set", "call", "expect", "expect_calls"},
 }
 NEEDS = {"host.set_many", "host.tick", "host.touch", "host.rename", "host.remove", "host.add",
-         "host.deferred_writes", "client.udp"}
+         "host.deferred_writes", "host.calls", "host.listen_calls", "host.judged_calls", "host.interval",
+         "client.udp", "client.call", "client.listen_calls", "client.bind"}
 
 
 def test_every_step_of_every_frame_is_one_the_runner_knows():

@@ -102,6 +102,7 @@ class Outgoing:
         self.ws, self.on_pong, self.limit, self.write_slice = ws, on_pong, limit, write_slice
         self.stopping = stopping or (lambda: False)
         self.items = collections.deque()
+        self.bytes = 0                      # of the frames that wait, as len() tells them
         self.wake = asyncio.Event()
         self.overflowed = self.closing = False
         self.close_code, self.close_reason = 1000, ""
@@ -116,6 +117,7 @@ class Outgoing:
             self.overflowed = True
         else:
             self.items.append(item)
+            self.bytes += 0 if item is PING else len(item)
         self.wake.set()
 
     def close(self, code: int = 1000, reason: str = "") -> None:
@@ -140,8 +142,10 @@ class Outgoing:
                             self.dropped += len(self.items)
                             log.info("WebSocket closing: %d frames not sent", len(self.items))
                             self.items.clear()
+                            self.bytes = 0
                             break
                     item = self.items.popleft()
+                    self.bytes -= 0 if item is PING else len(item)
                     if item is PING:
                         await self._ping()
                     else:

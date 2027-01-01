@@ -38,13 +38,13 @@ from prism_oscquery.server import Server, _command  # noqa: E402
 
 from app.server import CountingServer, LiveServer  # noqa: E402
 
-VERSION = "0.7.3"
+VERSION = "0.8.0"
 
 # the core's own tables, written by CountingServer.restructure() and read by its flush_in()
 # and frame_values(): name -> what it holds
 TABLES = {
-    "_in": dict,            # address -> (values, origin, as written, raw args) received this frame
-    "_out": dict,           # address -> (values, origin) to send at the next flush_out()
+    "_in": dict,            # address -> (values, origin, as written, raw args, place) received this frame
+    "_out": dict,           # address -> (values, origin, place) to send at the next flush_out()
     "_absorb": dict,        # address -> [frames left, count], a pulse just fired
     "_fast": dict,          # the one-pass decoder's cache, dropped when the tree changes
     "_sent": dict,          # client -> {address: (frame, values) last sent}, since 0.6.0
@@ -61,13 +61,15 @@ SIGNATURES = {
     Server: {
         "_reply": "(self, client, address) -> 'None'",
         "flush_in": "(self, now: 'float | None' = None) -> 'list'",
-        "flush_out": "(self) -> 'list'",
-        "frame_values": "(self, values: 'dict') -> 'None'",
+        "flush_out": "(self, queued=None) -> 'list'",
+        "frame_values": "(self, values: 'dict', places: 'dict | None' = None) -> 'None'",
+        "place": "(self) -> 'int'",
         "applied": "(self, address, values, origin, written, as_written=True) -> 'list'",
         "tick": "(self, now: 'float') -> 'list'",
         "etag": "(self) -> 'str'",
         "node": "(self, path: 'str') -> 'dict | None'",
         "extensions": "(self) -> 'tuple'",
+        "attributes": "(self) -> 'tuple'",
         # a message to a function is taken as a call before the core's frame (docs/core-requests.md, 5)
         "_receive": "(self, data: 'bytes', origin, udp: 'bool', now: 'float | None' = None) -> 'list'",
         # a destination subscribed over UDP is a client of the core: opened, listening, heard, closed
@@ -116,7 +118,7 @@ class Tables(unittest.TestCase):
                 self.assertTrue(hasattr(self.core, name), f"Server.{name} is gone")
                 self.assertIsInstance(getattr(self.core, name), kind)
 
-    def test_a_received_value_lands_in_in_as_four_members(self):
+    def test_a_received_value_lands_in_in_as_five_members(self):
         """restructure() and flush_in() read _in[address][2], as written."""
         from prism_oscquery.osc import encode_message
         s = LiveServer("pin", queue.SimpleQueue(), announce=False)
@@ -125,7 +127,7 @@ class Tables(unittest.TestCase):
                        "descriptions": {}, "changed": "/"})
         s.core.udp(encode_message("/tempo", [1200.0], "f"), ("198.51.100.1", 9000), 1.0)
         entry = s.core._in["/tempo"]
-        self.assertEqual(len(entry), 4, "_in holds (values, origin, as written, raw args)")
+        self.assertEqual(len(entry), 5, "_in holds (values, origin, as written, raw args, place)")
         self.assertEqual(entry[0], (999.0,), "the value is bounded as CLIPMODE says")
         self.assertIs(entry[2], False, "entry[2] says the value was not taken as written")
 

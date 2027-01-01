@@ -32,12 +32,12 @@ from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
 
-from ..osc import packets_of
+from ..osc import IMPULSE, packets_of, split_bundles
 from ..publish import ParDesc, leaf_of
-from ..tree import ACCESS_SET
-from ..server import (Called, CloseWs, Listening, Log, Ping, Pulse, Reply, SendBinary, SendText, Server, SetValues,
-                      Trace, Written)
-from ..values import check_osc_args, clamp
+from ..tree import ACCESS_SET, flat_tags
+from ..server import (CALLS_QUEUE, Called, CloseWs, Listening, Log, Ping, Pulse, Reply, SendBinary, SendText, Server,
+                      SetValues, Trace, Written)
+from ..values import call_args, check_osc_args, clamp
 from ..weborigin import WebOrigins, from_browser
 from . import announce as announce_mod
 from .host import CLOSES_KEPT, MAX_QUEUED, PING, RATE, TURN, Closed, Host, Outgoing, closed, flat, log, \
@@ -83,11 +83,15 @@ class Write:
 class Call:
     """A call of a function (add_call()): `args` as the client sent them,
     whatever the types published, () for an impulse or no argument; from
-    `client`, received at `arrived` (time.monotonic())."""
+    `client`, received at `arrived` (time.monotonic()). `number`: 0, or the
+    call's own when it waits for accept_call() or refuse_call(). On a client
+    (OscQueryClient.on_call()) `client` is None: the device does not say who
+    called."""
     address: str
     args: tuple
     client: object
     arrived: float | None
+    number: int = 0
 
 
 def _containers_of(address) -> list:
@@ -166,12 +170,15 @@ class OscQueryServer(Host):
     allowed_origins: "http://example.org:8080", "null" for a page opened from a
     file, "*" for every page. A program that is not a browser sends no origin,
     and is answered. The rule: prism_oscquery.weborigin.
+
+    calls_queue: the bytes that may wait for a client that reads too slowly
+    before the calls of others (add_call(listen=True)) are left out for it.
     """
 
     def __init__(self, name: str, http_port: int = HTTP_PORT, osc_port: int = OSC_PORT, listen: str = "",
                  announce: bool = True, interface: str = "", rate: float = RATE,
                  http_idle_timeout: float = HTTP_IDLE_TIMEOUT, proposal_only: bool = False,
-                 udp_receive_buffer: int = UDP_RECEIVE_BUFFER, allowed_origins=()):
+                 udp_receive_buffer: int = UDP_RECEIVE_BUFFER, allowed_origins=(), calls_queue: int = CALLS_QUEUE):
         super().__init__(rate)
         problem = announce_mod.check_name(name)
         if problem:
@@ -184,13 +191,18 @@ class OscQueryServer(Host):
         if udp_receive_buffer < 0:
             raise ValueError("udp_receive_buffer must be 0 or above")
         self.udp_receive_buffer = int(udp_receive_buffer)
+        if calls_queue <= 0:
+            raise ValueError("calls_queue must be above 0")
         self._web_origins = WebOrigins(allowed_origins, socket.gethostname())
         self._pages_refused = set()         # what was refused and logged
         self.announced = None               # the name it is announced under, once it is
-        self.core = Server(name=name, osc_port=self.osc_port, proposal_only=bool(proposal_only))
+        self.core = Server(name=name, osc_port=self.osc_port, proposal_only=bool(proposal_only),
+                           calls_queue=int(calls_queue))
         self._leaves, self._pars = {}, {}   # address -> Leaf, ParDesc, in the order added
         self._values = {}                   # address -> values, written on the owner's thread once started
-        self._dirty = set()                 # addresses set() since the last tick: the only ones compared
+        self._dirty = {}                    # address -> place of its last set() since the last tick, in order
+        self._late = []                     # (address, request) of pulse() and call(), its leaf not published yet
+        self._moves = []                    # the renames of the last publication
         self._below = {}                    # container -> leaves below it, for the check of add_*()
         self._added, self._removed = {}, []  # changes of the leaves since the last tick: address -> Leaf, paths
         self._renamed, self._descriptions_changed = [], {}  # (old, new); container -> DESCRIPTION
@@ -255,14 +267,18 @@ class OscQueryServer(Host):
         """An impulse: pulse() fires it; a client's arrives as values ()."""
         self._add(ParDesc("", address, "Pulse", description, address=address), None)
 
-    def add_call(self, address, typetags="", description=""):
+    def add_call(self, address, typetags="", description="", listen=False):
         """A function: every message to it is a call, given to on_call() in
         the order received. `typetags` is the TYPE published, for the clients
         to read; the arguments are not checked against it. Empty, an impulse
-        is published. It has no value: ACCESS 2."""
+        is published. It has no value: ACCESS 2. `listen`: the calls of a
+        client, and those of call(), go to the clients that listen to it, each
+        one, its author excepted (LISTEN_CALLS); otherwise to nobody but the
+        host."""
         if not re.fullmatch(r"[ifsTFNI\[\]]*", typetags):
             raise ValueError(f"typetags are among i, f, s, T, F, N, I, [ and ], got {typetags!r}")
-        self._add(ParDesc("", address, "Call", description, address=address, typetags=typetags), None)
+        self._add(ParDesc("", address, "Call", description, address=address, typetags=typetags,
+                          listen_calls=bool(listen)), None)
 
     def _numeric(self, address, style, size, value, lo, hi, clip, readonly, description, writeonly=False) -> None:
         if clip not in CLIPS:
@@ -393,7 +409,7 @@ class OscQueryServer(Host):
             else:
                 del self._below[container]
         self._values.pop(address, None)
-        self._dirty.discard(address)
+        self._dirty.pop(address, None)
         self._added.pop(address, None)
 
     # -- values ----------------------------------------------------------------
@@ -420,7 +436,48 @@ class OscQueryServer(Host):
         leaf = self._leaves[address]
         if leaf.kind != "Pulse":
             raise ValueError(f"{address} is not a pulse")
-        self._ops.put(lambda: self.core.td_pulse(address))
+        self._ops.put(lambda: self._event(address, self.core.td_pulse))
+
+    def call(self, address, *args) -> None:
+        """Call a function added with listen=True, from any thread: every
+        client that listens to it gets the call, two alike included, and
+        on_call() does not. The arguments take the types it publishes, those
+        beyond them the type of their value. KeyError for an unknown address,
+        ValueError for what is no such function, or arguments that do not fit."""
+        leaf = self._leaf(address)
+        if not leaf.call or not leaf.listen_calls:
+            raise ValueError(f"{address} is not a function that clients listen to: add_call(listen=True)")
+        args, tags = flat(args), leaf.spec.typetags
+        if tags in ("I", "N"):
+            values, tags = [IMPULSE if tags == "I" else None], tags
+            if args:
+                tags, values = call_args("", args)
+        elif len(args) < len(flat_tags(tags)):
+            raise ValueError(f"{address} takes {len(flat_tags(tags))} argument(s), got {len(args)}")
+        else:
+            try:
+                tags, values = call_args(tags, args)
+            except (TypeError, OverflowError) as e:
+                raise ValueError(f"{address}: {e}") from None
+        self._ops.put(lambda: self._event(address, lambda a: self.core.host_call(a, values, tags)))
+
+    def _event(self, address, request) -> None:
+        """An event of the host: request(address) now, or once what add_*()
+        and rename() changed is published."""
+        address = self._moved(address)
+        if address in self.core.leaves:
+            request(address)
+        elif address in self._leaves:
+            self._late.append((address, request))
+
+    def _moved(self, address):
+        """Where the leaf that was at `address` when a request was made is
+        now: a rename() made since is known here before the core has it."""
+        if address not in self._leaves:
+            for old, new in self._moves + self._renamed:
+                if address == old or address.startswith(old + "/"):
+                    address = new + address[len(old):]
+        return address
 
     def get(self, address):
         """The values of a parameter as a tuple, or None."""
@@ -444,11 +501,49 @@ class OscQueryServer(Host):
         if defer:
             self.core.defer_writes = True
 
-    def on_call(self, callback) -> None:
+    def on_call(self, callback, judge=False) -> None:
         """callback(call), a Call, for every message to a function
-        (add_call()), in the order received, at the tick. It runs on the
-        thread of this object: it should not wait."""
+        (add_call()), in the order received, at the tick. With judge, the host
+        judges the calls: each one, of every function, waits for accept_call()
+        or refuse_call(), and goes to the clients that listen once accepted.
+        It runs on the thread of this object: it should not wait."""
         self._on_call.append(callback)
+        if judge:
+            self.core.judge_calls = True
+
+    def accept_call(self, call) -> bool:
+        """The host accepts `call`, of on_call(judge=True): it goes to the
+        clients that listen, in the order of the acceptances. From any thread,
+        at once. False when it is too late (5 s after the call was received),
+        when it was answered before or when its function is gone: the call is
+        refused, and goes to nobody. So accept first, and apply then."""
+        return self._answer(call, self.core.accept_call)
+
+    def refuse_call(self, call) -> bool:
+        """The host refuses `call`: it goes to nobody, its author is not told,
+        and calls_refused counts it. As accept_call() otherwise."""
+        return self._answer(call, self.core.refuse_call)
+
+    def _answer(self, call, then) -> bool:
+        if not call.number:
+            raise ValueError("this call does not wait for an answer: on_call(callback, judge=True)")
+        if not self.core.answer_call(call.number, time.monotonic()):
+            return False
+        self._ops.put(lambda: then(call.number))
+        return True
+
+    @property
+    def calls_refused(self) -> int:
+        """The calls refused since the start: by refuse_call(), for want of an
+        answer within 5 s, or because 4096 waited. From any thread."""
+        return self.core.stats["calls_refused"]
+
+    @property
+    def calls_lost(self) -> int:
+        """The calls left out since the start for clients that read too
+        slowly, one for each client that missed one; peers() tells them by
+        client (CALLS_LOST). From any thread."""
+        return self.core.stats["calls_lost"]
 
     def applied(self, write, *values, bound=True) -> None:
         """The host applied `write` and holds `values`, from any thread: they
@@ -508,7 +603,8 @@ class OscQueryServer(Host):
         """Send values over UDP to `host` (an IPv4 address), `port`: a
         program that has no WebSocket. Returns the client, for udp_listen();
         the same one for a destination already open. It is sent the values it
-        listens to, one message a datagram, never a bundle, and nothing else.
+        listens to, those of a tick in one bundle, or in several under 1400
+        bytes, in order; one value alone goes as a message. Nothing else.
         It answers nothing and nothing says that it left: the host closes it.
         From any thread, while the server runs (RuntimeError otherwise)."""
         try:
@@ -577,7 +673,7 @@ class OscQueryServer(Host):
 
     def _send_udp(self, client, data) -> None:
         to = self._udp_peers[client]
-        for packet in packets_of(data):
+        for packet in split_bundles(packets_of(data)):
             if len(packet) > UDP_SEND_MAX:
                 address = packet[:packet.find(b"\0")].decode()
                 self._do(self.core._once("udp length", (client, address), f"{address} not sent to {client}: "
@@ -618,11 +714,13 @@ class OscQueryServer(Host):
         return values
 
     def _set_local(self, address, values, after=None) -> None:
+        address = self._moved(address)
         if after is not None and after < self._handed.get(address, 0):
             return                          # read before a write handed since
         if self._known(address):
             self._values[address] = values
-            self._dirty.add(address)
+            self._dirty.pop(address, None)
+            self._dirty[address] = self.core.place()
 
     # -- the tick --------------------------------------------------------------
 
@@ -638,9 +736,13 @@ class OscQueryServer(Host):
             added, removed, renamed, described = self._added, self._removed, self._renamed, \
                 self._descriptions_changed
             self._added, self._removed, self._renamed, self._descriptions_changed = {}, [], [], {}
+            self._moves = renamed
             values = {a: self._values[a] for a in added if a in self._values}
             self._tree_changed = False
         self._do(self.core.change(added, removed, values, renamed, described))
+        late, self._late = self._late, []
+        for address, request in late:
+            self._event(address, request)
 
     def _step(self, now: float) -> None:
         self._announce_events()
@@ -650,9 +752,14 @@ class OscQueryServer(Host):
         if self._tree_changed:
             self._publish()
         if self._dirty:
-            dirty, self._dirty = self._dirty, set()
-            self.core.frame_values({a: self._values[a] for a in dirty if a in self._values})
-        self._do(self.core.flush_out())
+            dirty, self._dirty = self._dirty, {}
+            self.core.frame_values({a: self._values[a] for a in dirty if a in self._values}, dirty)
+        self._do(self.core.flush_out(self._queued))
+
+    def _queued(self, client) -> int:
+        """The bytes that wait for a client: none over UDP."""
+        peer = self._peers.get(client)
+        return 0 if peer is None else peer.bytes
 
     def _do(self, actions) -> None:
         for a in actions:
@@ -687,7 +794,7 @@ class OscQueryServer(Host):
                 for callback in list(self._on_write):
                     self._emit(callback, write)
             elif isinstance(a, Called):
-                call = Call(a.address, a.args, a.origin, a.arrived)
+                call = Call(a.address, a.args, a.origin, a.arrived, a.number)
                 for callback in list(self._on_call):
                     self._emit(callback, call)
             elif isinstance(a, Listening):

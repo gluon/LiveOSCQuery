@@ -1,0 +1,23 @@
+{
+  "frame": 1,
+  "id": "r19-calls-of-mixed-types",
+  "rule": "R19",
+  "title": "A function that takes a float, an integer and a string: its TYPE, and four calls for the host, in order",
+  "role": "server",
+  "needs": ["host.calls"],
+  "tree": {
+    "/fn": {"TYPE": "fis", "ACCESS": 2}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/fn", "expect": {"status": 200, "json": {"FULL_PATH": "/fn", "TYPE": "fis", "ACCESS": 2}, "body_lacks": ["\"VALUE\""]}},
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f666e002c666973000000003e8000000000003c61000000"},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f666e002c666973000000003e8000000000003c61000000"},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f666e002c666973000000003f0000000000003d62000000"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f666e002c666973000000003f4000000000003e63000000"},
+    {"host": "expect_calls", "address": "/fn", "calls": [[0.25, 60, "a"], [0.25, 60, "a"], [0.5, 61, "b"], [0.75, 62, "c"]], "within_ms": 1000},
+    {"peer": "a", "do": "http_get", "target": "/fn", "expect": {"status": 200, "json": {"FULL_PATH": "/fn", "TYPE": "fis", "ACCESS": 2}, "body_lacks": ["\"VALUE\""]}}
+  ]
+}

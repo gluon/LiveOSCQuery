@@ -16,7 +16,7 @@
     "note": {"type": "string"},
     "needs": {
       "type": "array",
-      "items": {"enum": ["host.set_many", "host.tick", "host.touch", "host.rename", "host.remove", "host.add", "host.deferred_writes", "client.udp"]}
+      "items": {"enum": ["host.set_many", "host.tick", "host.touch", "host.rename", "host.remove", "host.add", "host.deferred_writes", "host.interval", "host.calls", "host.listen_calls", "host.judged_calls", "client.listen_calls", "client.call", "client.udp", "client.bind"]}
     },
     "tree": {
       "type": "object",
@@ -54,7 +54,8 @@
         "VALUE": {},
         "RANGE": {"type": "array"},
         "CLIPMODE": {"enum": ["none", "low", "high", "both"]},
-        "DESCRIPTION": {"type": "string"}
+        "DESCRIPTION": {"type": "string"},
+        "LISTEN_CALLS": {"type": "boolean"}
       }
     },
     "osc": {"type": "string", "pattern": "^([0-9a-fA-F]{2} ?)+$"},
@@ -116,6 +117,7 @@
             "text": {"type": "string"},
             "osc": {"$ref": "#/$defs/osc"},
             "via": {"enum": ["ws", "udp"]},
+            "repeat": {"type": "integer", "minimum": 1},
             "address": {"type": "string"},
             "addresses": {"type": "array", "items": {"type": "string"}},
             "within_ms": {"$ref": "#/$defs/ms"},
@@ -128,14 +130,17 @@
           "required": ["host"],
           "additionalProperties": false,
           "properties": {
-            "host": {"enum": ["set", "set_many", "expect", "expect_stays", "pulse", "expect_pulses", "touch", "rename", "remove", "add", "defer_writes", "apply_writes", "stop"]},
+            "host": {"enum": ["set", "set_many", "expect", "expect_stays", "pulse", "expect_pulses", "expect_calls", "call", "touch", "rename", "remove", "add", "defer_writes", "apply_writes", "judge_calls", "accept_call", "refuse_call", "expect_refused_calls", "interval", "stop"]},
             "address": {"type": "string"},
             "value": {"type": "array"},
             "values": {"type": "object"},
             "count": {"type": "integer", "minimum": 0},
+            "calls": {"type": "array", "items": {"type": "array"}},
+            "arguments": {"type": "array"},
             "from": {"type": "string"},
             "to": {"type": "string"},
             "leaf": {"$ref": "#/$defs/leaf"},
+            "interval_ms": {"$ref": "#/$defs/ms"},
             "within_ms": {"$ref": "#/$defs/ms"},
             "for_ms": {"$ref": "#/$defs/ms"},
             "when": {"$ref": "#/$defs/when"}
@@ -166,9 +171,11 @@
           "required": ["client"],
           "additionalProperties": false,
           "properties": {
-            "client": {"enum": ["connect", "disconnect", "listen", "set", "expect"]},
+            "client": {"enum": ["connect", "disconnect", "listen", "bind", "set", "call", "expect", "expect_calls"]},
             "address": {"type": "string"},
             "value": {"type": "array"},
+            "arguments": {"type": "array"},
+            "calls": {"type": "array", "items": {"type": "array"}},
             "within_ms": {"$ref": "#/$defs/ms"}
           }
         }

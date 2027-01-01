@@ -29,6 +29,7 @@ except ImportError:
     np = None
 
 FILE = os.path.join(EXAMPLES, "touchdesigner", "live_on_screen.py")
+VOLUME = "/live/tracks/%d/mixer_device/volume/value"
 
 
 class Picture:
@@ -132,6 +133,27 @@ class OnScreen(unittest.TestCase):
         self.assertEqual(self.state["now"]["at"], address)
         self.assertEqual((self.state["log"][0]["at"], self.state["log"][0]["back"]), (address, False))
         self.until(lambda: self.state["text"], "the value as Live writes it", 1.5)
+
+    def test_a_value_that_moves_while_the_set_is_read(self):
+        """The answer to a question is older than what Live told after it: it does not cover it."""
+        ask, moved, volume = self.screen.Reader.ask, [], self.in_live(lambda song: song.tracks[0].mixer_device.volume)
+
+        def slow(reader, addresses, *what):
+            addresses = list(addresses)
+            answers = ask(reader, addresses, *what)
+            if VOLUME % 0 in addresses and VOLUME % 0 in reader.listened and not moved:
+                moved.append(self.in_live(lambda song: setattr(volume, "value", 0.375)))
+                end = time.monotonic() + 2
+                while VOLUME % 0 not in reader.told and time.monotonic() < end:
+                    reader.hear(0.02)
+            return answers
+        self.screen.Reader.ask = slow
+        self.in_live(lambda song: setattr(song.tracks[0], "name", "Again"))      # the set is read again
+        self.until(lambda: moved and "Again" in self.names(), "the reading")
+        for _ in range(60):                                             # the end of the reading comes too
+            self.frames(1)
+            time.sleep(0.01)
+        self.assertEqual(self.state["values"][VOLUME % 0], 0.375)
 
     def test_a_bar_is_dragged(self):
         address = "/live/tracks/1/mixer_device/volume/value"

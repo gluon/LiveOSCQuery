@@ -130,20 +130,24 @@ class PrismServer(ServerAdapter):
     """OscQueryServer, loopback, not announced."""
 
     provides = frozenset({"host.set_many", "host.tick", "host.touch", "host.rename", "host.remove", "host.add",
-                          "host.deferred_writes"})
+                          "host.deferred_writes", "host.calls", "host.listen_calls", "host.judged_calls"})
 
     def __init__(self):
         self.server = None
         self.types: dict[str, str] = {}
         self.fired: dict[str, int] = {}
         self.writes: list = []
+        self.called: list = []
+        self.waiting: list = []
 
     def _add(self, address: str, leaf: dict) -> None:
         kind, access = leaf["TYPE"], leaf.get("ACCESS", 3)
         how = {"readonly": access == 1, "writeonly": access == 2}
         value = (leaf.get("VALUE") or [None])[0]
         self.types[address] = kind
-        if kind in ("f", "i"):
+        if access == 2 and "VALUE" not in leaf:         # a function (R19), whatever its TYPE
+            self._add_function(address, kind, leaf)
+        elif kind in ("f", "i"):
             bounds = (leaf.get("RANGE") or [{}])[0]
             lo, hi = bounds.get("MIN", -1000000), bounds.get("MAX", 1000000)
             clip = (leaf.get("CLIPMODE") or "none")
@@ -161,11 +165,15 @@ class PrismServer(ServerAdapter):
         else:
             raise ValueError(f"{address}: TYPE {kind} is not one the frames use")
 
+    def _add_function(self, address: str, kind: str, leaf: dict) -> None:
+        self.server.add_call(address, "" if kind == "I" else kind, listen=leaf.get("LISTEN_CALLS", False))
+
     def start(self, tree: dict) -> int:
         from prism_oscquery.net import OscQueryServer
         self.server = OscQueryServer("spec-server", http_port=0, osc_port=0, listen="localhost", announce=False)
         for address, leaf in tree.items():
             self._add(address, leaf)
+        self.server.on_call(self.called.append)
         self.server.start()
         return self.server.http_port
 
@@ -217,11 +225,30 @@ class PrismServer(ServerAdapter):
         for write in writes:
             self.server.applied(write, *write.values)
 
+    def calls(self, address) -> list:
+        return [list(c.args) for c in self.called if c.address == address]
+
+    def call(self, address, arguments) -> None:
+        self.server.call(address, *arguments)
+
+    def judge_calls(self) -> None:
+        self.server.on_call(self.waiting.append, judge=True)
+
+    def answer_call(self, address, arguments, accept) -> bool | None:
+        for call in self.waiting:
+            if call.address == address and list(call.args) == arguments:
+                self.waiting.remove(call)
+                return self.server.accept_call(call) if accept else self.server.refuse_call(call)
+        return None
+
+    def refused_calls(self) -> int:
+        return self.server.calls_refused
+
 
 class PrismClient(ClientAdapter):
     """OscQueryClient, which listens to nothing until the frame says so."""
 
-    provides = frozenset({"client.udp"})
+    provides = frozenset({"client.udp", "client.call", "client.bind", "client.listen_calls"})
 
     def __init__(self):
         self.client = None
@@ -235,6 +262,8 @@ class PrismClient(ClientAdapter):
         client = OscQueryClient(host="127.0.0.1", port=port, name="spec-client", listen="none")
         if self.udp:
             client.session.write_udp = True
+        self.called = []
+        client.on_call(self.called.append)
         client.start()
         if not client.wait_connected(10):
             status = client.status
@@ -252,6 +281,16 @@ class PrismClient(ClientAdapter):
 
     def set(self, address, value) -> None:
         self.client.set(address, *value)
+
+    def bind(self, address) -> None:
+        """A control of the host that writes the leaf and follows it."""
+        self.client.listen(address)
+
+    def call(self, address, arguments) -> None:
+        self.client.call(address, *arguments)
+
+    def calls(self, address) -> list:
+        return [list(c.args) for c in self.called if c.address == address]
 
     def get(self, address):
         values = self.client.get(address)

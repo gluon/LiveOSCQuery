@@ -1,0 +1,25 @@
+{
+  "frame": 1,
+  "id": "r19-different-calls-in-a-row",
+  "rule": "R19",
+  "title": "Two different calls made one after the other both leave, in order",
+  "role": "client",
+  "needs": ["client.call"],
+  "tree": {
+    "/hit": {"TYPE": "f", "ACCESS": 2, "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}},
+    "ws_queries": true
+  },
+  "steps": [
+    {"client": "connect"},
+    {"wait_ms": 500},
+    {"device": "drain"},
+    {"client": "call", "address": "/hit", "arguments": [0.25]},
+    {"client": "call", "address": "/hit", "arguments": [0.75]},
+    {"device": "expect_osc", "osc": "2f686974000000002c6600003e800000", "within_ms": 2000},
+    {"device": "expect_osc", "osc": "2f686974000000002c6600003f400000", "within_ms": 2000},
+    {"device": "expect_no_osc", "address": "/hit", "for_ms": 500}
+  ]
+}

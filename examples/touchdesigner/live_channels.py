@@ -189,6 +189,7 @@ class Reader:
     def __init__(self, link, news):
         self.link, self.news, self.listened = link, news, set()
         self.dirty, self.quiet = True, 0.0      # the names have to be read, and when that was said
+        self.told = set()                       # the addresses whose value Live told since the last question
 
     def ask(self, addresses, what="VALUE"):
         """What LiveOSCQuery answers for each address; those it does not have are not in it."""
@@ -215,6 +216,7 @@ class Reader:
             return None
         if isinstance(got, bytes):
             for address, value in messages(got):
+                self.told.add(address)
                 self.news.put(("value", address, value))
                 if address.rsplit("/", 1)[1] in ("name", "color", "time"):
                     self.change()
@@ -307,11 +309,12 @@ class Reader:
         new = wanted if again else wanted - self.listened
         for address in new:
             self.link.send(json.dumps({"COMMAND": "LISTEN", "DATA": address}))
-        self.listened = set(wanted)
+        self.listened, self.told = set(wanted), set()
         for address, node in self.ask(new, "VALUE&RANGE").items():
             span = (node.get("RANGE") or [None])[0] or {}
             self.news.put(("range", address, (span.get("MIN"), span.get("MAX"))))
-            self.news.put(("value", address, leaf(node)))
+            if address not in self.told:        # else it moved since: what Live told is newer than the answer
+                self.news.put(("value", address, leaf(node)))
 
 
 def listening(run, news, asks, host, port):
@@ -476,7 +479,7 @@ def value_of(one):
     at, values = one["at"], state["values"]
     if at.startswith("song/"):
         return state["time"][at[5:]]
-    got = values.get(source(at)[0])
+    got = None if one["lost"] else values.get(source(at)[0])
     if got is None or isinstance(got, str):
         return one["value"]                     # the last one known: a channel never leaves by itself
     if "/clip_slots/" in at:
@@ -850,7 +853,8 @@ def hear():
             state["open"] = {shift(at, what, more) for at in state["open"]}
             for one in state["chosen"]:
                 one["at"] = one["at"] if one["lost"] else shift(one["at"], what, more)
-        elif kind == "gone":
+        elif kind == "gone":                    # its last values too: what comes at this place is another thing
+            state["values"] = {at: value for at, value in state["values"].items() if at != what and not at.startswith(what + "/")}
             for one in state["chosen"]:
                 one["lost"] = one["lost"] or one["at"].startswith(what + "/") or one["at"] == what
             state["open"] = {at for at in state["open"] if at != what and not at.startswith(what + "/")}

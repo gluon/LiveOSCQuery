@@ -36,7 +36,6 @@ def received(sock, seconds=0.3):
             data = sock.recv(65536)
         except TimeoutError:
             break
-        assert not data.startswith(b"#bundle")
         out += [(m.address, tuple(round(a, 4) if isinstance(a, float) else a for a in m.args))
                 for m in decode_packet(data)]
     return out
@@ -66,7 +65,7 @@ def test_it_gets_the_value_held_then_every_change(server, screen):
     server.udp_listen(client, "/p/b")
     assert sorted(received(screen)) == [("/p/a", (0.5,)), ("/p/b", (0.5,))]
     server.set("/p/a", 0.25)
-    server.set("/p/b", 0.75)            # one tick: two datagrams, never a bundle
+    server.set("/p/b", 0.75)
     server.set("/p/c", 0.1)             # not listened to
     assert sorted(received(screen)) == [("/p/a", (0.25,)), ("/p/b", (0.75,))]
     server.udp_ignore(client, "/p/a")
@@ -80,6 +79,49 @@ def test_it_gets_the_value_held_then_every_change(server, screen):
         with pytest.raises(KeyError):
             call(client, "/p/a")
     server.udp_close(client)            # twice: nothing
+
+
+def datagrams(sock, seconds=0.3):
+    out, end = [], time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0:
+        sock.settimeout(left)
+        try:
+            out.append(sock.recv(65536))
+        except TimeoutError:
+            break
+    return out
+
+
+def test_the_values_of_a_tick_are_one_bundle(server, screen):
+    """R11: the values of a tick, and what another client wrote in a bundle; one value alone needs none."""
+    client = server.udp_open("127.0.0.1", screen.getsockname()[1])
+    for name in "abc":
+        server.udp_listen(client, f"/p/{name}")
+    received(screen)
+    server.after(lambda: [server.set(f"/p/{name}", 0.25) for name in "abc"])
+    of_the_host = datagrams(screen)
+    assert [packets_of(d) for d in of_the_host] == [[encode_message(f"/p/{name}", [0.25]) for name in "abc"]]
+    assert of_the_host[0].startswith(b"#bundle\0")
+    written = [encode_message("/p/c", [0.75]), encode_message("/p/a", [0.125])]
+    with connect(f"ws://127.0.0.1:{server.http_port}") as ws:
+        ws.send(encode_bundle(written))
+        assert datagrams(screen) == [encode_bundle(written)]
+        ws.send(written[0])
+        assert datagrams(screen) == [written[0]]
+
+
+def test_what_does_not_fit_one_datagram_leaves_in_several_in_order(server, screen):
+    with server.batch():
+        for i in range(200):
+            server.add_float(f"/many/{i:03}", 0.0)
+    client = server.udp_open("127.0.0.1", screen.getsockname()[1])
+    for i in range(200):
+        server.udp_listen(client, f"/many/{i:03}")
+    received(screen)
+    server.after(lambda: [server.set(f"/many/{i:03}", 0.5) for i in range(200)])
+    got = datagrams(screen)
+    assert len(got) > 1 and all(d.startswith(b"#bundle\0") and len(d) <= 1400 for d in got)
+    assert [m.address for d in got for m in decode_packet(d)] == [f"/many/{i:03}" for i in range(200)]
 
 
 def test_a_write_of_another_client_reaches_it(server, screen):
@@ -110,7 +152,8 @@ def test_the_host_sees_it_as_any_listener(server, screen):
     assert until(lambda: heard) and heard == [("/p/a", True, 1, "LISTEN")]
     assert server.listeners("/p/a") == 1
     # it receives on that port, and connects from none
-    assert server.peers()["CLIENTS"] == [{"IP": "127.0.0.1", "OSC_PORT": port, "LISTEN": ["/p/a"], "PACKETS": 0}]
+    assert server.peers()["CLIENTS"] == [{"IP": "127.0.0.1", "OSC_PORT": port, "LISTEN": ["/p/a"], "PACKETS": 0,
+                                          "CALLS_LOST": 0}]
     server.udp_close(client)
     assert until(lambda: len(heard) == 2) and heard[1] == ("/p/a", False, 0, "disconnected")
 

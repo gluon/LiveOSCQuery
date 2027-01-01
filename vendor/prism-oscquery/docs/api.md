@@ -1,6 +1,6 @@
 # API reference
 
-Version 0.7.3, 2026-12-30. Two layers:
+Version 0.8.0, 2027-01-01. Two layers:
 
 - `prism_oscquery.net`: `OscQueryServer` and `OscQueryClient`, on real sockets.
   This is the API for a Python program.
@@ -34,6 +34,7 @@ A device that publishes parameters over OSCQuery.
 | `announce` | `True` | announce over mDNS (`_oscjson._tcp`), with the `mdns` extra. Without `zeroconf` it logs `not announced` and serves anyway |
 | `interface` | `""` | the interface to announce on, when `listen` is empty |
 | `rate` | 60.0 | ticks per second |
+| `calls_queue` | 16 MiB | bytes that may wait for a client before the calls of others are left out for it (0.8.0), see [A function that is listened to](#a-function-that-is-listened-to) |
 | `http_idle_timeout` | 30.0 | seconds an HTTP reply waits for a reader that takes nothing, then is cut; a reply takes as long as its reader needs otherwise (0.5.0). A connection must still send its request, and a WebSocket open, within 10 s |
 | `proposal_only` | `False` | speak the OSCQuery proposal and nothing else (0.5.0): `HOST_INFO` declares no extension outside it, the server sends none (no `ATTRIBUTES_CHANGED`: what it said goes into the `PATH_CHANGED`) and serves none (`?PEERS` and `?PRISM_CONNECTIONS` are 400; `CLIENT_NAME`, `PRISM_NAME` and `START_OSC_STREAMING` are ignored). `False` is the behaviour of 0.4.0 |
 | `udp_receive_buffer` | 8388608 | bytes of datagrams the system keeps while the server's thread is busy (0.6.4); past them it drops the next ones and tells nobody. 0 leaves the system's default. The default is the most macOS gives without a change of `kern.ipc.maxsockbuf`: about 43,000 values of one float, against 4,100 with the system's own. A system that gives less is logged at level INFO; on Linux, `net.core.rmem_max` is the limit: 212,992 as installed, which keeps about 440 such values (220 without this option), so a burst of thousands needs it raised. Windows gives what is asked. The memory is taken only by datagrams that wait |
@@ -101,7 +102,7 @@ path common to all the tick changed (0.5.0).
 | `add_rgb(address, value=(0.0, 0.0, 0.0), readonly=False, description="")` | | `fff`, `EXTENDED_TYPE` `color.rgb.r`, `.g`, `.b` |
 | `add_rgba(address, value=(0.0, 0.0, 0.0, 1.0), readonly=False, description="")` | | `ffff`, `EXTENDED_TYPE` `color.rgb.r`, `.g`, `.b`, `.a` |
 | `add_pulse(address, description="")` | | `I`, an impulse without value |
-| `add_call(address, typetags="", description="")` | | a function (0.7.0): `ACCESS` 2, no `VALUE`, and `typetags` (`i`, `f`, `s`, `T`, `F`, `N`, `I`) as its `TYPE`, `I` when empty. Every message to it is a call, given to `on_call()` |
+| `add_call(address, typetags="", description="", listen=False)` | | a function (0.7.0): `ACCESS` 2, no `VALUE`, and `typetags` (`i`, `f`, `s`, `T`, `F`, `N`, `I`) as its `TYPE`, `I` when empty. Every message to it is a call, given to `on_call()`. `listen=True` (0.8.0): its calls go to the clients that listen to it, see [A function that is listened to](#a-function-that-is-listened-to) |
 | `remove(path)` | | a leaf, or a container with every leaf below it (0.5.0): one `PATH_REMOVED` for `path`. `KeyError` for a path that is neither |
 | `rename(old, new)` | | move a leaf or a container, with everything below it, its values and its listeners: one `PATH_RENAMED` with `OLD` and `NEW`; the clients that listened to the old addresses get the values of the new ones without a new `LISTEN` (proposal, l. 165). `KeyError` for an `old` that is not there, `ValueError` for a `new` that is not an OSC address, is taken, or is inside `old` (0.5.0) |
 | `describe(path, text)` | | the `DESCRIPTION` of a container, written before its `CONTENTS`; `KeyError` for a path that is not a container (0.5.0) |
@@ -122,6 +123,7 @@ empty. Every leaf is `CRITICAL`.
 |---|---|
 | `set(address, *values, after=None, bound=True)` | set a value, from any thread: `set("/a", 1.0)`, `set("/v", 1.0, 2.0)` or `set("/v", (1.0, 2.0))`. Bounded as `clip` says, an int rounded. `KeyError` for an unknown address, `ValueError` for a value that does not fit (wrong count, a menu name not among the names, a pulse, a write-only leaf; NaN or an infinity, 0.6.0, which a client's write is refused for too; a float beyond 32 bits once bounded, 0.7.0). It reaches every client that listens, at the next tick; only the values set since the last tick are compared (0.5.0). `after`: the `number` of the last write the host had applied when it read the value (`on_write(defer=True)`); a value read before a newer write is dropped (0.5.0), also when it comes once that write is applied (0.7.0). `bound=False` (0.7.0): the value the host really holds, published as it is outside the range declared, an int still rounded |
 | `pulse(address)` | fire a pulse; `ValueError` if the address is not one |
+| `call(address, *args)` | call a function added with `listen=True` (0.8.0), from any thread: every client that listens to it gets it, `on_call()` does not. The arguments take the types published, those beyond them the type of their value. `KeyError` for an unknown address, `ValueError` for anything else that cannot be called so |
 | `get(address)` | the values as a tuple, or `None` for a pulse or an unknown address. A `set()` shows here from the next tick |
 
 ### What clients write
@@ -130,7 +132,8 @@ empty. Every leaf is `CRITICAL`.
 |---|---|
 | `on_write(callback, defer=False)` | `callback(write)`, a `Write`, for each value a client writes (0.5.0). Without `defer`, after the value is applied, as `on_change()`. With `defer=True`, the value is neither applied nor sent: the host applies it when it can, by its own rule, then calls `applied()` |
 | `applied(write, *values, bound=True)` | the host applied `write` and holds `values`, from any thread: they go to the clients that listen, the writer excepted if it got what it wrote, the writer too if they differ (a bound, a refusal), if `CLIPMODE` bounded what it wrote (0.7.0), or if its write crossed a different value the server had just sent it (0.6.0). `bound` as for `set()` (0.7.0). A write older than the last one handed for its address is dropped: a newer one is on its way (0.5.0) |
-| `on_call(callback)` | `callback(call)`, a `Call`, for each message to a function (`add_call()`), in the order received, at the tick (0.7.0) |
+| `on_call(callback, judge=False)` | `callback(call)`, a `Call`, for each message to a function (`add_call()`), in the order received, at the tick (0.7.0). `judge=True` (0.8.0): each call, of every function, waits for `accept_call()` or `refuse_call()` |
+| `accept_call(call)`, `refuse_call(call)` | the host's answer to a call it judges, from any thread, at once (0.8.0). `False` when it is too late, and then the call is refused: see [A function that is listened to](#a-function-that-is-listened-to) |
 
 `set()`, `set(after=)` and `applied()` also take a leaf that a host put in the
 core itself (`server.core.leaves`, by `Server.change()` or `Server.reindex()`)
@@ -153,7 +156,58 @@ field.
 out, so a client that fires an impulse calls with `()`; `client` and `arrived`
 as for `Write`. A parameter keeps the last value of a tick; a function gets
 every message, four in one bundle as four calls. Past 4,096 waiting for a tick
-they are dropped, and counted in `server.core.stats["dropped"]`.
+they are refused, and counted in `calls_refused` (0.8.0) and in
+`server.core.stats["dropped"]`. `number` is 0, or the call's own when it waits
+for an answer (0.8.0).
+
+### A function that is listened to
+
+Since 0.8.0 (rule R20 of the PRISM specification). When someone strikes on one
+screen, the others show the impact:
+
+```python
+server.add_call("/bol/strike", "fff", "x, y, velocity", listen=True)
+```
+
+The server declares `LISTEN_CALLS` in its `EXTENSIONS`, and each function says
+in the tree whether its calls can be listened to, `"LISTEN_CALLS": true` or
+`false`. A client that sent `LISTEN` for it gets every call of the others and
+those the host makes with `call()`, one by one, in one order for all, with the
+arguments as they were sent; its author does not get it back. A call is no
+value: nothing of it is in the tree, and a client that listens afterwards does
+not get it. With `proposal_only`, nothing of this is declared nor sent.
+
+Without a judge, a call is accepted as it is received, and leaves at the next
+tick, 17 ms at most. A tick takes 4,096 calls at most, all functions and all
+clients together: past them a call is refused, and counted in `calls_refused`. A host that wants to refuse some judges them all:
+
+```python
+def strike(call):
+    if engine.busy():
+        server.refuse_call(call)
+    elif server.accept_call(call):      # accept first, apply then
+        engine.strike(*call.args)
+
+server.on_call(strike, judge=True)
+```
+
+- Nothing leaves before the answer, which may come later, from another thread
+  and in another order: the calls leave in the order they were accepted, those
+  of `call()` in their place.
+- A call waits 5 s for its answer, from when it was received; 4,096 wait at
+  most. Past either it is refused, and `accept_call()` returns `False`.
+- A refused call goes to nobody, and its author is not told. The host does not
+  change the arguments of a call: it refuses it, and makes its own.
+
+| Attribute | Meaning |
+|---|---|
+| `calls_refused` | the calls refused since the start: by the host, for want of an answer, or because 4,096 waited |
+| `calls_lost` | the calls left out since the start for clients that read too slowly, one for each client that missed one. `?PEERS` and `peers()` give the count of each client, `CALLS_LOST` |
+
+A client reads too slowly when `calls_queue` bytes (16 MiB) wait to leave for
+it: the calls that do not fit are left out for that client, the others keep
+their order, and the log says it once. What the network loses over UDP is not
+seen.
 
 ### Clients that have UDP only
 
@@ -173,9 +227,11 @@ server.udp_listen(client, "/filter/cutoff")
 | `udp_close(client)` | it gets nothing more; nothing if it is not open. `close()` closes them all |
 | `on_datagram(callback)` | `callback(data, peer)` for each datagram of the OSC port before it is read, `peer` being `(host, port)`: it returns `None` to leave it, `True` when the host took it, or the bytes to read instead (a bundle without the messages the host took) |
 
-It is sent one message a datagram, never a bundle, which simple receivers do
-not read, and no command of the tree; a value longer than 9,216 bytes is not
-sent, and is logged once. It counts among the listeners: `on_listen()` tells it, `?PEERS`
+The values of a tick come in one bundle, in the order they changed, or in
+several under 1,400 bytes when they do not fit one; one value alone comes as a
+message (0.8.0; before, one message a datagram, never a bundle: the program
+must now read bundles). No command of the tree is sent; a value longer than
+9,216 bytes is not sent, and is logged once. It counts among the listeners: `on_listen()` tells it, `?PEERS`
 shows it with its `IP` and `OSC_PORT`, without `PORT`. `rename()` keeps its
 subscriptions. UDP does not say that a program left: it is never pinged nor
 closed for its silence, the host closes it. The values leave from another port
@@ -248,6 +304,7 @@ reconnects by itself. Give `host` and `port`, or `device`; anything else is
 | `get(address)` | the last values known, as a tuple, or `None` |
 | `set(address, *values)` | write a value, from any thread, in the same forms as the server's `set()`. Bounded as the device's `CLIPMODE` says; a write to a read-only leaf, or one that does not fit, is refused and logged, and `get()` keeps the device's value (0.6.0); so is NaN or an infinity, never sent (0.6.0). A write equal to the value last known of a leaf the client listens to is not sent; one to a leaf it does not listen to always is (0.6.0): the device may have changed it since. A parameter, whatever the leaf: for a function of the device, `call()` |
 | `call(address, *args)` | call a function of the device, from any thread (0.7.1): every call leaves, in the order made, two alike and several in one tick included. See [Calling a function](#calling-a-function) |
+| `on_call(callback)` | `callback(call)`, a `Call`, for each call that another client or the device makes of a function this client listens to (0.8.0): see [Listening to a function](#listening-to-a-function) |
 | `pulse(address)` | fire a pulse of the device |
 | `listen(*addresses)`, `ignore(*addresses)` | receive the values of these addresses too, or stop, from any thread (0.5.0). `IGNORE` goes in batches, as `LISTEN` (0.5.2) |
 | `after(callback)` | `callback()` on the client's thread once every request made before it from the same thread (`set()`, `pulse()`, `listen()`, `ignore()`) has entered the session: a write is then on its way to the device (0.6.0). What `on_change()` reports before it was applied before those requests and may be older than a write among them; what it reports after comes from a session that holds them. A host that applies values on its own thread drops, for an address it wrote, what came before the mark. Nothing runs once closed |
@@ -299,8 +356,31 @@ client.call("/bol/strike", 0.5, 3)      # a second strike
 - A device made with this package keeps 4,096 calls at most between two of its
   ticks, and drops the others.
 
-For a host of the core: `Session.call(address, args)`, `Session.is_function(address)`
+### Listening to a function
+
+```python
+client.on_call(lambda call: print(call.address, call.args))
+client.listen("/bol/strike")            # or listen="all", the default
+```
+
+`LISTEN` goes for a function only where the device says that its calls can be
+listened to: `LISTEN_CALLS` in its `EXTENSIONS`, and `true` on the node. Every
+call received is given once, in order, two alike included, whatever the types
+of its arguments; it is not given to `on_change()`, and `get()` does not hold
+it. `call.client` is `None`: the device does not say who called. A client does
+not see its own calls come back, nor whether one was refused. Past 65,536
+waiting for a tick they are dropped, counted in
+`client.session.stats["calls_dropped"]`, and logged.
+
+For a leaf of `ACCESS` 2 without `VALUE`, on a device that does not declare it,
+no `LISTEN` goes any more (0.8.0): nothing would come.
+
+### For a host of the core
+
+`Session.call(address, args)`, `Session.is_function(address)`
 and `Leaf.function`. `Session.user_change()` is unchanged: it writes a parameter.
+
+### Reading after LISTEN
 
 A device sends nothing for a leaf nobody listens to: a value it changed between
 the reading of the tree and the moment the `LISTEN` reached it was never sent,
@@ -457,7 +537,7 @@ gets no object per leaf from it. A leaf replaced in `Server.leaves` without
 With `defer_writes`, `Server.applied(address, values, origin, written,
 as_written=True)` takes the `as_written` of the `Written` (0.7.0): `False`, the
 writer is told the value held. A leaf whose `call` is true is a function
-(0.7.0): `flush_in()` returns a `Called(address, args, origin, arrived)` for
+(0.7.0): `flush_in()` returns a `Called(address, args, origin, arrived, number)` for
 each message to it, whatever its `kind`. `ws_open(client, now, host,
 osc_port=)` opens a client the host sends to over UDP (0.7.0): no `Ping`, and
 no `CloseWs` for its silence.

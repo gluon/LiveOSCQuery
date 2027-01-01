@@ -1,0 +1,25 @@
+{
+  "frame": 1,
+  "id": "r17-write-drops-the-held-value",
+  "rule": "R17",
+  "title": "A value of the host held by the cap when a client writes never leaves",
+  "role": "server",
+  "needs": ["host.interval"],
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.0], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"host": "interval", "interval_ms": 2000},
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"peer": "b", "do": "ws_open"},
+    {"wait_ms": 200},
+    {"host": "set", "address": "/f", "value": [0.25]},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6600002c6600003e800000", "within_ms": 1000},
+    {"host": "set", "address": "/f", "value": [0.375]},
+    {"wait_ms": 100},
+    {"peer": "b", "do": "send_osc", "osc": "2f6600002c6600003f000000", "via": "ws"},
+    {"peer": "a", "do": "expect_last_osc", "osc": "2f6600002c6600003f000000", "for_ms": 3000},
+    {"host": "expect_stays", "address": "/f", "value": [0.5], "for_ms": 300}
+  ]
+}

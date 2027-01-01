@@ -51,21 +51,21 @@ def test_peers_lists_a_client_with_every_field_it_declared():
     assert peers(s) == {
         "CLIENTS": [{"IP": "192.0.2.20", "PORT": 53122, "NAME": "td-scene",
                      "OSC_PORT": 9001, "SENDER_PORT": 9002,
-                     "LISTEN": ["/look/gain", "/look/shape"], "PACKETS": 2}],
+                     "LISTEN": ["/look/gain", "/look/shape"], "PACKETS": 2, "CALLS_LOST": 0}],
         "SENDERS": []}
 
 
 def test_peers_omits_what_a_client_did_not_declare():
     s = server()
     s.ws_open("a", now=0.0, host="10.0.0.2", port=50000)
-    assert peers(s)["CLIENTS"] == [{"IP": "10.0.0.2", "PORT": 50000, "LISTEN": [], "PACKETS": 0}]
+    assert peers(s)["CLIENTS"] == [{"IP": "10.0.0.2", "PORT": 50000, "LISTEN": [], "PACKETS": 0, "CALLS_LOST": 0}]
 
 
 def test_peers_omits_a_host_and_port_it_does_not_know():
     """?PRISM_CONNECTIONS writes "" and 0 there, as libossia does."""
     s = server()
     s.ws_open("a", now=0.0)
-    assert peers(s)["CLIENTS"] == [{"LISTEN": [], "PACKETS": 0}]
+    assert peers(s)["CLIENTS"] == [{"LISTEN": [], "PACKETS": 0, "CALLS_LOST": 0}]
     connections = json.loads(s.http("/", {"PRISM_CONNECTIONS": ""}, now=2.0).body)
     assert connections["CLIENTS"] == [{"IP": "", "PORT": 0, "LISTEN": [], "PACKETS": 0}]
 

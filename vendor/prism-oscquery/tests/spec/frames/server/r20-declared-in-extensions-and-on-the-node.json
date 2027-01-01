@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r20-declared-in-extensions-and-on-the-node",
+  "rule": "R20",
+  "title": "LISTEN_CALLS is in EXTENSIONS and on each function, true or false, and a setting does not have it",
+  "role": "server",
+  "needs": ["host.listen_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true},
+    "/quiet": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": false},
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.5], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/?HOST_INFO", "expect": {"status": 200, "json": {"EXTENSIONS": {"LISTEN_CALLS": true}}}},
+    {"peer": "a", "do": "http_get", "target": "/hit", "expect": {"status": 200, "json": {"FULL_PATH": "/hit", "TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}, "body_lacks": ["\"VALUE\""]}},
+    {"peer": "a", "do": "http_get", "target": "/quiet", "expect": {"status": 200, "json": {"FULL_PATH": "/quiet", "TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": false}, "body_lacks": ["\"VALUE\""]}},
+    {"peer": "a", "do": "http_get", "target": "/f", "expect": {"status": 200, "json": {"FULL_PATH": "/f"}, "body_lacks": ["\"LISTEN_CALLS\""]}},
+    {"peer": "a", "do": "http_get", "target": "/hit?LISTEN_CALLS", "expect": {"status": 200, "json_exact": {"LISTEN_CALLS": true}}},
+    {"peer": "a", "do": "http_get", "target": "/f?LISTEN_CALLS", "expect": {"status": 200, "json_exact": {}}}
+  ]
+}

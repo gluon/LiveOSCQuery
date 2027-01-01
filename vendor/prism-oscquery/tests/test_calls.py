@@ -71,8 +71,8 @@ def test_past_the_limit_calls_are_counted_and_dropped(s, monkeypatch):
 
 
 def test_a_function_has_no_value_and_is_never_sent(s):
-    assert s.node("/fn") == {"FULL_PATH": "/fn", "TYPE": "if", "ACCESS": 2, "DESCRIPTION": "/fn", "CRITICAL": True} \
-        | {"DESCRIPTION": "a function"}
+    assert s.node("/fn") == {"FULL_PATH": "/fn", "TYPE": "if", "ACCESS": 2, "DESCRIPTION": "a function", "CRITICAL": True,
+                             "LISTEN_CALLS": False}
     assert s.http("/fn", {"VALUE": ""}).code == 204
     s.ws_text("c", json.dumps({"COMMAND": "LISTEN", "DATA": "/fn"}))
     s.ws_binary("c", encode_message("/fn", [1]))

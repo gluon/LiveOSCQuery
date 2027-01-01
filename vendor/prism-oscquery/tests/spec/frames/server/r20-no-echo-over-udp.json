@@ -1,0 +1,24 @@
+{
+  "frame": 1,
+  "id": "r20-no-echo-over-udp",
+  "rule": "R20",
+  "title": "A call sent over UDP from the port a client declared goes to the other listeners and does not come back to that client",
+  "role": "server",
+  "needs": ["host.listen_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "udp_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "START_OSC_STREAMING", "DATA": {"LOCAL_SERVER_PORT": "${a.udp_port}", "LOCAL_SENDER_PORT": "${a.udp_port}"}}},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "udp", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "a", "do": "expect_no_osc", "address": "/hit", "for_ms": 400},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400}
+  ]
+}

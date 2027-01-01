@@ -1,0 +1,23 @@
+{
+  "frame": 1,
+  "id": "r20-relayed-before-the-host-applies",
+  "rule": "R20",
+  "title": "A host that does not judge the calls: a call is relayed when it is received, once, though the host applies the writes of clients later",
+  "role": "server",
+  "kind": "case",
+  "needs": ["host.listen_calls", "host.deferred_writes"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"host": "defer_writes"},
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"host": "apply_writes"},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400}
+  ]
+}

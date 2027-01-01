@@ -110,6 +110,10 @@ Checked by hand in Live (the record:
   connects, 20 times out of 20; a track deleted, and each of the 415 leaves of the
   one that takes its place read right by its own address; a clip red in the app while
   Live records into it. A preset recall over UDP again: 4,835 values sent twice, none lost.
+- With 0.5.2, in Live on macOS: a preset recall over UDP, about 4,850 values sent
+  nine times, none lost, in the time 0.5.1 takes; three values written in one
+  bundle reach another client in one bundle, in the order written; 24 values each
+  written just before their track moved, all received by another client.
 - The release archive installs and loads; each setting of `settings.json` is
   read.
 - On Windows, in Live 12.4.17 with 0.1.3: the script loads and serves, and

@@ -88,6 +88,24 @@ class ServerAdapter:
     def apply_writes(self) -> None:
         raise NotImplementedError
 
+    def calls(self, address: str) -> list:
+        """The calls the application received there since the start: lists of arguments."""
+        raise NotImplementedError
+
+    def call(self, address: str, arguments: list) -> None:
+        raise NotImplementedError
+
+    def judge_calls(self) -> None:
+        raise NotImplementedError
+
+    def answer_call(self, address: str, arguments: list, accept: bool) -> bool | None:
+        """Answers the oldest call given with these arguments and not answered: whether the server
+        took the answer; None when there is no such call yet."""
+        raise NotImplementedError
+
+    def refused_calls(self) -> int:
+        raise NotImplementedError
+
 
 class ClientAdapter:
     """The host side of a client under test."""
@@ -111,6 +129,16 @@ class ClientAdapter:
         raise NotImplementedError
 
     def get(self, address: str) -> list | None:
+        raise NotImplementedError
+
+    def bind(self, address: str) -> None:
+        raise NotImplementedError
+
+    def call(self, address: str, arguments: list) -> None:
+        raise NotImplementedError
+
+    def calls(self, address: str) -> list:
+        """The calls received there since the start: lists of arguments."""
         raise NotImplementedError
 
 
@@ -409,6 +437,16 @@ def _host_expect(get, address: str, value: list, within_ms: float, who: str) -> 
         raise StepFailed(f"expected {who} to see {value} at {address}, it sees {seen[0]}")
 
 
+def _expect_calls(calls, address: str, want: list, within_ms: float, who: str) -> None:
+    def same(got) -> bool:
+        return len(got) == len(want) and all(len(g) == len(w) and same_value(list(g), w) for g, w in zip(got, want))
+    _wait(lambda: len(calls(address)) >= len(want), within_ms)
+    time.sleep(0.2)     # one more than expected is a failure too
+    got = [list(c) for c in calls(address)]
+    if not same(got):
+        raise StepFailed(f"expected {who} to receive the calls {want} at {address}, it received {got}")
+
+
 def replay_server(frame: dict, adapter: ServerAdapter) -> Result:
     if frame.get("kind") == "manual":
         return Result("manual")
@@ -457,6 +495,11 @@ def replay_server(frame: dict, adapter: ServerAdapter) -> Result:
                     names[f"{peer.name}.udp_port"] = peer.open_udp()
                 elif do == "send_osc":
                     data = unhex(step["osc"])
+                    for _ in range(step.get("repeat", 1) - 1):
+                        if step.get("via", "ws") == "udp":
+                            peer.udp.sendto(data, (LOOPBACK, osc_port))
+                        else:
+                            peer.ws.send_binary(data)
                     if step.get("via", "ws") == "udp":
                         peer.udp.sendto(data, (LOOPBACK, osc_port))
                     else:
@@ -520,6 +563,30 @@ def replay_server(frame: dict, adapter: ServerAdapter) -> Result:
                     adapter.defer_writes()
                 elif do == "apply_writes":
                     adapter.apply_writes()
+                elif do == "expect_calls":
+                    _expect_calls(adapter.calls, step["address"], step["calls"], step.get("within_ms", 1000), "the host")
+                elif do == "call":
+                    adapter.call(step["address"], step["arguments"])
+                elif do == "judge_calls":
+                    adapter.judge_calls()
+                elif do in ("accept_call", "refuse_call"):
+                    accept = do == "accept_call"
+                    taken = []
+
+                    def answered():
+                        taken[:] = [adapter.answer_call(step["address"], step["arguments"], accept)]
+                        return True if taken[0] is not None else None
+                    if not _wait(answered, step.get("within_ms", 1000)):
+                        raise StepFailed(f"the host was given no call {step['arguments']} at {step['address']}")
+                    if taken[0] == bool(step.get("too_late")):
+                        raise StepFailed(f"the answer to the call {step['arguments']} at {step['address']} was "
+                                         f"{'taken, too late' if taken[0] else 'rejected'}")
+                elif do == "expect_refused_calls":
+                    _wait(lambda: adapter.refused_calls() >= step["count"], step.get("within_ms", 1000))
+                    time.sleep(0.05)
+                    if adapter.refused_calls() != step["count"]:
+                        raise StepFailed(f"expected {step['count']} call(s) refused, "
+                                         f"the server counted {adapter.refused_calls()}")
                 elif do == "stop":
                     adapter.stop()
                     stopped = True
@@ -859,8 +926,14 @@ def replay_client(frame: dict, adapter: ClientAdapter) -> Result:
                     connected = False
                 elif do == "listen":
                     adapter.listen(step["address"])
+                elif do == "bind":
+                    adapter.bind(step["address"])
                 elif do == "set":
                     adapter.set(step["address"], step["value"])
+                elif do == "call":
+                    adapter.call(step["address"], step["arguments"])
+                elif do == "expect_calls":
+                    _expect_calls(adapter.calls, step["address"], step["calls"], step.get("within_ms", 2000), "the client")
                 elif do == "expect":
                     _host_expect(adapter.get, step["address"], step["value"], step.get("within_ms", 2000), "the client")
                 else:

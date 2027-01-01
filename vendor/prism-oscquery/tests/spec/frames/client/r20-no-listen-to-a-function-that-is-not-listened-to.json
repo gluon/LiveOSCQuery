@@ -1,0 +1,20 @@
+{
+  "frame": 1,
+  "id": "r20-no-listen-to-a-function-that-is-not-listened-to",
+  "rule": "R20",
+  "title": "A client does not listen to a function whose LISTEN_CALLS is false",
+  "role": "client",
+  "needs": ["client.listen_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": false}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true, "LISTEN_CALLS": true}},
+    "ws_queries": true
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/hit"},
+    {"device": "expect_no_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}, "for_ms": 1000}
+  ]
+}

@@ -146,3 +146,11 @@ def test_the_client_follows_a_device_by_its_name():
         assert device.returncode == 0
     finally:
         device.kill()
+
+
+def test_two_players_see_the_strikes_of_each_other():
+    done = subprocess.run(example("calls.py"), capture_output=True, text=True, timeout=30, env=ENV)
+    assert done.returncode == 0, done.stderr
+    assert sorted(done.stdout.splitlines()) == sorted(
+        ["the bowl sounds: 0.5 at 0.25 0.5"] * 2 + ["bo sees a strike: 0.5"] * 2
+        + ["ana sees a strike: 0.75", "bo sees a strike: 0.75", "strikes refused: 1"])

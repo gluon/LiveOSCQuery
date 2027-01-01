@@ -1,0 +1,23 @@
+{
+  "frame": 1,
+  "id": "r20-every-call-in-order",
+  "rule": "R20",
+  "title": "Four calls in one bundle, two of them identical, are four messages for a listener, in order",
+  "role": "server",
+  "needs": ["host.listen_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2362756e646c65000000000000000001000000142f686974000000002c6666003e8000003f000000000000142f686974000000002c6666003e8000003f000000000000142f686974000000002c6666003f0000003f400000000000142f686974000000002c6666003f4000003f800000"},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003f0000003f400000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003f4000003f800000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400}
+  ]
+}

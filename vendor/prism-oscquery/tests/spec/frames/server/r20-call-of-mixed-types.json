@@ -1,0 +1,20 @@
+{
+  "frame": 1,
+  "id": "r20-call-of-mixed-types",
+  "rule": "R20",
+  "title": "A call of a float, an integer and a string reaches a listener with its arguments and their types",
+  "role": "server",
+  "needs": ["host.listen_calls"],
+  "tree": {
+    "/fn": {"TYPE": "fis", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/fn"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f666e002c666973000000003e8000000000003c61000000"},
+    {"peer": "b", "do": "expect_osc", "osc": "2f666e002c666973000000003e8000000000003c61000000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_no_osc", "address": "/fn", "for_ms": 400}
+  ]
+}

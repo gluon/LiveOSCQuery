@@ -6,6 +6,8 @@ Every notable change of LiveOSCQuery. Format:
 
 ## [Unreleased]
 
+## [0.5.2] - 2027-01-01
+
 ### Added
 
 - An example for TouchDesigner, `examples/touchdesigner/live_on_screen.py`:
@@ -25,10 +27,25 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Changed
 
+- The bundled OSCQuery library is prism-oscquery 0.8.0, the tree of its tag
+  `v0.8.0` (`19d54d7`), from 0.7.3. Its Python client, listening to everything, no
+  longer sends a `LISTEN` for each function of Live, which has no value to send.
+  The library can let clients listen to the calls of a function (`LISTEN_CALLS`):
+  this device does not offer it, and does not declare it.
+- What changes in one tick of the server leaves in the order it changed, the
+  values Live reports and its answers to what clients write together; of two
+  values of an address, the last one, in its own place. The answers left first
+  until now (`app/server.py`).
 - The README is short: what it does, the install, the app, the tools it works
   with. The rest has its own pages in `docs/`, which the release holds too:
   install and troubleshooting, the app, settings, connecting, what is exposed,
   performance, limits and what was tested, deviations and extensions.
+
+### Fixed
+
+- A value that a client wrote was lost for the others when its track, or another
+  object of a list, moved in the same tick: they kept the value before it, until
+  the next change. It now reaches them at the new address (`app/server.py`).
 
 ## [0.5.1] - 2026-12-30
 

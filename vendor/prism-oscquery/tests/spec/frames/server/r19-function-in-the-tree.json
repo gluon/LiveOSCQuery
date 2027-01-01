@@ -1,0 +1,15 @@
+{
+  "frame": 1,
+  "id": "r19-function-in-the-tree",
+  "rule": "R19",
+  "title": "A function is a node of ACCESS 2 with the TYPE of its arguments and no VALUE",
+  "role": "server",
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2},
+    "/go": {"TYPE": "I", "ACCESS": 2}
+  },
+  "steps": [
+    {"peer": "a", "do": "http_get", "target": "/hit", "expect": {"status": 200, "json": {"FULL_PATH": "/hit", "TYPE": "ff", "ACCESS": 2}, "body_lacks": ["\"VALUE\""]}},
+    {"peer": "a", "do": "http_get", "target": "/go", "expect": {"status": 200, "json": {"FULL_PATH": "/go", "TYPE": "I", "ACCESS": 2}, "body_lacks": ["\"VALUE\""]}}
+  ]
+}

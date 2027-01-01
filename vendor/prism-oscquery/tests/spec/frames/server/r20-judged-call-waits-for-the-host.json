@@ -1,0 +1,25 @@
+{
+  "frame": 1,
+  "id": "r20-judged-call-waits-for-the-host",
+  "rule": "R20",
+  "title": "A host that judges the calls: a call is relayed once the host accepts it, not before, and not to its author",
+  "role": "server",
+  "needs": ["host.listen_calls", "host.judged_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"host": "judge_calls"},
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400},
+    {"host": "accept_call", "address": "/hit", "arguments": [0.25, 0.5], "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "a", "do": "expect_no_osc", "address": "/hit", "for_ms": 400},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400}
+  ]
+}

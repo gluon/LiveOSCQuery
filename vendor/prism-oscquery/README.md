@@ -20,8 +20,8 @@ turns them off with every other extension of the package (see
 
 Made at [PRISM](https://www.prism.cnrs.fr/) (CNRS). MIT licence.
 
-Version 0.7.3, 2026-12-30:
-[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.7.3).
+Version 0.8.0, 2027-01-01:
+[Release](https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery/-/releases/v0.8.0).
 The same code is the core of the TouchDesigner component
 `oscquery` of [prism-td-components](https://gitlab.prism.cnrs.fr/labo/outils/prism-td-components),
 which embeds a frozen copy of a version of this package and is not where it is
@@ -49,12 +49,12 @@ token, as in the lab's GitLab onboarding guide). `pip` also needs PyPI, for
 `websockets`, `zeroconf` and the build backend `hatchling`. The package is not
 on PyPI.
 
-In a venv, at a version tag, here `v0.7.3` (the tags are listed on the
+In a venv, at a version tag, here `v0.8.0` (the tags are listed on the
 repository's GitLab page; `@main` takes the latest work, untagged):
 
 ```
 python3 -m venv .venv
-.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.7.3"
+.venv/bin/python -m pip install "prism-oscquery[mdns] @ git+https://gitlab.prism.cnrs.fr/labo/outils/prism-oscquery.git@v0.8.0"
 ```
 
 or from a clone:
@@ -143,6 +143,7 @@ the demo: of `tests/test_demo.py`).
 | [`examples/client.py`](examples/client.py) | following a device by host and port, or by its name over mDNS | [docs/examples/client.md](docs/examples/client.md) |
 | [`examples/bridge.py`](examples/bridge.py) | a parameter of one device follows a parameter of another | [docs/examples/bridge.md](docs/examples/bridge.md) |
 | [`examples/peers.py`](examples/peers.py) | who follows a device and what each one listens to, read from `?PEERS` with urllib | [docs/examples/peers.md](docs/examples/peers.md) |
+| [`examples/calls.py`](examples/calls.py) | a function listened to: two players strike the same bowl, each sees the other's strikes, the host refuses some | [docs/examples/calls.md](docs/examples/calls.md) |
 | [`examples/async_host.py`](examples/async_host.py) | a host with a thread and a model of its own, with the public API only: what is listened to, writes applied later, the tree changed while serving | [docs/examples/async_host.md](docs/examples/async_host.md) |
 | [`examples/demo/`](examples/demo/) | a device with a tone and a colour, and a client that finds it by its name and plays with it; each shows the other's moves live | [examples/demo/README.md](examples/demo/README.md) |
 
@@ -224,9 +225,10 @@ earlier names, kept until PRISM's other clients use the new ones, then removed.
 
 | Key | What it does | Server | Client | Since | Test |
 |---|---|---|---|---|---|
-| `PEERS` | `GET /?PEERS`, at the root only: `CLIENTS` (`IP`, `PORT`, `NAME`, `OSC_PORT`, `SENDER_PORT`, `LISTEN`, `PACKETS`) and `SENDERS`, the UDP sources that are no client (`IP`, `PORT`, `PACKETS`, `LAST_MS`), most recent first. A field it cannot fill is omitted. On another path: 204 | answers it; `peers()` gives the same | | 0.4.0 | `tests/test_peers.py`, `test_peers_is_served_over_http_and_by_the_api` |
+| `PEERS` | `GET /?PEERS`, at the root only: `CLIENTS` (`IP`, `PORT`, `NAME`, `OSC_PORT`, `SENDER_PORT`, `LISTEN`, `PACKETS`, `CALLS_LOST`) and `SENDERS`, the UDP sources that are no client (`IP`, `PORT`, `PACKETS`, `LAST_MS`), most recent first. A field it cannot fill is omitted. On another path: 204 | answers it; `peers()` gives the same | | 0.4.0 | `tests/test_peers.py`, `test_peers_is_served_over_http_and_by_the_api` |
 | `CLIENT_NAME` | WebSocket text `{"COMMAND": "CLIENT_NAME", "DATA": "<name>"}`: the name the server shows for that client in `?PEERS` | accepts it, for that connection | sends `name=` on each connection | 0.4.0 | `test_a_client_name_shows_in_peers`, `test_the_client_gives_client_name_to_a_server_that_declares_it`, `test_the_device_sees_the_name_of_the_client` |
 | `PRISM_CONNECTIONS` | `GET /?PRISM_CONNECTIONS`, on any path: the keys of `?PEERS` in the format of ossia-prism `2.1.0+prism.10` (`""` and 0 for what is unknown, senders oldest first) | answers it; `connections()` gives the same | | 0.3.3 | `test_prism_connections_lists_clients_and_senders_as_libossia_does`, `test_prism_connections_shows_the_name_a_client_gave` |
+| `LISTEN_CALLS` | on a function (`ACCESS` 2, no `VALUE`), whether its calls can be listened to: a `LISTEN` then gives every call of the others | says it on each function, and sends the calls once accepted, their author excepted | sends `LISTEN` for a function only where it is `true` | 0.8.0 | `tests/test_listen_calls.py`, the `r20-*` frames of `tests/spec` |
 | `PRISM_NAME`, implied by `PRISM_CONNECTIONS` | the earlier `CLIENT_NAME` | accepts it | sends it to a server that declares `PRISM_CONNECTIONS` and not `CLIENT_NAME`; never both | 0.3.5 | `test_the_client_gives_its_name_to_a_server_that_declares_prism_connections`, `test_a_server_that_declares_both_gets_client_name_only` |
 
 ### What it speaks of libossia
@@ -257,6 +259,9 @@ which makes it a package, came with 0.4.0.
 | Server: a client's write handed to the host, applied when it can, the real value back to the writer if it differs | `on_write`, `Write`, `applied`, `set(after=)` | 0.5.0 | [API](docs/api.md#what-clients-write) | `tests/test_writes.py` |
 | Server: the writer of a write `CLIPMODE` bounded told the bound, also when the host applies it; the value the host really holds published outside its range | `applied`, `bound=False` | 0.7.0 | [API](docs/api.md#what-clients-write) | `test_the_writer_of_a_bounded_write_is_told_once_the_host_applied_it`, `test_a_value_set_without_bound_is_published_as_the_host_holds_it` |
 | Server: a function of the host, every message to it a call, in order | `add_call`, `on_call`, `Call` | 0.7.0 | [API](docs/api.md#what-clients-write) | `tests/test_calls.py` |
+| Server: a function listened to by the other clients, its calls judged by the host or not | `add_call(listen=True)`, `call`, `on_call(judge=True)`, `accept_call`, `refuse_call`, `calls_refused`, `calls_lost` | 0.8.0 | [API](docs/api.md#a-function-that-is-listened-to) | `tests/test_listen_calls.py` |
+| Client: the calls of the others received, every one | `on_call`, `listen` | 0.8.0 | [API](docs/api.md#listening-to-a-function) | `tests/test_listen_calls.py` |
+| Server: what is written in one bundle, or changed in one tick, leaves in that order, impulses and calls among the values | | 0.8.0 | [CHANGELOG](CHANGELOG.md) | `tests/test_order_in_a_bundle.py` |
 | Server: values over UDP to a program without WebSocket, subscribed by the host; a datagram taken by the host before it is read | `udp_open`, `udp_listen`, `udp_ignore`, `udp_close`, `on_datagram` | 0.7.0 | [API](docs/api.md#clients-that-have-udp-only) | `tests/test_udp_clients.py` |
 | Server: the tree written a slice at a time, its ETag, a reply bounded by its reader's inactivity | `http_idle_timeout` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `test_the_server_and_its_host_keep_ticking_while_the_tree_is_read`, `test_a_slow_reader_gets_the_whole_tree_past_the_handshake_bound`, `test_the_server_tags_the_tree_and_answers_304_while_it_is_unchanged` |
 | Server: the proposal only, no extension of ours | `proposal_only` | 0.5.0 | [API](docs/api.md#oscqueryserver) | `tests/test_proposal_only.py` |
@@ -434,6 +439,9 @@ which makes it a package, came with 0.4.0.
   run in between (0.5.2) halved the rate of `LISTEN` on a busy machine.
 - A server does not send values to a client's UDP port: values leave on the
   WebSocket.
+- The calls of a function that is listened to leave at the next tick, 17 ms at
+  most, not as they are received. A host that judges the calls has 5 s for each,
+  and its author is not told of a refusal.
 - A client writes on the WebSocket unless `session.write_udp` is set.
 - No `OVERLOADS`, `TAGS` or `HTML` from the server (see the conformance
   table).
@@ -464,21 +472,19 @@ which makes it a package, came with 0.4.0.
   (`read_after_listen=False`, or no leaf listened to), or if the device answers
   nothing there; this package's server does both at once.
 - Developed and tested on macOS. On Windows and Linux, in virtual machines,
-  Python 3.11, the test suite ran on the code of 0.7.3. On Windows nothing
-  fails but the tests marked as expected failures, of rate and delay, not
-  explained yet: an HTTP reader that reads nothing not cut, on Linux too;
-  `LISTEN` slowed by busy cores; gaps of 0.158 s in the host's thread while a
-  large tree is read. On Linux 4 of 1240 tests fail, the same four as on two
-  runs of 0.7.2: two delays longer than the tests allow, and two tests that the
-  first of them disturbs by leaving a client open. On other runs of 0.7.2 from
-  2 to 6 failed, more when the other virtual machine of that computer works.
-  The same tests run in turn on 0.7.1 take as long and fail too: `LISTEN` of
-  200,000 leaves in more than 60 s, a value of a client more than 5 s to reach
-  another on a device made slow on purpose, the server or its host paused while
-  a tree of 100,000 leaves is read, for up to 0.54 s (0.28 s on Windows, on
-  some runs). On a second Mac, `LISTEN` goes half as fast when every core is
-  busy, with both versions. The cross bench was not run on Windows nor on
-  Linux.
+  Python 3.11, the test suite ran on the code of 0.8.0: nothing fails on either
+  (1,310 pass on Windows, 1,313 on Linux), but for tests marked as expected
+  failures, of rate and delay, not explained yet: on both, an HTTP reader that
+  reads nothing not cut on some runs; on
+  Windows, `LISTEN` slowed by busy cores and gaps of 0.158 s in the host's
+  thread while a large tree is read. On other runs of the versions before, 2
+  to 6 tests of delay failed on Linux when the other virtual machine of that
+  computer works: `LISTEN` of 200,000 leaves in more than 60 s, a value of a
+  client more than 5 s to reach another on a device made slow on purpose, the
+  server or its host paused for up to 0.54 s while a tree of 100,000 leaves is
+  read. On a second Mac, `LISTEN` goes half as fast when every core is busy,
+  as before. The cross bench was not run on Windows nor on Linux, nor again
+  with 0.8.0.
 
 ## Troubleshooting
 
@@ -515,7 +521,7 @@ loopback, the other side being played by `tests/spec/spec_replay.py`, which impo
 nothing of the package.
 
 - `tests/spec/frames/` is a copy pinned to the commit `tests/spec/SPEC` names (the tag
-  `spec/v1.0.0` today), and
+  does not exist yet for the version it holds, 1.6.0), and
   `tests/spec/SHA256SUMS` lists its files (`shasum -a 256 -c SHA256SUMS` in
   `tests/spec`). `python tests/spec/update_frames.py <clone of libossia PRISM> [<tag or commit>]`
   takes another copy; nothing is downloaded.
@@ -527,6 +533,7 @@ nothing of the package.
   `client/r09-two-http-connections`, `server/r04-lower-case-attribute`,
   `server/r05-write-only-not-streamed`) pass since the fixes of this version.
 - The four frames of rule R10 (mDNS) are procedures to follow by hand and are skipped.
+- The two frames of rule R17 are skipped: this server does not cap its rate.
 - `server/r08-former-names` is skipped too: it asks `?PRISM_CONNECTIONS` only of a server that does not
   declare it, and this one still does.
 - `PRISM_SPEC_RESULTS=<file>` appends one line per frame to a file: name, kind, result, detail.
