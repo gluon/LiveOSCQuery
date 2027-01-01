@@ -1,0 +1,52 @@
+LiveOSCQuery 0.5.2 takes the new version of its OSCQuery library, and corrects a
+value lost for the other clients when a track moved at the same moment. Update from
+any version. macOS and Windows, Live 12.1 or later, MIT.
+
+## Install, or update
+
+Download `LiveOSCQuery-0.5.2.zip` below and follow the README's Install. To
+update, quit Live and replace the `LiveOSCQuery` folder in the Remote Scripts
+folder with the new one, whole. The settings file lives outside that folder
+and is kept.
+
+## Fixed
+
+- **A value that a client wrote could be lost for the others** when its track, or
+  another object of a list, moved at the same moment: their fader kept the value
+  before it. It now reaches them at the new address.
+
+## Changed
+
+- The bundled OSCQuery library is prism-oscquery 0.8.0. A Python client made with it
+  that listens to everything no longer asks for Live's functions, which have no value
+  to send.
+- What changes together is sent in the order it changed.
+- The README is short; the rest has its own pages in `docs/`, in the archive too.
+
+## Checked
+
+In Live 12.4.16 on macOS, 2027-01-01:
+
+- A preset recall over UDP, about 4,850 values, nine times: none lost. From the
+  first message to the last value applied, 4.9 to 5.0 s for messages sent one a
+  millisecond, where 0.5.1 takes 4.9 s, the same day on the same computer.
+- Three values written by a client in one bundle reach another in one bundle, in the
+  order written.
+- 24 values each written just before their track moved: another client received
+  them all.
+
+The test suite passes on macOS.
+
+## Not tried
+
+- 0.5.2 in Live on Windows.
+- The loss itself in Live: 0.5.1 did not show it in 56 tries. It takes a write and a
+  move in the same tick, which the tests make outside Live.
+
+## Known
+
+- `/tracks/N/volume` announces 12 dB at most in the common schema, where Live stops at
+  6: a client that asks for more is told 6.
+
+The full list of changes is in
+[CHANGELOG.md](https://github.com/gluon/LiveOSCQuery/blob/v0.5.2/CHANGELOG.md).
