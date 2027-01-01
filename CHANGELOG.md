@@ -6,6 +6,12 @@ Every notable change of LiveOSCQuery. Format:
 
 ## [Unreleased]
 
+### Added
+
+- An example for Processing, `examples/processing/live_board`: the song, the clips
+  and the faders on one board. Its tab `LiveSet.pde` connects any sketch to Live,
+  with no library.
+
 ### Changed
 
 - The README is short: what it does, the install, the app, the tools it works
