@@ -31,9 +31,11 @@ or a web page can read, follow and change.
 
 [![Watch on YouTube](https://img.shields.io/badge/Watch_on_YouTube-1_min_49-red?style=for-the-badge&logo=youtube&logoColor=white&labelColor=red)](https://youtu.be/0WvMTiwXfIM)
 
-Four short films, one for each place: the arrangement, the studio, the class, the gallery. [Watch them](https://structure-void.com/tools/liveoscquery/#films), or follow the [playlist](https://www.youtube.com/playlist?list=PLCa_cSFuylRU).
-
 From the install to the phone.
+
+**Four short films, one for each place**: the arrangement, the studio, the class,
+the gallery. [Watch them](https://structure-void.com/tools/liveoscquery/#films), or
+follow the [playlist](https://www.youtube.com/playlist?list=PLCa_cSFuylRU).
 
 ## How to install
 
