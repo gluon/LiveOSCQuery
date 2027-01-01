@@ -15,14 +15,17 @@ Tracks, clips, devices, parameters, scenes, the arrangement: each has an
 address that Max, TouchDesigner, Chataigne, ossia score, VDMX, a Python script
 or a web page can read, follow and change.
 
+- **Nothing in your set.** One script in Live's folder, and that is all: no device
+  on the tracks, nothing to map. Free and open source.
+- **Both ways, and only what is asked for.** Live sends nothing until a program
+  chooses a value. That value then follows Live, and moves it.
 - **Nothing to configure.** Programs find Live on the network by its name and
   read the list of every address, with its type and its range.
-- **It follows the set.** A track you create appears, a track you delete goes,
-  and a client receives only the values it asked for.
+- **It follows the set.** A track you create appears, a track you delete goes.
+- **Several sets at once.** Two Lives on one network [have two
+  names](docs/settings.md#several-lives-on-one-network), and one program plays both.
 - **An app for a phone or a tablet comes with it.** Type `myliveset.local` in a
   browser: clips, steps, mixer, device, arrangement. Nothing to install there.
-- **One script inside Live.** No other program to start, no account, free and
-  open source.
 
 [<img src="docs/img/film.png" width="640" alt="Watch the film: a Live set, and its mixer in the browser of a phone.">](https://youtu.be/0WvMTiwXfIM)
 
@@ -64,7 +67,7 @@ arrangement, macros and the XY pad: [The app](docs/app.md).
 | With | How | Follows Live |
 | :- | :- | :- |
 | Max | [patches](examples/README.md#patches-for-max-nothing-to-install) made with Max's own objects, or the [`ossia` package](docs/clients.md#max) | yes |
-| TouchDesigner | [a component](examples/README.md#ableton-live-in-touchdesigner), one file, nothing to install | yes |
+| TouchDesigner | [a component](examples/README.md#what-you-choose-in-live-as-channels-in-touchdesigner), one file: type a name, it is a channel, both ways | yes |
 | Chataigne | its OSCQuery module, address `127.0.0.1`, port 7120 | yes |
 | ossia score | Add device, OSCQuery, host `ws://127.0.0.1:7120` | yes |
 | VDMX | its OSCQuery Browser, found by name | writes only, in the browser |

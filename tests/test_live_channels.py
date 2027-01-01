@@ -31,6 +31,36 @@ FILE = os.path.join(EXAMPLES, "touchdesigner", "live_channels.py")
 VOLUME = "/live/tracks/%d/mixer_device/volume/value"
 
 
+class Value:
+    """A custom parameter of TouchDesigner: turned by hand, or driven by something else."""
+
+    def __init__(self, page, name, label):
+        self.page, self.name, self.label = page, name, label
+        self.val, self.mode, self.normMin, self.normMax = 0.0, "constant", 0.0, 1.0
+
+    def eval(self):
+        return self.val
+
+    def destroy(self):
+        self.page.pars.remove(self)
+
+
+class Page:
+    def __init__(self, name):
+        self.name, self.pars = name, []
+
+    def appendFloat(self, name, label):
+        assert name[0].isupper() and name[1:] == name[1:].lower() and name.isalnum() and all(name != par.name for par in self.pars)
+        self.pars.append(Value(self, name, label))
+        return [self.pars[-1]]
+
+
+class Component(types.SimpleNamespace):
+    def appendCustomPage(self, name):
+        self.customPages.append(Page(name))
+        return self.customPages[-1]
+
+
 class Cooks:
     def cook(self, force):
         pass
@@ -54,7 +84,7 @@ class Channels(unittest.TestCase):
             track.__dict__["playing_slot_index"] = -1
         self.served = Served(song=song)
         self.addCleanup(lambda: self.served.close())
-        self.at, self.table = 0.0, Cells()
+        self.at, self.table, self.pages = 0.0, Cells(), []
         self.scale = Par("live")
         self.panel = types.SimpleNamespace(**{name: types.SimpleNamespace(val=0.0) for name in ("lselect", "u", "v")})
         self.opened()
@@ -67,7 +97,9 @@ class Channels(unittest.TestCase):
         parts = {"chosen": self.table, "values": Cooks(), "window": Cooks()}
         par = types.SimpleNamespace(Address=Par("127.0.0.1"), Httpport=Par(7120), Scale=self.scale)
         self.live.op = parts.__getitem__
-        self.live.parent = lambda: types.SimpleNamespace(par=par, panel=self.panel)
+        self.live.ParMode = types.SimpleNamespace(CONSTANT="constant")
+        comp = Component(par=par, panel=self.panel, customPages=self.pages)
+        self.live.parent = lambda: comp
         exec(compile(runpy.run_path(FILE)["LOGIC"], "logic", "exec"), self.live.__dict__)
         self.state = self.live.state
         self.addCleanup(self.state.__setitem__, "run", -1)              # its thread ends
@@ -100,6 +132,7 @@ class Channels(unittest.TestCase):
             return {path for path in self.served.app.server.core.listeners if not path.endswith(("/name", "/color"))}
 
     def click(self, text, x=60):
+        self.until(lambda: any(line[3] == text for line in self.state["rows"]), text)
         n = next(n for n, line in enumerate(self.state["rows"]) if line[3] == text)
         self.state["top"] = max(0, n * self.live.ROW - 100)
         y = self.live.TOP + n * self.live.ROW - self.state["top"] + 12
@@ -173,6 +206,43 @@ class Channels(unittest.TestCase):
         self.assertTrue(self.state["moves"])
         self.until(lambda: not self.state["moves"], "the end of the move", 1.5)
         self.assertFalse(self.live.give("no/such", 1))
+
+    def test_a_parameter_of_the_component(self):
+        self.live.choose(VOLUME % 0)
+        self.live.choose("/live/tracks/0/output_meter_level")
+        self.until(lambda: len(self.channels()) == 2, "the channels")
+        volume = self.in_live(lambda song: song.tracks[0].mixer_device.volume)
+        par, = self.pages[0].pars                                       # a level is only read: it has none
+        self.assertEqual((par.name, par.label), ("Bassvolume", "bass/volume"))
+        self.until(lambda: par.val == volume.value, "the value of Live")
+        self.in_live(lambda song: setattr(volume, "value", 0.25))
+        self.until(lambda: par.val == 0.25, "Live moved")
+        par.val = 0.5                                                   # by hand
+        self.until(lambda: self.in_live(lambda song: volume.value) == 0.5, "the fader")
+        self.in_live(lambda song: setattr(volume, "value", 0.75))
+        self.until(lambda: par.val == 0.75, "Live moved again")
+        par.mode = "export"                                             # a CHOP was dropped on it
+        par.val = 0.375
+        self.until(lambda: self.in_live(lambda song: volume.value) == 0.375, "the fader, by the CHOP")
+        self.in_live(lambda song: setattr(volume, "value", 0.875))
+        self.until(lambda: self.channels()["bass/volume"] == 0.875, "Live moved")
+        self.assertEqual(par.val, 0.375)                                # it is the CHOP's
+        self.opened()                                                   # the project is opened: what drives it stays, and nothing jumps
+        self.until(lambda: self.channels().get("bass/volume") == 0.875, "the value of Live")
+        self.assertIs(self.pages[0].pars[0], par)
+        self.frames(20)
+        self.assertEqual(self.in_live(lambda song: volume.value), 0.875)
+        self.live.choose(VOLUME % 0, False)
+        self.assertEqual(self.pages[0].pars, [])
+        self.live.choose("/live/tracks/0/mute")
+        par, = self.pages[0].pars
+        self.frames(20)
+        par.val = 1.0
+        self.until(lambda: self.in_live(lambda song: song.tracks[0].mute), "the mute")
+        self.state["run"] = -1                                          # unmuted while the project is closed
+        self.in_live(lambda song: setattr(song.tracks[0], "mute", False))
+        self.opened()
+        self.until(lambda: par.val == 0.0, "its value now")
 
     def test_zero_to_one(self):
         self.live.choose("/live/tracks/0/mixer_device/panning/value")

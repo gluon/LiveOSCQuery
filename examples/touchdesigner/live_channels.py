@@ -11,11 +11,18 @@ Live sends that and nothing else. Or press Grab, and move a knob in Live: it
 comes. Live needs LiveOSCQuery chosen as a control surface, and nothing in the
 set: no device to add, nothing to map.
 
+Both ways. Each thing chosen is also a parameter of the component, on its page
+Channels: it follows Live, and it moves Live when you turn it, or when a CHOP is
+dropped on it.
+
     out     one channel for each thing chosen: drums/volume, song/beat,
             bass/auto_filter/frequency
     in      a channel with one of these names moves Live each time it changes
     chosen  a Table DAT: what is chosen. It is saved with the project, and found
             again by its names the next time
+
+For a second Live, on another computer: copy the component, and give the copy
+its address.
 
 From any script:
 
@@ -357,7 +364,8 @@ def start():
 
 def thing(at, label, track="", device=""):
     """Something that can be chosen: the address of its value, or song/beat, or that of a clip or of a scene."""
-    return {"at": at, "label": label, "track": track, "device": device, "channel": "", "low": 0.0, "high": 1.0, "value": 0.0, "lost": False, "new": False}
+    return {"at": at, "label": label, "track": track, "device": device, "channel": "", "low": 0.0, "high": 1.0, "value": 0.0, "lost": False, "new": False,
+            "par": None, "turned": None}
 
 
 def plain(text):
@@ -409,6 +417,7 @@ def changed(again=False):
     table.appendRow(COLUMNS)
     for one in state["chosen"]:
         table.appendRow([one["channel"], one["at"], one["track"], one["device"], one["label"]])
+    parameters()
     wanted = {at + what for at in [track["at"] for track in state["set"]["tracks"]] for what in ("/name", "/color")}
     for one in state["chosen"]:
         if not one["lost"]:
@@ -490,6 +499,54 @@ def song_time(seconds):
     far = (beat - marks[n][0]) / max(1e-6, stop - marks[n][0]) if n >= 0 else 0.0
     state["time"] = {"beat": beat % 1, "bar": beat % bar / bar, "position": beat, "section": float(n), "progress": min(1.0, far), "tempo": tempo,
                      "play": float(playing)}
+
+
+def given(at):
+    """Whether Live can be given a value there."""
+    return at.endswith(("/value", "/mute", "/solo", "/arm")) or "/clip_slots/" in at or at.startswith("/live/scenes/") or at in ("song/tempo", "song/play")
+
+
+def parameters():
+    """On the page Channels of the component, one parameter for each thing chosen that Live can be given."""
+    comp, wanted = parent(), {}
+    for one in state["chosen"]:
+        if given(one["at"]):
+            name = re.sub("[^a-z0-9]", "", one["channel"]).capitalize()     # what TouchDesigner takes as a name
+            name = name + "v" if name[-1].isdigit() else name
+            while name in wanted:
+                name += "x"
+            wanted[name] = one
+    try:
+        page = next((page for page in comp.customPages if page.name == "Channels"), None)
+        here = {par.name: par for par in page.pars} if page else {}
+        for name, par in here.items():
+            if name not in wanted:
+                par.destroy()
+        if wanted and page is None:
+            page = comp.appendCustomPage("Channels")
+        for name, one in wanted.items():
+            if one["par"] is None:
+                one["par"] = here.get(name) or page.appendFloat(name, label=one["channel"])[0]
+                one["turned"] = one["par"].eval() if name in here else None
+            low, high = (0.0, 1.0) if scaled() else (one["low"], one["high"])
+            if (one["par"].normMin, one["par"].normMax) != (low, high):
+                one["par"].normMin, one["par"].normMax = low, high
+    except Exception as error:                  # the channels go on without them
+        debug("live_channels: no parameters,", error)
+
+
+def turn(one):
+    """Its parameter follows Live, and Live follows its parameter: the hand, a CHOP, an expression."""
+    par = one["par"]
+    if par is None:
+        return
+    told = float(par.eval())
+    if one["turned"] is not None and abs(told - one["turned"]) > 1e-6 * max(1.0, abs(told)):
+        give(one["channel"], told)
+    elif par.mode == ParMode.CONSTANT and told != one["value"] and source(one["at"])[0] in state["values"]:
+        par.val = one["value"]
+        told = float(par.eval())
+    one["turned"] = told
 
 
 def channels():
@@ -765,7 +822,7 @@ def draw():
         box(picture, 16 + n * wide, 80, 16 + (n + 1) * wide - 4, 108, (ORANGE if n == 2 else WHITE) if on else (38, 38, 40))
         words(picture, text, 28 + n * wide, 99, 0.45, DARK if on else WHITE, wide - 24)
     words(picture, "Move a knob in Live: it comes here." if state["grab"] else "Enter: the first one. Esc: the whole set." if state["find"]
-          else "Click what you want: it is a channel." if state["page"] == "set" else "Drag a channel to move Live, or wire a CHOP with its name.", 16, HEIGHT - 12, 0.42, ORANGE if state["grab"] else GREY)
+          else "Click what you want: it is a channel." if state["page"] == "set" else "Drag a channel to move Live, or drop a CHOP on its parameter.", 16, HEIGHT - 12, 0.42, ORANGE if state["grab"] else GREY)
     return cv2.resize(picture, (WIDTH, HEIGHT), interpolation=cv2.INTER_AREA)[::-1].copy()
 
 
@@ -787,6 +844,7 @@ def hear():
             for one in state["chosen"]:
                 if one["at"] == what and more[0] is not None and more[1] is not None:
                     one["low"], one["high"] = float(more[0]), float(more[1])
+                    parameters()
         elif kind == "moved":                   # a track or a device has another place: what is chosen goes with it
             state["values"] = {shift(at, what, more): value for at, value in state["values"].items()}
             state["open"] = {shift(at, what, more) for at in state["open"]}
@@ -840,6 +898,7 @@ def frame(seconds):
         value = value_of(one)
         if value != one["value"]:
             one["value"], state["stale"] = value, True
+        turn(one)
     for at, when in list(state["moves"].items()):
         if time.monotonic() - when > 0.4:
             del state["moves"][at]
@@ -887,7 +946,10 @@ KEYS = '''def onKey(dat, key, character, *more):
 '''
 
 CHANGED = '''def onValueChange(par, prev):
-    op("logic").module.start()
+    if par.name == "Scale":
+        op("logic").module.parameters()
+    else:
+        op("logic").module.start()
 
 
 def onPulse(par):
@@ -935,7 +997,7 @@ def build(where, name="live_channels"):
     add(scriptTOP, "window", 200, -200, callbacks="window_script")
     comp.par.top = "./window"
 
-    add(parameterexecuteDAT, "changed", 400, 300, CHANGED, op="..", pars="Address Httpport Window Refresh", valuechange=True, onpulse=True)
+    add(parameterexecuteDAT, "changed", 400, 300, CHANGED, op="..", pars="Scale Address Httpport Window Refresh", valuechange=True, onpulse=True)
     add(executeDAT, "clock", 600, 300, FRAME, framestart=True)
     add(textDAT, "keys_script", 600, -50, KEYS)
     add(keyboardinDAT, "keys", 600, -200, callbacks="keys_script", panels="..")

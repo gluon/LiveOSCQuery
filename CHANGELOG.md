@@ -16,7 +16,8 @@ Every notable change of LiveOSCQuery. Format:
 
 - An example for TouchDesigner, `examples/touchdesigner/live_channels.py`: the
   values of Live one chooses, by their names, become CHOP channels, and a channel
-  given back moves Live. Nothing goes in the set.
+  given back moves Live, by its name or by a parameter of the component where one
+  drops a CHOP. Nothing goes in the set.
 
 - An example for Processing, `examples/processing/live_board`: the song, the clips
   and the faders on one board. Its tab `LiveSet.pde` connects any sketch to Live,
