@@ -25,6 +25,7 @@ python3 tools/demo_set.py
 | [Mixer, selected device, clip notes](#patches-for-max-nothing-to-install) | Max, nothing to install |
 | [Tempo, track 1, scenes](#a-patch-for-max-with-the-ossia-package) | Max, with the ossia package |
 | [Live in TouchDesigner](#ableton-live-in-touchdesigner) | TouchDesigner, nothing to install |
+| [A board: song, clips, faders](#a-board-in-processing) | Processing, nothing to install |
 | [A fade](#a-fade-in-python) | Python |
 | [A clip that changes by itself](#a-clip-that-changes-by-itself-in-python) | Python |
 
@@ -219,6 +220,38 @@ A value written comes back on the output, as every value of Live does.
 
 If you use TDAbleton: [what replaces what, and what it does that this does
 not](../docs/coming-from-tdableton.md).
+
+## A board in Processing
+
+[`processing/live_board`](processing/live_board): open `live_board.pde` in
+[Processing](https://processing.org) 4, press Run. The song at the top, with its
+clips and its locators; the clips of each track, that fill as they play; a fader
+with its sound, mute and solo.
+
+<img src="img/processing.png" width="880" alt="The board on eight tracks, from Drums to FX. At the top, the clips of the arrangement and the locators from Intro to Outro. Under it, a column for each track: its clips, those that play partly filled, its fader and its level.">
+
+On a simulated set. Click a clip and it plays, click it again and the track stops.
+Click the song and Live goes there. Drag a fader: one Undo in Live for the whole
+move. The space bar plays and stops.
+
+For a sketch of your own, copy `LiveSet.pde` beside it: it needs no library.
+
+```java
+LiveSet live = new LiveSet("127.0.0.1", 7120);
+
+void draw() {
+  background(0);
+  circle(width / 2, height / 2, 400 * live.number("/live/tracks/0/output_meter_level", 0));
+}
+
+void mousePressed() {
+  live.write("/live/scenes/0/fire");
+}
+```
+
+`write` takes any address. What is followed is in three lists at the top of the
+file: add yours. For Live on another computer, change `ADDRESS`. Tried in Live on
+macOS, not on Windows yet ([docs/checks/processing.md](../docs/checks/processing.md)).
 
 ## A fade in Python
 
