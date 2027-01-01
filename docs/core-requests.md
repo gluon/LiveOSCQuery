@@ -107,6 +107,9 @@ commands on the OSC port and an expiry the host chooses.
 
 0.7.0: `udp_open()`, `udp_listen()`, `udp_ignore()`, `udp_close()` and
 `on_datagram()`, the commands and the expiry left to the host. Not used yet.
+Since 0.8.0 what `udp_open()` sends leaves in one bundle a tick; this server
+sends one plain message a datagram, for the receivers that read no bundle
+([clients.md](clients.md)), so it keeps its own sending.
 
 ## 5. Take a message to a function as a call, every one of them
 
@@ -127,4 +130,5 @@ message the core hands to the host as it arrives, with its arguments
 undecoded against the `TYPE` (`on_call(callback)`).
 
 0.7.0: `add_call()`, `on_call()`, and `Leaf.call` for a host that makes its own
-leaves. Not used yet.
+leaves. Not used yet. 0.8.0 lets other clients listen to the calls
+(`LISTEN_CALLS`): not offered here.

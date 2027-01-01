@@ -1,8 +1,8 @@
 # LiveOSCQuery design
 
-> **Note, 2026-11-17, updated 2026-11-21, 2026-12-03, 2026-12-17, 2026-12-19, 2026-12-22 and 2026-12-30.** The text below is the design as it
+> **Note, 2026-11-17, updated 2026-11-21, 2026-12-03, 2026-12-17, 2026-12-19, 2026-12-22, 2026-12-30 and 2027-01-01.** The text below is the design as it
 > was written, and is kept as it was. One thing it states has since changed: the
-> bundled OSCQuery library is prism-oscquery 0.7.3, not 0.4.0, and since 0.5.0
+> bundled OSCQuery library is prism-oscquery 0.8.0, not 0.4.0, and since 0.5.0
 > the server takes the listeners, the writes and the echo rule from its
 > extension points. What changed with it is in [../CHANGELOG.md](../CHANGELOG.md).
 >
@@ -13,7 +13,7 @@
 > there; the bundled library is named by name, version and licence; the root
 > license file is `LICENSE.md`, and `THIRD-PARTY.md` lists each vendored
 > package with its license and its copyright holder. The
-> library itself is 0.7.3, not 0.4.0.
+> library itself is 0.8.0, not 0.4.0.
 
 ## Goal
 

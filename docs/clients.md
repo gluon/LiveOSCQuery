@@ -48,7 +48,7 @@ the device works.
 
 ## Python
 
-With prism-oscquery 0.7.3 (MIT), the OSCQuery library bundled under
+With prism-oscquery 0.8.0 (MIT), the OSCQuery library bundled under
 `vendor/prism-oscquery`:
 
 ```python

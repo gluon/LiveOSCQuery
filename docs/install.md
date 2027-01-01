@@ -93,7 +93,7 @@ with `LiveOSCQuery: `. After step 5, its first lines include:
 
 ```
 LiveOSCQuery: settings: no file at ~/Library/Application Support/LiveOSCQuery/settings.json, defaults used
-LiveOSCQuery: LiveOSCQuery 0.5.1
+LiveOSCQuery: LiveOSCQuery 0.5.2
 LiveOSCQuery: serving LiveOSCQuery: HTTP and WebSocket on port 7120, OSC over UDP on port 7121, started in ... ms
 LiveOSCQuery: app: http://localhost:7120/app/
 LiveOSCQuery: short address: http://myliveset.local

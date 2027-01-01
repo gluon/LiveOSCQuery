@@ -56,4 +56,4 @@ Extensions of this project, declared in `HOST_INFO`: `UDP_LISTEN`, a
 subscription over UDP with `/oscquery/listen` and `/oscquery/ignore` on the
 OSC port ([LISTEN over UDP](clients.md#a-plain-osc-client-listen-over-udp)).
 
-Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`, and the bundled library's own. They come from that library, which documents each of them in `vendor/prism-oscquery/README.md`, Extensions. A client that uses none of them loses nothing but those.
+Extensions served, declared in `HOST_INFO`: `PEERS` and `CLIENT_NAME`, `ATTRIBUTES_CHANGED`, `OSC_STREAMING` with `START_OSC_STREAMING`, and the bundled library's own. They come from that library, which documents each of them in `vendor/prism-oscquery/README.md`, Extensions. One of them is left out, `LISTEN_CALLS`: a call of one of Live's functions goes to Live, and the other clients are not told. A client that uses none of them loses nothing but those.

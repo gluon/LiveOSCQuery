@@ -121,6 +121,6 @@ to work on the code, [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## License
 
-Version 0.5.1. MIT, Copyright (c) 2026 Julien Bayle
+Version 0.5.2. MIT, Copyright (c) 2026 Julien Bayle
 ([Structure Void](https://structure-void.com)), see [LICENSE.md](LICENSE.md).
 The packages under `vendor/` keep their own licenses: [THIRD-PARTY.md](THIRD-PARTY.md).
