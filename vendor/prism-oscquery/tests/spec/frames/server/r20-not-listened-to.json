@@ -1,0 +1,20 @@
+{
+  "frame": 1,
+  "id": "r20-not-listened-to",
+  "rule": "R20",
+  "title": "The calls of a function whose LISTEN_CALLS is false go to the host and to no client",
+  "role": "server",
+  "needs": ["host.listen_calls", "host.calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": false}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"host": "expect_calls", "address": "/hit", "calls": [[0.25, 0.5]], "within_ms": 1000},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400}
+  ]
+}

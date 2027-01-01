@@ -1,0 +1,23 @@
+{
+  "frame": 1,
+  "id": "r20-listening-is-not-a-call",
+  "rule": "R20",
+  "title": "Listening to a function gives the host no call and sends none",
+  "role": "client",
+  "needs": ["client.listen_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true, "LISTEN_CALLS": true}},
+    "ws_queries": true
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/hit"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}, "within_ms": 2000},
+    {"wait_ms": 2000},
+    {"client": "expect_calls", "address": "/hit", "calls": [], "within_ms": 2000},
+    {"device": "expect_no_osc", "address": "/hit", "for_ms": 200}
+  ]
+}

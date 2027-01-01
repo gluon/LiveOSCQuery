@@ -1,0 +1,26 @@
+{
+  "frame": 1,
+  "id": "r17-write-keeps-the-interval",
+  "rule": "R17",
+  "title": "After a client's write, the next value of the host waits for the end of the interval opened by the last one that left",
+  "role": "server",
+  "needs": ["host.interval"],
+  "tree": {
+    "/f": {"TYPE": "f", "ACCESS": 3, "VALUE": [0.0], "RANGE": [{"MIN": 0.0, "MAX": 1.0}], "CLIPMODE": "none"}
+  },
+  "steps": [
+    {"host": "interval", "interval_ms": 2000},
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/f"}},
+    {"peer": "b", "do": "ws_open"},
+    {"wait_ms": 200},
+    {"host": "set", "address": "/f", "value": [0.25]},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6600002c6600003e800000", "within_ms": 1000},
+    {"peer": "b", "do": "send_osc", "osc": "2f6600002c6600003f000000", "via": "ws"},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6600002c6600003f000000", "within_ms": 1000},
+    {"host": "expect", "address": "/f", "value": [0.5], "within_ms": 1000},
+    {"host": "set", "address": "/f", "value": [0.75]},
+    {"peer": "a", "do": "expect_no_osc", "address": "/f", "for_ms": 500},
+    {"peer": "a", "do": "expect_osc", "osc": "2f6600002c6600003f400000", "within_ms": 3000}
+  ]
+}

@@ -67,6 +67,13 @@ appears. Under "all", ignore() leaves an address out. A write to an address
 the host does not want the values of is never a repeat: the device may have
 changed it since the tree was read, without saying so.
 
+A function (ACCESS 2, no VALUE) is listened to where the device says that its
+calls can be, LISTEN_CALLS in EXTENSIONS and true on the node (R20 of the PRISM
+specification), and nowhere else: a LISTEN would give nothing. Its calls are
+events: flush_in() gives each one (Called), in order, two alike included,
+whatever the types of their arguments; none is taken for the echo of a call of
+this session, which such a device does not send back.
+
 LISTEN and IGNORE go LISTEN_BATCH addresses per frame at most, IGNORE
 first: the first batch when the WebSocket opens or when listen() or ignore()
 is called, the next ones at flush_out(), each while the host has fewer than
@@ -165,7 +172,7 @@ from urllib.parse import quote
 from dataclasses import dataclass, field, replace
 
 from .names import NameTable
-from .osc import OscError, decode_packet, encode_bundle, split_bundles
+from .osc import IMPULSE, OscError, decode_packet, encode_bundle, split_bundles
 from .params import ParSpec, specs_for
 from .protocol import client_name, ignore, listen, parse_command, prism_name, start_osc_streaming
 from .tree import ACCESS_SET, Tree, TreeError, parse_host_info, parse_leaf, parse_tree, per_value, values_below
@@ -175,6 +182,7 @@ STEP_TIMEOUT = 5.0
 RETRY_FIRST = 1.0
 RETRY_MAX = 30.0
 MAX_PENDING = 4096          # tree changes waiting for the next frame
+MAX_CALLS = 65536           # calls received waiting for the next frame; past it, counted, said and dropped
 MAX_ECHOES = 65536          # sent messages awaiting their echo; past it, forgotten
 ECHO_TIMEOUT = 1.0          # seconds a sent message waits for its echo
 SETTLE_DELAY = 0.1          # seconds after the last crossing value before the device's value is read
@@ -260,6 +268,14 @@ class Pulsed:
 
 
 @dataclass(frozen=True)
+class Called:
+    """Calls the others made of functions of the device, in the order
+    received, each one: (address, args, when it was received). An impulse is
+    left out of `args`: it says that there is no argument."""
+    calls: tuple
+
+
+@dataclass(frozen=True)
 class SetValues:
     """Values from the device, to apply without sending them back."""
     updates: tuple          # (address, tuple of values)
@@ -306,7 +322,8 @@ def _alike(leaf, other) -> bool:
         and leaf.has_value == other.has_value and leaf.access == other.access and leaf.ranges == other.ranges \
         and leaf.clipmodes == other.clipmodes and leaf.units == other.units \
         and leaf.description == other.description and leaf.tags == other.tags \
-        and leaf.extended_types == other.extended_types and leaf.critical == other.critical
+        and leaf.extended_types == other.extended_types and leaf.critical == other.critical \
+        and leaf.listen_calls == other.listen_calls
 
 
 def same_leaves(doc, held: Tree):
@@ -396,9 +413,13 @@ class Session:
     max_pending: int = MAX_PENDING
     stats: dict = field(default_factory=lambda: dict.fromkeys(
         ("received", "echoes", "unknown", "replaced", "applied", "sent", "packets", "held", "pulses_dropped",
-         "mistyped"), 0))
+         "mistyped", "calls", "calls_dropped"), 0))
     _in: dict = field(default_factory=dict)         # address -> args, last received
     _pulses_in: list = field(default_factory=list)  # addresses of the pulses received, every one
+    functions: set = field(default_factory=set)     # functions of the tree whose calls can be listened to
+    _silent: set = field(default_factory=set)       # the others, and what is written and never read: no LISTEN
+    _calls_in: list = field(default_factory=list)   # (address, args, time) of the calls received, every one
+    _moving: set = field(default_factory=set)       # new addresses of functions renamed in the frame
     _tree_ops: list = field(default_factory=list)   # ("node", path, Tree) or ("remove", path)
     _added: set = field(default_factory=set)        # leaves added by the tree changes waiting
     _attrs: dict = field(default_factory=dict)      # paths whose attributes changed, read at flush_in()
@@ -740,7 +761,8 @@ class Session:
             elif self.info.supports("PRISM_CONNECTIONS"):
                 actions.append(SendText(prism_name(self.client_name)))
         actions += self._declare_udp()
-        self._to_listen = collections.deque(a for a in sorted(self.specs) if self.wants(a))
+        self._to_listen = collections.deque(a for a in sorted(self.functions.union(self.specs) if self.functions
+                                                              else self.specs) if self._listenable(a))
         self._listened, self._to_ignore = set(), {}
         self._budget, self._backlog = self.listen_batch, 0
         self._to_confirm = True
@@ -778,6 +800,7 @@ class Session:
                 return [Log(f"ignored PATH_RENAMED without OLD and NEW: {str(cmd.raw)[:120]}")]
             old, new = "/" + cmd.old.strip("/"), "/" + cmd.new.strip("/")
             self._added.update(new + a[len(old):] for a in self.specs if _under(a, old))
+            self._moving.update(new + a[len(old):] for a in self.functions if _under(a, old))
             return self._queue_tree(("rename", old, new))
         if cmd.kind == "ATTRIBUTES_CHANGED" and cmd.path:
             if "TYPE" in cmd.node:
@@ -812,8 +835,17 @@ class Session:
             messages = decode_packet(data)
         except OscError as e:
             return [Log(f"undecodable OSC frame: {e}")]
+        dropped = 0
         for m in messages:
             self.stats["received"] += 1
+            if m.address in self._moving or m.address in self.functions and self._listenable(m.address):
+                # an event, as a pulse
+                if len(self._calls_in) >= MAX_CALLS:
+                    self.stats["calls_dropped"] += 1
+                    dropped += 1
+                else:
+                    self._calls_in.append((m.address, tuple(a for a in m.args if a is not IMPULSE), now))
+                continue
             if m.address in self._echo_at:
                 # a value of the device: what comes next for this address is no echo of an earlier write
                 for packet in self._echo_at.pop(m.address):
@@ -838,7 +870,7 @@ class Session:
             if m.address in self._in:
                 self.stats["replaced"] += 1
             self._in[m.address] = m.args
-        return []
+        return [Log(f"{dropped} calls dropped: {MAX_CALLS} wait for the next frame")] if dropped else []
 
     def _echo_over(self, packet: bytes) -> None:
         """No echo of `packet`, a message this session sent, is expected any more."""
@@ -898,9 +930,9 @@ class Session:
     def flush_in(self, now: float) -> list:
         """Once per frame: the tree changes received since the last call as one
         rebuild, then the last value of each address, then every pulse
-        received, in order (Pulsed)."""
+        received, in order (Pulsed), and every call (Called)."""
         actions = self._flush_tree() + self._next_read()
-        self._added = set()
+        self._added, self._moving = set(), set()
         if self._lr_answers or self._lr_values:
             self._lr_take()
         if self._in:
@@ -927,6 +959,10 @@ class Session:
         if self._pulses_in:
             pulses, self._pulses_in = self._pulses_in, []
             actions.append(Pulsed(tuple(a for a in pulses if a in self.specs)))
+        if self._calls_in:
+            calls, self._calls_in = self._calls_in, []
+            self.stats["calls"] += len(calls)
+            actions.append(Called(tuple(calls)))
         return actions
 
     # -- user ----------------------------------------------------------------
@@ -936,6 +972,19 @@ class Session:
         if self.listening == "all":
             return address not in self._left_out
         return address in self.listening
+
+    def _calls_told(self) -> bool:
+        """Whether the device sends the calls of its functions."""
+        return self.info is not None and self.info.supports("LISTEN_CALLS")
+
+    def _listenable(self, address: str) -> bool:
+        """Whether a LISTEN may go for `address`: a leaf the host wants, and
+        for a function only where the device says that it is listened to."""
+        if not self.wants(address):
+            return False
+        if address in self.functions:
+            return self._calls_told()
+        return address in self.specs and address not in self._silent
 
     def listen(self, addresses) -> list:
         """Listen to these addresses too: now if connected and they exist,
@@ -1047,6 +1096,8 @@ class Session:
                              if (left := {p for p in waiting if p in self._echoes})}
         deadline = now + self.echo_timeout
         for key, p in sent.items():
+            if isinstance(key, tuple) and key[0] in self.functions and self._calls_told():
+                continue                # it does not come back: the same bytes are the call of another
             if not isinstance(key, tuple):          # a pulse is no value: nothing received ends the wait for its echo
                 waiting = self._echo_at.setdefault(key, set())
                 for late in [q for q in waiting if self._echoes[q][-1] < now]:
@@ -1080,7 +1131,7 @@ class Session:
             out.append(SendText(ignore(address)))
         while self._to_listen and self._budget > 0:
             address = self._to_listen.popleft()
-            if address in self.specs and address not in self._listened and self.wants(address):
+            if address not in self._listened and self._listenable(address):
                 self._listened.add(address)
                 self._budget -= 1
                 out.append(SendText(listen(address)))
@@ -1107,8 +1158,8 @@ class Session:
 
     def _read_after(self, address) -> list:
         """The reading that follows the LISTEN of `address`, if it has a value."""
-        spec = self.specs[address]
-        if not self.read_after_listen or spec.style == "Pulse" or spec.access == ACCESS_SET:
+        spec = self.specs.get(address)          # None: a function whose arguments make no parameter
+        if not self.read_after_listen or spec is None or spec.style == "Pulse" or spec.access == ACCESS_SET:
             return []
         self._lr_last = address
         # the first is read alone whatever follows: its answer, or its silence, says where the device answers
@@ -1421,7 +1472,7 @@ class Session:
     def _start(self, now: float) -> list:
         self.attempt += 1
         self._in, self._out, self._tree_ops, self._tree_overflow, self._added = {}, {}, [], False, set()
-        self._pulses_in = []
+        self._pulses_in, self._calls_in, self._moving = [], [], set()
         self._attrs, self._echoes, self._to_listen, self._listened = {}, {}, collections.deque(), set()
         self._echo_at, self._mistyped = {}, set()
         self._to_ignore = {}
@@ -1453,6 +1504,11 @@ class Session:
         specs, skipped, warnings = specs_for(tree)
         collisions = self.names.assign(specs.values())
         self.tree, self.specs = tree, specs
+        callable_before = self.functions
+        functions = [leaf for leaf in tree.leaves.values() if leaf.access == ACCESS_SET and leaf.function]
+        self.functions = {leaf.address for leaf in functions if leaf.listen_calls}
+        self._silent = {leaf.address for leaf in functions if not leaf.listen_calls}
+        paired = renamed
         added = tuple(sorted(a for a in specs if a not in old))
         removed = tuple(sorted(a for a in old if a not in specs))
         changed = tuple(sorted(a for a in specs if a in old and _shape(specs[a]) != _shape(old[a])))
@@ -1476,6 +1532,10 @@ class Session:
                 values.append((a, tuple(leaf.value)))
         if values:
             actions.append(SetValues(tuple(values)))
+        # the functions that make no parameter are in `functions` alone
+        renamed = tuple((o, n) for o, n in paired if (o in old or o in callable_before)
+                        and (n in specs or n in self.functions))
+        moved = {n for _, n in renamed}
         listened_moved = {n for o, n in renamed if o in self._listened}
         for o, n in renamed:            # what the host chose follows the renaming
             for chosen in ((self.listening,) if self.listening != "all" else ()) + (self._left_out,):
@@ -1483,6 +1543,7 @@ class Session:
                     chosen.discard(o)
                     chosen.add(n)
         self._listened.difference_update(removed + changed)    # a leaf gone, or new: no longer listened to
+        self._listened.difference_update(callable_before - self.functions)
         self._listened.update(listened_moved)                   # the device keeps the LISTEN (l. 165)
         for o, n in renamed:            # an IGNORE not sent yet goes to the new address
             if o in self._to_ignore:
@@ -1491,7 +1552,10 @@ class Session:
         for a in removed + changed:     # nothing to ignore: the device forgot the leaf
             self._to_ignore.pop(a, None)
         if self.state == "connected":
-            self._to_listen.extend(a for a in added + changed if a not in moved and self.wants(a))
+            new = added + changed
+            if self.functions - callable_before:
+                new += tuple(sorted(self.functions.difference(callable_before, new)))
+            self._to_listen.extend(a for a in new if a not in moved and self.wants(a))
             actions += self._listens()
         return actions
 

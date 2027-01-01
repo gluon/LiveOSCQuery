@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r19-calls-over-udp",
+  "rule": "R19",
+  "title": "Four messages over UDP are four calls for the host, in order, two of them identical",
+  "role": "server",
+  "needs": ["host.calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2}
+  },
+  "steps": [
+    {"peer": "a", "do": "udp_open"},
+    {"peer": "a", "do": "send_osc", "via": "udp", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "udp", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "udp", "osc": "2f686974000000002c6666003f0000003f400000"},
+    {"peer": "a", "do": "send_osc", "via": "udp", "osc": "2f686974000000002c6666003f4000003f800000"},
+    {"host": "expect_calls", "address": "/hit", "calls": [[0.25, 0.5], [0.25, 0.5], [0.5, 0.75], [0.75, 1.0]], "within_ms": 1000}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "frame": 1,
+  "id": "r19-calls-without-arguments",
+  "rule": "R19",
+  "title": "Four messages to a function that takes no argument are four calls for the host",
+  "role": "server",
+  "needs": ["host.calls"],
+  "tree": {
+    "/go": {"TYPE": "I", "ACCESS": 2}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f676f002c000000"},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f676f002c000000"},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f676f002c000000"},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f676f002c000000"},
+    {"host": "expect_calls", "address": "/go", "calls": [[], [], [], []], "within_ms": 1000}
+  ]
+}

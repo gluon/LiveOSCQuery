@@ -1,0 +1,23 @@
+{
+  "frame": 1,
+  "id": "r20-identical-calls-apart",
+  "rule": "R20",
+  "title": "Two identical calls 0.2 s apart are two messages for a listener",
+  "role": "server",
+  "needs": ["host.listen_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400}
+  ]
+}

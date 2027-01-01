@@ -60,7 +60,8 @@ def test_host_info_lists_only_what_is_served():
     assert set(info["EXTENSIONS"]) == {"ACCESS", "VALUE", "RANGE", "DESCRIPTION", "CLIPMODE", "UNIT", "CRITICAL", "LISTEN",
                                        "PATH_ADDED", "PATH_REMOVED", "PATH_RENAMED", "PATH_CHANGED",
                                        "ATTRIBUTES_CHANGED", "OSC_STREAMING",
-                                       "PRISM_CONNECTIONS", "EXTENDED_TYPE", "PEERS", "CLIENT_NAME"}
+                                       "PRISM_CONNECTIONS", "EXTENDED_TYPE", "PEERS", "CLIENT_NAME",
+                                       "LISTEN_CALLS"}
     assert json.loads(s.http("/", {"HOST_INFO": ""}).body) == info
 
 

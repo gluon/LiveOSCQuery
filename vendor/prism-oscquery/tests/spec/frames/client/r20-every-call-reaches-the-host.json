@@ -1,0 +1,25 @@
+{
+  "frame": 1,
+  "id": "r20-every-call-reaches-the-host",
+  "rule": "R20",
+  "title": "A client gives its host every call it receives, in order, identical ones and those of one bundle included",
+  "role": "client",
+  "needs": ["client.listen_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true, "LISTEN_CALLS": true}},
+    "ws_queries": true
+  },
+  "steps": [
+    {"client": "connect"},
+    {"client": "listen", "address": "/hit"},
+    {"device": "expect_ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}, "within_ms": 2000},
+    {"device": "send_osc", "osc": "2f686974000000002c6666003e8000003f000000", "hold": false},
+    {"wait_ms": 200},
+    {"device": "send_osc", "osc": "2f686974000000002c6666003e8000003f000000", "hold": false},
+    {"device": "send_osc", "osc": "2362756e646c65000000000000000001000000142f686974000000002c6666003f0000003f400000000000142f686974000000002c6666003f0000003f400000000000142f686974000000002c6666003f4000003f800000", "hold": false},
+    {"client": "expect_calls", "address": "/hit", "calls": [[0.25, 0.5], [0.25, 0.5], [0.5, 0.75], [0.5, 0.75], [0.75, 1.0]], "within_ms": 2000}
+  ]
+}

@@ -46,12 +46,12 @@ from websockets.exceptions import ConnectionClosed
 from .. import jsonparts
 from ..names import NameTable
 from ..protocol import http_url, ws_url
-from ..session import (NOT_MODIFIED, SAME_LEAVES, CloseWs, Fetch, Log, OpenWs, Pulsed, Rebuild, SendBinary, SendText, SendUdp,
-                       Session, SetValues, Status, same_leaves)
+from ..session import (NOT_MODIFIED, SAME_LEAVES, Called, CloseWs, Fetch, Log, OpenWs, Pulsed, Rebuild, SendBinary,
+                       SendText, SendUdp, Session, SetValues, Status, same_leaves)
 from ..values import clamp
 from . import discovery as discovery_mod
 from .host import RATE, Closed, Host, Outgoing, closed, flat, log, zeroconf_installed  # noqa: F401
-from .server import _Udp
+from .server import Call, _Udp
 
 DOCUMENTS = ("tree", "node", "values")     # the readings whose reply is a namespace, large on a large device
 KEEPALIVE = 5.0             # seconds between two pings to the device
@@ -245,6 +245,7 @@ class OscQueryClient(Host):
         self._call_said = set()             # functions set() was used on: call() was named once for each
         self._connected = threading.Event()
         self._tree, self._status = [], []
+        self._on_call = []                  # callback(Call)
         self._ws = None                     # Outgoing, while the WebSocket is open
         self._ws_task = None
         self._generation = 0                # of the WebSocket: an older one reports nothing
@@ -286,7 +287,9 @@ class OscQueryClient(Host):
         self._ops.put(lambda: self._do(self.session.call(address, args)))
 
     def listen(self, *addresses) -> None:
-        """Receive the values of these addresses too, from any thread."""
+        """Receive the values of these addresses too, from any thread; for a
+        function, the calls of the others (on_call()), where the device says
+        that they can be listened to (LISTEN_CALLS)."""
         self._ops.put(lambda: self._do(self.session.listen(addresses)))
 
     def ignore(self, *addresses) -> None:
@@ -295,6 +298,14 @@ class OscQueryClient(Host):
 
     def pulse(self, address) -> None:
         self._ops.put(lambda: self._do(self.session.user_change(address, [None])))
+
+    def on_call(self, callback) -> None:
+        """callback(call), a Call, for each call another client or the device
+        makes of a function this client listens to, in the order received, two
+        alike included. The calls of this client do not come back: nothing
+        says whether the device refused one. It runs on the thread of this
+        object: it should not wait."""
+        self._on_call.append(callback)
 
     def on_tree(self, callback) -> None:
         """callback(parameters) when the device's parameters change."""
@@ -354,6 +365,11 @@ class OscQueryClient(Host):
             elif isinstance(a, Pulsed):
                 for address in a.addresses:         # each one: never compared with the last
                     self._changed(address, ())
+            elif isinstance(a, Called):
+                for address, args, arrived in a.calls:
+                    call = Call(address, args, None, arrived)
+                    for callback in list(self._on_call):
+                        self._emit(callback, call)
             elif isinstance(a, Status):
                 self._set_status(a.state, a.message)
             elif isinstance(a, Log):

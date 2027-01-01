@@ -2,6 +2,6 @@ PRISM OSCQuery specification: the frames this folder replays, copied from
 
 repository: https://gitlab.prism.cnrs.fr/labo/outils/libossia
 path: spec/frames
-version: 1.0.0
-commit: e9c2b12552f1269022c26bd0a1975aa20e26b663
-tag: spec/v1.0.0
+version: 1.6.0
+commit: 1fbe7dbde35703f9c051579fdf3f9b9e3c7e9655
+tag: none

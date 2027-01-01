@@ -106,6 +106,22 @@ PATH_CHANGED at the highest path common to all it removed, renamed or
 added, containers included (proposal, l. 158 to 165), for the clients
 that reload a path rather than apply the commands before it.
 
+A client that listens to a function (`Leaf.listen_calls`, LISTEN_CALLS in the
+tree and in EXTENSIONS) gets the calls of the others and those of the host
+(host_call()), every one, in the order they were accepted, their author
+excepted (R20 of the PRISM specification). A call is accepted as it is
+received; with judge_calls on, once the host says so: each Called has a
+number, answer_call() takes the answer, from any thread, and accept_call() or
+refuse_call() applies it. MAX_CALLS wait at most, CALL_TIMEOUT seconds each;
+past either the call is refused. Those refused are counted (calls_refused).
+A call goes to who listens when it is accepted, and nothing of it is kept.
+The calls that find no room in the queue of a client are left out and counted
+(calls_lost, and CALLS_LOST in ?PEERS).
+
+What is sent in a frame leaves in the order it was received or changed,
+impulses and calls among the values; of two values of a leaf the last one
+leaves, in its own place.
+
 A reading of a container (tree_json()) is written a slice of SLICE leaves at a
 time, from an index of the containers made when the leaves change and the JSON
 of each leaf, kept until its value or its attributes change: no call holds the
@@ -128,7 +144,7 @@ import struct
 from dataclasses import dataclass, field, replace
 from urllib.parse import unquote
 
-from .osc import IMPULSE, OscError, decode_packet, encode_bundle
+from .osc import IMPULSE, OscError, decode_packet, encode_bundle, encode_message
 from .publish import Leaf, decode, encode, publish_all
 from .tree import ACCESS_SET
 from .values import Refusal, clamp
@@ -144,7 +160,9 @@ MAX_SENDERS = 256           # UDP sources listed by ?PRISM_CONNECTIONS; past it,
 PING_PERIOD = 5.0           # seconds between two pings to every WebSocket client
 PING_TIMEOUT = 15.0         # seconds without anything from a client before it is dropped
 MAX_PULSES = 4096           # pulses waiting for the next frame; past it, counted and dropped
-MAX_CALLS = 4096            # calls of the host's functions waiting for the next frame; the same
+MAX_CALLS = 4096            # calls waiting for the next frame, or for the host that judges them; past it, refused
+CALL_TIMEOUT = 5.0          # seconds a host that judges the calls has to answer one
+CALLS_QUEUE = 16 << 20      # bytes that may wait for a client before a call to it is left out
 MAX_LOGGED = 1024           # lines said once that are remembered; past it, the oldest is forgotten
 NUMERIC = ("Float", "Int", "RGB", "RGBA")
 FLOAT32_END = 2.0 ** 128 - 2.0 ** 103       # the first number that rounds past the largest float32: struct refuses it
@@ -153,8 +171,8 @@ ATTRIBUTES = ("FULL_PATH", "TYPE", "ACCESS", "VALUE", "RANGE", "CLIPMODE", "UNIT
 NOT_SERVED = ("TAGS", "OVERLOADS", "HTML")     # node attributes of the proposal (l. 108, 113, 114) not served: 204
 EXTENSIONS = ("ACCESS", "VALUE", "RANGE", "DESCRIPTION", "CLIPMODE", "UNIT", "CRITICAL", "LISTEN",
               "PATH_ADDED", "PATH_REMOVED", "PATH_RENAMED", "PATH_CHANGED", "ATTRIBUTES_CHANGED", "OSC_STREAMING", "PRISM_CONNECTIONS",
-              "EXTENDED_TYPE", "PEERS", "CLIENT_NAME")
-OURS = ("ATTRIBUTES_CHANGED", "OSC_STREAMING", "PRISM_CONNECTIONS", "PEERS", "CLIENT_NAME")    # not the proposal's
+              "EXTENDED_TYPE", "PEERS", "CLIENT_NAME", "LISTEN_CALLS")
+OURS = ("ATTRIBUTES_CHANGED", "OSC_STREAMING", "PRISM_CONNECTIONS", "PEERS", "CLIENT_NAME", "LISTEN_CALLS")    # not the proposal's
 
 
 @dataclass(frozen=True)
@@ -220,11 +238,26 @@ class Called:
     """A message to a function of the host (`Leaf.call`): one per message,
     in the order received, `args` as sent whatever the TYPE published, an
     impulse left out: it says that there is no value. `origin` and `arrived`
-    as for Written."""
+    as for Written. `number`: 0, or with judge_calls the one to give
+    answer_call()."""
     address: str
     args: tuple
     origin: object
     arrived: float | None
+    number: int = 0
+
+
+class _Call:
+    """A call on its way: its message (`args`, `tags`), who receives it (`to`,
+    known once it is accepted) and its place among what leaves."""
+    __slots__ = ("address", "args", "tags", "origin", "arrived", "place", "to")
+
+    def __init__(self, address, args, tags, origin, arrived, place=0, to=()):
+        self.address, self.args, self.tags, self.origin = address, args, tags, origin
+        self.arrived, self.place, self.to = arrived, place, to
+
+    def given(self) -> tuple:
+        return tuple(a for a in self.args if a is not IMPULSE)
 
 
 @dataclass(frozen=True)
@@ -334,12 +367,21 @@ class Server:
     clients: dict = field(default_factory=dict)         # client -> paths it listens to
     stats: dict = field(default_factory=lambda: dict.fromkeys(
         ("received", "received_ws", "received_udp", "applied", "refused", "unknown", "undecodable", "sent",
-         "packets", "dropped", "held", "host_ignored"), 0))
-    _in: dict = field(default_factory=dict)             # address -> (values, origin), last received
-    _pulses_in: list = field(default_factory=list)      # (address, origin)
-    _calls_in: list = field(default_factory=list)       # (address, args, origin, when it was received)
-    _out: dict = field(default_factory=dict)            # address -> (values, origin), to send
-    _pulses_out: list = field(default_factory=list)     # (address, origin)
+         "packets", "dropped", "held", "host_ignored", "calls_refused", "calls_lost"), 0))
+    # what is received or changed takes the next place: what leaves is sorted by it
+    _places: object = field(default_factory=itertools.count)
+    _in: dict = field(default_factory=dict)             # address -> (values, origin, as written, args, place), last
+    _pulses_in: list = field(default_factory=list)      # (address, origin, place)
+    _calls_in: list = field(default_factory=list)       # _Call, in order
+    _out: dict = field(default_factory=dict)            # address -> (values, origin, place), to send
+    _pulses_out: list = field(default_factory=list)     # (address, origin, place)
+    _calls_out: list = field(default_factory=list)      # _Call accepted, to send
+    judge_calls: bool = False       # each call waits for the host: answer_call(), then accept_call() or refuse_call()
+    _judging: dict = field(default_factory=dict)        # number -> when it was received, until it is answered
+    _judged: dict = field(default_factory=dict)         # number -> _Call, until its answer is applied
+    _numbers: object = field(default_factory=lambda: itertools.count(1))
+    _lost: dict = field(default_factory=dict)           # client -> calls left out for it
+    calls_queue: int = CALLS_QUEUE
     _texts: list = field(default_factory=list)          # tree changes of the frame
     _absorb: dict = field(default_factory=dict)         # address -> [frames left, pulses expected]
     _logged: dict = field(default_factory=dict)         # (kind, key) already logged, the last MAX_LOGGED, oldest first
@@ -412,6 +454,7 @@ class Server:
             self._absorb.pop(a, None)
             self._crossings.pop(a, None)
             self._unheld.discard(a)
+        self._calls_gone()
         for a in leaves:
             if a not in self.values and a in values:
                 v = tuple(values[a])
@@ -509,6 +552,8 @@ class Server:
                         paths.discard(address)
                     del self.listeners[address]
                     actions.append(Listening(address, False, 0, "removed"))
+        if gone:
+            self._calls_gone()
         for address in added:
             if address not in gone and self.listeners.get(address):
                 actions.append(Listening(address, True, self.listeners[address], "added"))
@@ -618,7 +663,9 @@ class Server:
             for d in (self.values, self.listeners):
                 if a in d:
                     d[b] = d.pop(a)
-            for d in (self._in, self._out, self._absorb, self._json, self._json_values,
+            if a in self._out:              # its listeners follow it: they get it at the new address
+                self._out[b] = self._out.pop(a)
+            for d in (self._in, self._absorb, self._json, self._json_values,
                       self._arrived, self._gesture, self._crossings):
                 d.pop(a, None)
             self._unheld.discard(a)
@@ -629,8 +676,11 @@ class Server:
             for sent in self._sent.values():        # per client: the cost is that of the leaf, not of the table
                 sent.pop(a, None)
         # a call waits for the same function, where it is now
-        self._calls_in = [(new + c[0][len(old):], *c[1:]) if c[0] == old or c[0].startswith(old + "/") else c
-                          for c in self._calls_in]
+        for c in itertools.chain(self._calls_in, self._judged.values(), self._calls_out):
+            if c.address == old or c.address.startswith(old + "/"):
+                c.address = new + c.address[len(old):]
+        self._pulses_out = [(new + a[len(old):] if a == old or a.startswith(old + "/") else a, *rest)
+                            for a, *rest in self._pulses_out]
         for path in [p for p in self.descriptions if p == old or p.startswith(old + "/")]:
             self.descriptions[new + path[len(old):]] = self.descriptions.pop(path)
         return made
@@ -682,12 +732,15 @@ class Server:
             container = parent
         return out
 
-    def frame_values(self, values: dict) -> None:
+    def frame_values(self, values: dict, places: dict | None = None) -> None:
         """The values the host read at the end of the frame, by address. A
         value that differs from the last one known is sent to every client
         that listens; a Momentary sends an impulse when it switches on. A
         number that is not finite, or that 32 bits do not hold (an int, or a
-        float beyond float32), is ignored: the leaf keeps its value."""
+        float beyond float32), is ignored: the leaf keeps its value.
+        `places`: address -> place() when it changed, for a host that knows
+        it; otherwise the values leave before everything else of the frame."""
+        places = places or {}
         for address, v in values.items():
             leaf = self.leaves.get(address)
             if leaf is None or leaf.kind == "Pulse" or leaf.call:
@@ -702,9 +755,13 @@ class Server:
             self._generation += 1
             if leaf.kind == "Momentary":
                 if v[0] and not (old and old[0]) and not self._absorbed(address):
-                    self._pulses_out.append((address, None))
+                    self._pulses_out.append((address, None, places.get(address, -1)))
                 continue
-            self._out[address] = (v, None)
+            self._out[address] = (v, None, places.get(address, -1))
+
+    def place(self) -> int:
+        """The place of a change made now among what leaves in this frame."""
+        return next(self._places)
 
     def _holds(self, address, leaf, values) -> bool:
         """Whether the server takes `values`, given by its host, for `leaf`:
@@ -749,7 +806,7 @@ class Server:
         followed by its value instead."""
         leaf = self.leaves.get(address)
         if leaf is not None and leaf.kind == "Pulse" and not self._absorbed(address):
-            self._pulses_out.append((address, None))
+            self._pulses_out.append((address, None, next(self._places)))
 
     def _absorbed(self, address: str) -> bool:
         entry = self._absorb.get(address)
@@ -760,7 +817,83 @@ class Server:
             del self._absorb[address]
         return True
 
+    # -- calls ---------------------------------------------------------------
+
+    def _call_listeners(self, address, origin=None) -> tuple:
+        """The clients a call of `address`, accepted now, goes to."""
+        leaf = self.leaves.get(address)
+        if leaf is None or not leaf.listen_calls or self.proposal_only or not self.listeners.get(address):
+            return ()
+        return tuple(c for c, paths in self.clients.items() if address in paths and c != origin)
+
+    def host_call(self, address: str, args=(), tags: str | None = None) -> None:
+        """The host calls its function: to every client that listens to it.
+        `tags`, the type tags of the arguments, those of their Python values
+        when not given."""
+        to = self._call_listeners(address)
+        if to:
+            args = tuple(args) or ((IMPULSE,) if not tags or tags == "I" else ())
+            self._calls_out.append(_Call(address, args, tags or None, None, None, next(self._places), to))
+
+    def answer_call(self, number: int, now: float) -> bool:
+        """The host answers the call `number` at `now`: whether it may. False
+        for one answered before, or CALL_TIMEOUT seconds after it was
+        received, or gone. From any thread, unlike everything else here: of
+        two answers, one is taken. accept_call() or refuse_call() follows,
+        with the rest of the host's requests."""
+        arrived = self._judging.get(number)
+        if arrived is not None and now - arrived >= CALL_TIMEOUT:
+            return False                # tick() refuses it
+        return self._judging.pop(number, self) is not self
+
+    def accept_call(self, number: int) -> None:
+        """The call answered is accepted: it goes to who listens now."""
+        call = self._judged.pop(number, None)
+        if call is not None:
+            call.to, call.place = self._call_listeners(call.address, call.origin), next(self._places)
+            if call.to:
+                self._calls_out.append(call)
+
+    def refuse_call(self, number: int) -> None:
+        """The call answered is refused: it goes to nobody, and is counted."""
+        if self._judged.pop(number, None) is not None:
+            self.stats["calls_refused"] += 1
+
+    def _calls_gone(self) -> None:
+        """The calls that wait for the host, of functions gone: refused."""
+        for number in [n for n, c in self._judged.items() if c.address not in self.leaves]:
+            if self._judging.pop(number, self) is not self:
+                self.stats["calls_refused"] += 1
+            del self._judged[number]
+
+    def _calls_late(self, now) -> list:
+        """The calls the host did not answer in time: refused."""
+        actions = []
+        for number, arrived in list(self._judging.items()):     # another thread may answer meanwhile
+            if arrived is None:
+                continue
+            if now - arrived < CALL_TIMEOUT:
+                break                   # in the order received
+            if self._judging.pop(number, self) is self:
+                continue
+            call = self._judged.pop(number)
+            self.stats["calls_refused"] += 1
+            actions += self._once("late call", call.address, f"a call of {call.address} refused: the host did not "
+                                  f"answer it within {CALL_TIMEOUT:g} s")
+        return actions
+
     # -- HTTP ----------------------------------------------------------------
+
+    def attributes(self) -> tuple:
+        """The attributes a node may be asked for."""
+        return ATTRIBUTES if self.proposal_only else ATTRIBUTES + ("LISTEN_CALLS",)
+
+    def _attributes(self, leaf, values) -> dict:
+        """The node of a leaf; without LISTEN_CALLS when proposal_only."""
+        node = leaf.attributes(values)
+        if leaf.call and self.proposal_only:
+            node.pop("LISTEN_CALLS", None)
+        return node
 
     def extensions(self) -> tuple:
         """What HOST_INFO declares: EXTENSIONS, without OURS when proposal_only."""
@@ -777,7 +910,7 @@ class Server:
         """The node at `path` with its CONTENTS, or None."""
         path = "/" + path.strip("/") if path.strip("/") else "/"
         if path in self.leaves:
-            return self.leaves[path].attributes(self.values.get(path))
+            return self._attributes(self.leaves[path], self.values.get(path))
         prefix = "/" if path == "/" else path + "/"
         below = sorted(a for a in self.leaves if a.startswith(prefix))
         if not below and path != "/":
@@ -791,7 +924,7 @@ class Server:
                 if part not in target["CONTENTS"]:
                     target["CONTENTS"][part] = self._container(full)
                 target = target["CONTENTS"][part]
-            target["CONTENTS"][parts[-1]] = self.leaves[a].attributes(self.values.get(a))
+            target["CONTENTS"][parts[-1]] = self._attributes(self.leaves[a], self.values.get(a))
         return node
 
     def _exists(self, path) -> bool:
@@ -832,7 +965,7 @@ class Server:
         leaf = leaves.get(address)
         if leaf is None:
             return None
-        text = json.dumps(leaf.attributes(values))
+        text = json.dumps(self._attributes(leaf, values))
         if kept:
             self._json[address], self._json_values[address] = text, values
         return text
@@ -916,7 +1049,7 @@ class Server:
         if node is None:
             return Reply(404, "Not Found")
         leaf = self.leaves.get("/" + path.strip("/"))
-        attributes = [k for k in query if k in ATTRIBUTES]
+        attributes = [k for k in query if k in self.attributes()]
         if leaf is not None and leaf.spec.access == ACCESS_SET and "VALUE" in attributes:
             attributes.remove("VALUE")          # written, never read (proposal, l. 96 to 101)
         if not attributes:
@@ -938,7 +1071,7 @@ class Server:
         self._hosts[client] = _host(host) if host else None
         self._ports[client] = port
         self._packets[client] = 0
-        for d in (self._senders, self._names, self._osc_ports):
+        for d in (self._senders, self._names, self._osc_ports, self._lost):
             d.pop(client, None)
         if osc_port is not None:
             self._mute.add(client)
@@ -976,7 +1109,8 @@ class Server:
         return []
 
     def _forget(self, client) -> None:
-        for d in (self._hosts, self._senders, self._ports, self._names, self._osc_ports, self._packets):
+        for d in (self._hosts, self._senders, self._ports, self._names, self._osc_ports, self._packets,
+                  self._lost):
             d.pop(client, None)
         self._mute.discard(client)
         if self._crossings:
@@ -987,9 +1121,10 @@ class Server:
             self._heard[client] = now
 
     def tick(self, now: float) -> list:
-        """Drop the clients silent for PING_TIMEOUT seconds, and ping the
-        others every PING_PERIOD seconds."""
-        actions = []
+        """Drop the clients silent for PING_TIMEOUT seconds, ping the others
+        every PING_PERIOD seconds, and refuse the calls the host did not
+        judge within CALL_TIMEOUT seconds."""
+        actions = self._calls_late(now) if self._judging else []
         if self._last_tick is not None and now - self._last_tick > PING_PERIOD:
             # the host did not run: that silence is its own, not the clients'
             for client in self._heard:
@@ -1066,9 +1201,9 @@ class Server:
         path = "/" + path.strip("/") if path.strip("/") else "/"
         asked = [k.upper() for k in query.split("&") if k and "=" not in k]
         leaf = self.leaves.get(path)
-        if leaf is None or not asked or any(k not in ATTRIBUTES or k == "CONTENTS" for k in asked):
+        if leaf is None or not asked or any(k not in self.attributes() or k == "CONTENTS" for k in asked):
             return self._once("text", "query", f"ignored a query on the WebSocket: {text[:120]}")
-        node = leaf.attributes(self.values.get(path))
+        node = self._attributes(leaf, self.values.get(path))
         answer = {k: node[k] for k in asked if k in node}
         if leaf.spec.access == ACCESS_SET:
             answer.pop("VALUE", None)               # written, never read (proposal, l. 96 to 101)
@@ -1180,9 +1315,9 @@ class Server:
             actions = []
             for address, values, args in items:
                 if address in self._in:
-                    _, before, _, previous = self._in[address]
+                    _, before, _, previous, _ = self._in[address]
                     actions += self._trace(before, address, previous, "replaced by a newer value of the frame")
-                self._in[address] = (values, origin, values == args, args)
+                self._in[address] = (values, origin, values == args, args, next(self._places))
                 self._arrived[address] = now
             return actions
         try:
@@ -1201,12 +1336,15 @@ class Server:
                 actions += self._trace(origin, m.address, m.args, "unknown address")
                 continue
             if leaf.call:           # before its arguments are read against the TYPE: the host checks them
-                args = tuple(a for a in m.args if a is not IMPULSE)
-                if len(self._calls_in) >= MAX_CALLS:
+                call = _Call(m.address, m.args, m.typetags, origin, now)
+                if len(self._calls_in) + len(self._judging) >= MAX_CALLS:
                     self.stats["dropped"] += 1
-                    actions += self._trace(origin, m.address, args, "dropped: too many calls in the frame")
-                else:
-                    self._calls_in.append((m.address, args, origin, now))
+                    self.stats["calls_refused"] += 1
+                    actions += self._trace(origin, m.address, call.given(), "refused: too many calls wait")
+                    continue
+                if not self.judge_calls:        # accepted now: to who listens now, at the next flush_out()
+                    call.to, call.place = self._call_listeners(m.address, origin), next(self._places)
+                self._calls_in.append(call)
                 continue
             values = decode(leaf, m)
             if isinstance(values, Refusal):
@@ -1221,13 +1359,13 @@ class Server:
                     self.stats["dropped"] += 1
                     actions += self._trace(origin, m.address, m.args, "dropped: too many pulses in the frame")
                     continue
-                self._pulses_in.append((m.address, origin))
+                self._pulses_in.append((m.address, origin, next(self._places)))
             else:
                 if m.address in self._in:
-                    _, before, _, args = self._in[m.address]
+                    _, before, _, args, _ = self._in[m.address]
                     actions += self._trace(before, m.address, args, "replaced by a newer value of the frame")
                 # as written, or bounded: then the sender gets the real value back
-                self._in[m.address] = (values, origin, values == tuple(m.args), m.args)
+                self._in[m.address] = (values, origin, values == tuple(m.args), m.args, next(self._places))
                 self._arrived[m.address] = now
         return actions
 
@@ -1268,7 +1406,7 @@ class Server:
         pending, self._in = self._in, {}
         if now is not None:
             self._gesture = {a: t for a, t in self._gesture.items() if now - t < self.gesture_hold}
-        for address, (values, origin, as_written, args) in pending.items():
+        for address, (values, origin, as_written, args, place) in pending.items():
             if address not in self.leaves:
                 actions += self._trace(origin, address, args, "ignored: the leaf is gone")
                 continue
@@ -1298,24 +1436,33 @@ class Server:
             else:
                 result = "unchanged"
             actions += self._trace(origin, address, args, result)
-            self._out[address] = (values, origin)
+            self._out[address] = (values, origin, place)
         if updates:
             self.stats["applied"] += len(updates)
             actions.append(SetValues(tuple(updates)))
         actions += written
         calls, self._calls_in = self._calls_in, []
-        for address, args, origin, arrived in calls:
-            if address in self.leaves:
-                actions += self._trace(origin, address, args, "called")
-                actions.append(Called(address, args, origin, arrived))
+        for call in calls:
+            if call.address not in self.leaves:
+                continue
+            number = 0
+            if self.judge_calls:
+                number = next(self._numbers)
+                self._judged[number] = call
+                self._judging[number] = call.arrived
+            elif call.to:
+                self._calls_out.append(call)
+            actions += self._trace(call.origin, call.address, call.given(),
+                                   "handed to the host, which judges it" if number else "called")
+            actions.append(Called(call.address, call.given(), call.origin, call.arrived, number))
         pulses, self._pulses_in = self._pulses_in, []
-        for address, origin in pulses:
+        for address, origin, place in pulses:
             if address not in self.leaves:
                 continue
             actions += self._trace(origin, address, (), "pulse fired")
             entry = self._absorb.setdefault(address, [ABSORB_FRAMES, 0])
             entry[0], entry[1] = ABSORB_FRAMES, entry[1] + 1
-            self._pulses_out.append((address, origin))
+            self._pulses_out.append((address, origin, place))
             actions.append(Pulse(address))
         return actions
 
@@ -1344,7 +1491,7 @@ class Server:
         if values != self.values.get(address):
             self.values[address] = values
             self._generation += 1
-        self._out[address] = (values, origin)
+        self._out[address] = (values, origin, next(self._places))
         return []
 
     def _crossed(self, client, address, values) -> bool:
@@ -1353,8 +1500,11 @@ class Server:
         entry = self._sent.get(client, {}).get(address)
         return entry is not None and self._frame - entry[0] < CROSS_FRAMES and entry[1] != values
 
-    def flush_out(self) -> list:
-        """Once per frame: the tree changes, then one bundle per client."""
+    def flush_out(self, queued=None) -> list:
+        """Once per frame: the tree changes, then one bundle per client.
+        `queued(client)`: the bytes that wait to leave for it; a call that
+        would make them more than calls_queue is left out for that client, and
+        counted. Without it, none is."""
         self._frame += 1
         actions, self._notes = self._notes, []
         texts, self._texts = self._texts, []
@@ -1364,22 +1514,40 @@ class Server:
                 actions += [Trace(f"tx ws {client} {t}") for t in texts]
         out, self._out = self._out, {}
         pulses, self._pulses_out = self._pulses_out, []
+        calls, self._calls_out = self._calls_out, []
         for address in list(self._absorb):
             self._absorb[address][0] -= 1
             if self._absorb[address][0] <= 0:
                 del self._absorb[address]
         replies, self._replies = self._replies, {}
-        if not out and not pulses and not replies:
+        if not out and not pulses and not calls and not replies:
             return actions
         # the value of a write-only leaf is written, never read: LISTEN gives none (proposal, l. 96 to 101)
-        items = [(a, v, o) for a, (v, o) in out.items() if a in self.leaves and self.leaves[a].spec.access != ACCESS_SET]
-        items += [(a, None, o) for a, o in pulses if a in self.leaves]
+        items = [(n, a, v, o, None) for a, (v, o, n) in out.items()
+                 if a in self.leaves and self.leaves[a].spec.access != ACCESS_SET]
+        items += [(n, a, None, o, None) for a, o, n in pulses if a in self.leaves]
+        items += [(c.place, c.address, None, c.origin, c) for c in calls if c.address in self.leaves]
+        items.sort(key=operator.itemgetter(0))
         encoded = {}        # item index -> packet, encoded the first time a client needs it
         for client, paths in self.clients.items():
             everything = self.send_unlistened and client not in self._listened
-            sent, last = [], self._sent.get(client)
-            for i, (a, v, o) in enumerate(items):
-                if o == client or not (everything or a in paths):
+            sent, last, room = [], self._sent.get(client), None
+            for i, (_, a, v, o, call) in enumerate(items):
+                if o == client or not (a in paths or everything and call is None):
+                    continue
+                if call is not None:
+                    if client not in call.to:
+                        continue
+                    if i not in encoded:
+                        encoded[i] = encode_message(a, call.args, call.tags)
+                    if queued is not None:
+                        if room is None:
+                            room = self.calls_queue - queued(client)
+                        if len(encoded[i]) > room:
+                            actions += self._call_lost(client)
+                            continue
+                        room -= len(encoded[i])
+                    sent.append((a, encoded[i]))
                     continue
                 if i not in encoded:
                     encoded[i] = encode(self.leaves[a], v)
@@ -1402,6 +1570,14 @@ class Server:
             self.stats["sent"] += len(packets)
             self.stats["packets"] += 1
         return actions
+
+    def _call_lost(self, client) -> list:
+        self.stats["calls_lost"] += 1
+        self._lost[client] = self._lost.get(client, 0) + 1
+        if self._lost[client] > 1:
+            return []
+        return [Log(f"client {client} reads too slowly: {self.calls_queue} bytes wait for it, calls are left out "
+                    "(said once; ?PEERS counts them in CALLS_LOST)")]
 
     def connections(self, now: float | None = None) -> dict:
         """The answer to ?PRISM_CONNECTIONS, as libossia writes it."""
@@ -1436,6 +1612,8 @@ class Server:
                     c[key] = known[client]
             c["LISTEN"] = sorted(paths)
             c["PACKETS"] = self._packets.get(client, 0)
+            if not self.proposal_only:
+                c["CALLS_LOST"] = self._lost.get(client, 0)
             clients.append(c)
         senders = []
         for (host, port), (packets, last) in reversed(self._udp_sources.items()):
@@ -1455,6 +1633,7 @@ class Server:
         self.listeners = {}
         self.clients = {}
         self._in, self._pulses_in, self._out, self._pulses_out, self._calls_in = {}, [], {}, [], []
+        self._calls_out, self._judging, self._judged, self._lost = [], {}, {}, {}
         self._texts, self._absorb = [], {}
         self._heard, self._dropped, self._next_ping, self._last_tick = {}, set(), None, None
         self._mute = set()
@@ -1464,4 +1643,4 @@ class Server:
         return actions
 
     def _attributes_changed(self, address: str) -> str:
-        return _command("ATTRIBUTES_CHANGED", self.leaves[address].attributes(self.values.get(address)))
+        return _command("ATTRIBUTES_CHANGED", self._attributes(self.leaves[address], self.values.get(address)))

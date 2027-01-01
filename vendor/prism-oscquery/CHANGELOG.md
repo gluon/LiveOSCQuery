@@ -12,6 +12,51 @@ This repository is the only source of the package since 0.4.0.
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+A function is listened to: when someone strikes on one screen, the others get
+the strike (rule R20 of the PRISM specification 1.6.0).
+
+### Added
+
+- Server: `add_call(listen=True)`. Each call goes to every client that listens
+  to the function, in one order, two alike included, its author excepted.
+  `call()` for the host's own. Every function says `LISTEN_CALLS` in the tree,
+  `true` or `false`, and `EXTENSIONS` declares it, except with `proposal_only`.
+- Server: a host may judge the calls, `on_call(callback, judge=True)`, then
+  `accept_call()` or `refuse_call()`, from any thread. 4,096 wait at most, 5 s
+  each; `calls_refused` counts those refused.
+- Server: `calls_queue`, 16 MiB: past it, the calls to a client that reads too
+  slowly are left out and counted, `calls_lost`, and `CALLS_LOST` in `?PEERS`.
+- Client: `on_call()` gives every call received of the functions it listens to.
+- `examples/calls.py`.
+
+### Behavior changes
+
+- Server: a program with UDP only (`udp_open()`) gets the values of a tick in
+  one bundle, or in several under 1,400 bytes, no longer one message a
+  datagram: rule R11. **A program that does not read OSC bundles no longer gets
+  the values that change together.**
+- Client: no `LISTEN` goes any more for a leaf of `ACCESS` 2 without `VALUE` on a
+  device that does not declare `LISTEN_CALLS`, nor on one that says `false`
+  (rules R5 and R20): nothing came for it.
+- Server: a call past 4,096 in one tick, dropped as before, is also counted in
+  `calls_refused`.
+
+### Changed
+
+- `Call.number` and the core's `Called.number`, 0 for a call that is not judged.
+
+### Fixed
+
+- Server: the impulses a client writes in a bundle reached the others after the
+  values of that bundle, wherever they were written. What is received or
+  changed in a tick now leaves in that order; of two values of a leaf, the last
+  one, in its own place. The host's `set()` and `pulse()` too.
+- Server: a value set, or a pulse fired, just before or after a `rename()` of
+  its leaf, in the same tick, was lost, `get()` included; so was, for the
+  others, a value a client wrote in that tick.
+
 ## [0.7.3] - 2026-12-30
 
 A leaf that a device publishes while a client connects reaches that client.

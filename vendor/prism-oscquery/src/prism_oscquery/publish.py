@@ -62,6 +62,7 @@ class ParDesc:
     address: str | None = None      # set by a host that chooses it; otherwise /<page>/<name>
     writeonly: bool = False         # ACCESS 2: written by clients, never read
     typetags: str = ""              # style Call only: the TYPE published, an impulse when empty
+    listen_calls: bool = False      # style Call only: its calls can be listened to (LISTEN_CALLS)
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,7 @@ class Leaf:
     spec: ParSpec           # typetags, range and clip modes, for bounding
     description: str
     call: bool = False      # a function of the host: every message to it is a call, whatever its arguments (0.7.0)
+    listen_calls: bool = False      # a function whose calls go to the clients that listen to it (0.8.0)
 
     @property
     def size(self) -> int:
@@ -100,6 +102,8 @@ class Leaf:
             node["CLIPMODE"] = list(self.spec.clipmodes)
         if self.spec.units:     # the components of a color: not units, in the proposal
             node["EXTENDED_TYPE"] = list(self.spec.units)
+        if self.call:
+            node["LISTEN_CALLS"] = self.listen_calls
         value = json_value(self, values) if self.spec.access != ACCESS_SET else None
         if value is not None:
             node["VALUE"] = value
@@ -141,7 +145,7 @@ def leaf_of(par: ParDesc) -> Leaf | Unpublished:
         address = par.address or address_of(par.page, par.name)
         spec = ParSpec(address, style, 1, par.typetags or "I", (), (), None, False, False, segment(par.page), (),
                        ACCESS_SET)
-        return Leaf(address, par.page, par.name, style, spec, par.label or par.name, True)
+        return Leaf(address, par.page, par.name, style, spec, par.label or par.name, True, par.listen_calls)
     if style in FLOAT_STYLES or style == "Int":
         kind = "Int" if style == "Int" else "Float"
     elif style == "RGBA" and size in COMPONENT_COLOR_UNITS:

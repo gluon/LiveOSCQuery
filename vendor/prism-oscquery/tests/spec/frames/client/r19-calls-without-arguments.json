@@ -1,0 +1,31 @@
+{
+  "frame": 1,
+  "id": "r19-calls-without-arguments",
+  "rule": "R19",
+  "title": "Four calls of a function that takes no argument: four messages",
+  "role": "client",
+  "needs": ["client.call"],
+  "tree": {
+    "/go": {"TYPE": "I", "ACCESS": 2}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}},
+    "ws_queries": true
+  },
+  "steps": [
+    {"client": "connect"},
+    {"wait_ms": 500},
+    {"device": "drain"},
+    {"client": "call", "address": "/go", "arguments": []},
+    {"wait_ms": 200},
+    {"client": "call", "address": "/go", "arguments": []},
+    {"wait_ms": 200},
+    {"client": "call", "address": "/go", "arguments": []},
+    {"client": "call", "address": "/go", "arguments": []},
+    {"device": "expect_osc", "address": "/go", "within_ms": 2000},
+    {"device": "expect_osc", "address": "/go", "within_ms": 2000},
+    {"device": "expect_osc", "address": "/go", "within_ms": 2000},
+    {"device": "expect_osc", "address": "/go", "within_ms": 2000},
+    {"device": "expect_no_osc", "address": "/go", "for_ms": 500}
+  ]
+}

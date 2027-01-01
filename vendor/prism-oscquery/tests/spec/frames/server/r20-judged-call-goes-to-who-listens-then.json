@@ -1,0 +1,29 @@
+{
+  "frame": 1,
+  "id": "r20-judged-call-goes-to-who-listens-then",
+  "rule": "R20",
+  "title": "A call received before a LISTEN and accepted after it goes to the client that listens now, and not to the one that stopped",
+  "role": "server",
+  "kind": "case",
+  "needs": ["host.listen_calls", "host.judged_calls"],
+  "tree": {
+    "/hit": {"TYPE": "ff", "ACCESS": 2, "LISTEN_CALLS": true}
+  },
+  "steps": [
+    {"host": "judge_calls"},
+    {"peer": "a", "do": "ws_open"},
+    {"peer": "b", "do": "ws_open"},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"peer": "c", "do": "ws_open"},
+    {"wait_ms": 200},
+    {"peer": "a", "do": "send_osc", "via": "ws", "osc": "2f686974000000002c6666003e8000003f000000"},
+    {"wait_ms": 200},
+    {"peer": "b", "do": "ws_text", "json": {"COMMAND": "IGNORE", "DATA": "/hit"}},
+    {"peer": "c", "do": "ws_text", "json": {"COMMAND": "LISTEN", "DATA": "/hit"}},
+    {"wait_ms": 200},
+    {"host": "accept_call", "address": "/hit", "arguments": [0.25, 0.5], "within_ms": 1000},
+    {"peer": "c", "do": "expect_osc", "osc": "2f686974000000002c6666003e8000003f000000", "within_ms": 1000},
+    {"peer": "b", "do": "expect_no_osc", "address": "/hit", "for_ms": 400},
+    {"peer": "c", "do": "expect_no_osc", "address": "/hit", "for_ms": 400}
+  ]
+}

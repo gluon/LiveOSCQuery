@@ -38,9 +38,9 @@ def test_a_tick_compares_only_the_values_set_since_the_last_one():
     with server:
         real = server.core.frame_values
 
-        def frame_values(values):
+        def frame_values(values, *more):
             compared.append(set(values))
-            return real(values)
+            return real(values, *more)
         server.core.frame_values = frame_values
         time.sleep(0.2)
         compared.clear()

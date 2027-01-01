@@ -1,0 +1,31 @@
+{
+  "frame": 1,
+  "id": "r19-calls-of-mixed-types",
+  "rule": "R19",
+  "title": "Four calls with a float, an integer and a string: four messages, in order",
+  "role": "client",
+  "needs": ["client.call"],
+  "tree": {
+    "/fn": {"TYPE": "fis", "ACCESS": 2}
+  },
+  "device": {
+    "host_info": {"NAME": "spec-device", "OSC_PORT": "${device.osc_port}", "OSC_TRANSPORT": "UDP", "EXTENSIONS": {"ACCESS": true, "VALUE": true, "RANGE": true, "CLIPMODE": true, "DESCRIPTION": true, "LISTEN": true, "PATH_CHANGED": true, "PATH_ADDED": true, "PATH_REMOVED": true, "PATH_RENAMED": true}},
+    "ws_queries": true
+  },
+  "steps": [
+    {"client": "connect"},
+    {"wait_ms": 500},
+    {"device": "drain"},
+    {"client": "call", "address": "/fn", "arguments": [0.25, 60, "a"]},
+    {"wait_ms": 200},
+    {"client": "call", "address": "/fn", "arguments": [0.25, 60, "a"]},
+    {"wait_ms": 200},
+    {"client": "call", "address": "/fn", "arguments": [0.5, 61, "b"]},
+    {"client": "call", "address": "/fn", "arguments": [0.75, 62, "c"]},
+    {"device": "expect_osc", "osc": "2f666e002c666973000000003e8000000000003c61000000", "within_ms": 2000},
+    {"device": "expect_osc", "osc": "2f666e002c666973000000003e8000000000003c61000000", "within_ms": 2000},
+    {"device": "expect_osc", "osc": "2f666e002c666973000000003f0000000000003d62000000", "within_ms": 2000},
+    {"device": "expect_osc", "osc": "2f666e002c666973000000003f4000000000003e63000000", "within_ms": 2000},
+    {"device": "expect_no_osc", "address": "/fn", "for_ms": 500}
+  ]
+}
