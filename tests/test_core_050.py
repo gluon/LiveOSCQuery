@@ -176,10 +176,9 @@ class Internals(unittest.TestCase):
         actions = s.core.reset()
         self.assertEqual([(a.address, a.listening, a.why) for a in actions], [("/tempo", False, "reset")])
 
-    def test_the_addresses_set_since_the_last_tick_are_a_set(self):
-        # 0.5.0: OscQueryServer._dirty is a set, and the core calls _dirty.discard()
-        s = server()
-        self.assertTrue(hasattr(s._dirty, "discard"), "_dirty must be a set: the core discards from it")
+    def test_the_addresses_set_since_the_last_tick_are_the_core_s_own(self):
+        # 0.5.0: OscQueryServer._dirty is a set; 0.8.0: a dict, address -> place. This server has _set_since
+        self.assertEqual(server()._dirty, {})
 
 
 if __name__ == "__main__":
