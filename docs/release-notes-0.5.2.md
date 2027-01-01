@@ -24,7 +24,9 @@ and is kept.
   ([live_board](https://github.com/gluon/LiveOSCQuery/blob/v0.5.2/examples/README.md#a-board-in-processing)):
   the song, the clips and the faders, and a connection to copy into your sketch.
 
-The examples are in the repository, not in the archive below.
+The examples are in the repository, not in the archive below. If you took one of them
+before this release, take it again: a value that moved while the example was reading
+the set could stay at the one before.
 
 ## Fixed
 

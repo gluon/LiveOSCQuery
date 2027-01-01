@@ -177,6 +177,7 @@ class Reader:
         self.news = news
         self.link, self.parts, self.values, self.listened = link, {}, {}, {}
         self.dirty, self.quiet = {"/"}, 0.0     # what changed, and when it was said
+        self.told = {}                          # what Live told since the last question: newer than its answer
 
     def ask(self, addresses, what="VALUE"):
         """What LiveOSCQuery answers for each address; those it does not have are not in it. Many at once
@@ -207,7 +208,7 @@ class Reader:
                 if address.endswith("/value_text"):
                     self.news.put(("text", address, value))
                     continue
-                self.values[address] = value
+                self.values[address] = self.told[address] = value
                 self.news.put(("value", address, value))
                 if address.rsplit("/", 1)[1] in ("name", "color", "time", "last_event_time"):
                     self.change(address)
@@ -234,7 +235,7 @@ class Reader:
         if not owners <= set(self.parts) | {"/live/cue_points", "/live/last_event_time"} \
                 or any(path in self.parts for path in dirty):       # a track came, went or has a new place
             owners = None
-        before = set(self.listened)
+        before, self.told = set(self.listened), {}
         if owners is None or owners & set(self.parts):
             self.tracks([part for part in self.parts if owners and part in owners])
         if owners is None or not owners <= set(self.parts):
@@ -246,6 +247,10 @@ class Reader:
             if address not in before or owners is None or "/".join(address.split("/")[:4]) in owners:
                 self.link.send(json.dumps({"COMMAND": "LISTEN", "DATA": address}))
         self.listened = dict.fromkeys(wanted)
+        self.values.update(self.told)
+        self.told = {}                          # the new ones, once more: they may have moved before they were listened to
+        self.values.update((address, leaf(node)) for address, node in self.ask(wanted - before).items())
+        self.values.update(self.told)
         song = dict(self.of, parts=list(self.parts.values()))
         self.news.put(("song", song, {address: self.values.get(address) for address in wanted}))
 

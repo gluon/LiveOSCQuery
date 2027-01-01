@@ -112,7 +112,8 @@ class Channels(unittest.TestCase):
             if done():
                 return
             time.sleep(0.005)
-        self.fail(f"not seen: {what}")
+        here = [(one["at"], one["lost"], one["new"], one["value"], one["turned"]) for one in self.state["chosen"]]
+        self.fail(f"not seen: {what}. Chosen: {here}. Followed: {self.heard()}. Link: {self.state['link'] is not None}. Tracks: {self.names()}")
 
     def frames(self, count):
         for _ in range(count):
@@ -194,6 +195,29 @@ class Channels(unittest.TestCase):
             self.panel.lselect.val, self.panel.u.val = down, x / self.live.WIDTH
             self.frames(1)
         self.until(lambda: self.in_live(lambda song: abs(song.tracks[0].mixer_device.volume.value - 0.75) < 1e-6), "the fader")
+
+    def test_a_value_that_moves_while_the_set_is_read(self):
+        """The answer to a question is older than what Live told after it: it does not cover it."""
+        self.live.choose(VOLUME % 0)
+        self.until(lambda: self.channels() and VOLUME % 0 in self.heard(), "the channel")
+        ask, moved, volume = self.live.Reader.ask, [], self.in_live(lambda song: song.tracks[0].mixer_device.volume)
+
+        def slow(reader, addresses, *what):
+            addresses = list(addresses)
+            answers = ask(reader, addresses, *what)
+            if VOLUME % 0 in addresses and VOLUME % 0 in reader.listened and not moved:
+                moved.append(self.in_live(lambda song: setattr(volume, "value", 0.375)))
+                end = time.monotonic() + 2
+                while VOLUME % 0 not in reader.told and time.monotonic() < end:
+                    reader.hear(0.02)
+            return answers
+        self.live.Reader.ask = slow
+        self.in_live(lambda song: setattr(song.tracks[0], "name", "Again"))      # the set is read again
+        self.until(lambda: moved and "Again" in self.names(), "the reading")
+        for _ in range(60):                                             # the end of the reading comes too
+            self.frames(1)
+            time.sleep(0.01)
+        self.assertEqual(list(self.channels().values())[0], 0.375)
 
     def test_the_way_back(self):
         self.live.choose(VOLUME % 1)

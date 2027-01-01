@@ -55,6 +55,7 @@ class LiveSet implements WebSocket.Listener {
   private final int port;
   private final ConcurrentHashMap<String, Object> values = new ConcurrentHashMap<String, Object>();
   private final ConcurrentHashMap<String, Long> written = new ConcurrentHashMap<String, Long>();
+  private final HashSet<String> told = new HashSet<String>();         // what Live told since a question: newer than its answer
   private final LinkedBlockingQueue<Object> inbox = new LinkedBlockingQueue<Object>();      // String, byte[], or "" once closed
   private final StringBuilder text = new StringBuilder();
   private final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -236,6 +237,7 @@ class LiveSet implements WebSocket.Listener {
   }
 
   private void read() throws Exception {
+    told.clear();
     ArrayList<String> places = new ArrayList<String>(), slots = new ArrayList<String>(), rest = new ArrayList<String>();
     for (int i = 0; i < TRACKS; i++) places.add("/live/tracks/" + i);
     HashMap<String, JSONObject> got = ask(under(places, "name", "color"), "VALUE");
@@ -288,13 +290,17 @@ class LiveSet implements WebSocket.Listener {
     follow.addAll(leaves.keySet());
     for (String address : listened) if (!follow.contains(address)) send("{\"COMMAND\":\"IGNORE\",\"DATA\":\"" + address + "\"}");
     for (String address : follow) send("{\"COMMAND\":\"LISTEN\",\"DATA\":\"" + address + "\"}");       // said again: an address may be another thing now
+    ArrayList<String> fresh = new ArrayList<String>();
+    for (String address : follow) if (!listened.contains(address)) fresh.add(address);
     listened = follow;
+    told.clear();                                       // the new ones, once more: they may have moved before they were listened to
+    for (Map.Entry<String, JSONObject> one : ask(fresh, "VALUE").entrySet()) keep(one.getKey(), leaf(one.getValue()));
   }
 
-  /** What a reading says of a value, unless it was written from here meanwhile. */
+  /** What a reading says of a value, unless Live told it or it was written from here meanwhile. */
   private void keep(String address, Object value) {
     Long when = written.get(address);
-    if (value != null && (when == null || System.currentTimeMillis() - when > 1000)) values.put(address, value);
+    if (value != null && !told.contains(address) && (when == null || System.currentTimeMillis() - when > 1000)) values.put(address, value);
   }
 
   private ArrayList<String> under(ArrayList<String> places, String... names) {
@@ -323,6 +329,7 @@ class LiveSet implements WebSocket.Listener {
       : tag == 's' ? (Object) string(data) : tag == 'T' ? (Object) true : tag == 'F' ? (Object) false : null;
     if (value == null) return;
     Object before = values.put(address, value);
+    told.add(address);
     String name = address.substring(address.lastIndexOf('/') + 1);
     if ((name.equals("name") || name.equals("color") || name.equals("time")) && !value.equals(before)) again();
   }
