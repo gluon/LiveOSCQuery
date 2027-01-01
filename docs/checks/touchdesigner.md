@@ -1,9 +1,26 @@
 # TouchDesigner check
 
-Two checks: the component of
-[examples/touchdesigner](../../examples/README.md#ableton-live-in-touchdesigner),
+Three checks: the two components that show and choose, seen on 2027-01-01, the
+component made of OSC operators,
+[live_touchdesigner.py](../../examples/README.md#ableton-live-in-touchdesigner),
 done on 2026-12-27, then a check with an OSCQuery client component, not done
 yet.
+
+## What one chooses, and the picture of the set
+
+2027-01-01, by Julien Bayle, TouchDesigner 2022.35280, macOS, on the Mac that
+runs Live, the files dropped by hand and run with **Run Script**. What his
+pictures of the screen show:
+
+| File | Seen |
+| :- | :- |
+| `live_on_screen.py` | the circle with the tracks of the set by name and in their colours, the parameters of the two return devices, the position of Live, the list of what moved. That version had the song around the circle; it has a line of its own since, seen in a rendering of the shader and not yet in TouchDesigner |
+| `live_channels.py` | the component built, its window drawn; four values of a Drift chosen, out as four channels; a Noise CHOP wired into its input with a channel of the same kind of name. The second channel read 0.131 while Live showed 49.5 Hz for the frequency of the filter: 20 Hz to 20 kHz, 0.131 of the way is 49.4 Hz |
+
+Not seen yet in TouchDesigner: the parameters of the page Channels, added after,
+the mouse wheel, and TouchDesigner 2025. The logic of both files is tested against
+the whole script on a fake set (`tests/test_live_channels.py`,
+`tests/test_live_on_screen.py`).
 
 ## The example component
 
