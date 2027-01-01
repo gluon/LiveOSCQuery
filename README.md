@@ -33,6 +33,10 @@ or a web page can read, follow and change.
 
 From the install to the phone.
 
+**Four short films, one for each place**: the arrangement, the studio, the class,
+the gallery. [Watch them](https://structure-void.com/tools/liveoscquery/#films), or
+follow the [playlist](https://www.youtube.com/playlist?list=PLCa_cSFuylRU).
+
 ## How to install
 
 You need Ableton Live 12.1 or later, on macOS or Windows.
