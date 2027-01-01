@@ -2,9 +2,8 @@
 
 <img src="docs/img/banner.png" width="900" alt="An Ableton Live set linked to Max, TouchDesigner, Chataigne, ossia score, VDMX, Python and any browser, with the mixer of the set on a phone.">
 
-[![Release](https://img.shields.io/github/v/release/gluon/LiveOSCQuery?style=for-the-badge&color=f5a742)](https://github.com/gluon/LiveOSCQuery/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/gluon/LiveOSCQuery/total?style=for-the-badge&color=f5a742)](https://github.com/gluon/LiveOSCQuery/releases)
-
+[![Release](https://img.shields.io/github/v/release/gluon/LiveOSCQuery)](https://github.com/gluon/LiveOSCQuery/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/gluon/LiveOSCQuery/total)](https://github.com/gluon/LiveOSCQuery/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 [![Ableton Live 12.1 or later](https://img.shields.io/badge/Ableton_Live-12.1%2B-black)](docs/install.md)
 [![macOS and Windows](https://img.shields.io/badge/macOS_%7C_Windows-lightgrey)](docs/limits.md)
@@ -25,9 +24,11 @@ or a web page can read, follow and change.
 - **One script inside Live.** No other program to start, no account, free and
   open source.
 
-[<img src="docs/img/film.png" width="640" alt="The film: a Live set, and its mixer in the browser of a phone.">](https://youtu.be/0WvMTiwXfIM)
+[<img src="docs/img/film.png" width="640" alt="Watch the film: a Live set, and its mixer in the browser of a phone.">](https://youtu.be/0WvMTiwXfIM)
 
-[The film](https://youtu.be/0WvMTiwXfIM), 1 min 49, from the install to the phone.
+[![Watch on YouTube](https://img.shields.io/badge/Watch_on_YouTube-1_min_49-red?style=for-the-badge&logo=youtube&logoColor=white&labelColor=red)](https://youtu.be/0WvMTiwXfIM)
+
+From the install to the phone.
 
 ## How to install
 
