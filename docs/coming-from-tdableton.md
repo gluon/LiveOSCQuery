@@ -7,8 +7,8 @@ LiveOSCQuery's addresses, from Derivative's documentation as read on
 have not been run side by side, and no speed was compared.
 
 In TouchDesigner, the component of
-[examples/touchdesigner](../examples/README.md#ableton-live-in-touchdesigner)
-gives these addresses as CHOP channels, both ways.
+[examples/touchdesigner](../examples/README.md#what-you-choose-in-live-as-channels-in-touchdesigner)
+lists the set by its names. What you choose there is a CHOP channel, both ways.
 
 ## How the two differ
 
@@ -17,7 +17,7 @@ gives these addresses as CHOP channels, both ways.
 | In Live | a control surface, and Max for Live devices for MIDI, for levels inside a chain, for mapping and for all that racks do | a control surface alone: no device in the set |
 | Who can use it | TouchDesigner | any program that speaks OSC or OSCQuery, several at once |
 | What a program has to know | the menus of its components | nothing: the tree gives every address, its type and its range |
-| Tracks | by name in the menus; two tracks or devices with the same name confuse it, and it offers to rename them | by number: names can repeat |
+| Tracks | by name in the menus; two tracks or devices with the same name confuse it, and it offers to rename them | by number: names can repeat. The component of the examples lists them by name, and follows a track that is moved or renamed |
 | Undo | each value written adds an undo step in Live, unless it goes through a rack device | `begin_gesture` and `end_gesture` around a move make it one Undo |
 | Versions | Live 11.1.5 or later | Live 12.1 or later |
 
@@ -46,7 +46,5 @@ the schema (`/tracks/1`), from 0 under `/live`.
   frequency (abletonLevel, with a Max for Live device). Here, the meters of
   Live's mixer only.
 - **Mapping** through Live's own mapping (abletonMapper).
-- **Components with menus**: a track, a device or a parameter chosen by its
-  name. Here, an address.
 - **It installs itself** from TouchDesigner.
 - It runs on Live 11.

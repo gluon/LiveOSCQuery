@@ -10,6 +10,17 @@ Every notable change of LiveOSCQuery. Format:
 
 ### Added
 
+- An example for TouchDesigner, `examples/touchdesigner/live_on_screen.py`:
+  everything Live tells on one picture, one bar for each value of each track, and
+  the way back: a bar that is dragged, a clip or a part of the song that is clicked
+  moves Live. It follows the set over the WebSocket: a track that comes or goes is
+  drawn at once.
+
+- An example for TouchDesigner, `examples/touchdesigner/live_channels.py`: the
+  values of Live one chooses, by their names, become CHOP channels, and a channel
+  given back moves Live, by its name or by a parameter of the component where one
+  drops a CHOP. Nothing goes in the set.
+
 - An example for Processing, `examples/processing/live_board`: the song, the clips
   and the faders on one board. Its tab `LiveSet.pde` connects any sketch to Live,
   with no library.

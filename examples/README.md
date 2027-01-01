@@ -24,7 +24,9 @@ python3 tools/demo_set.py
 | [Clips and steps, on a grid of pads](#the-set-on-a-grid-of-pads) | web page |
 | [Mixer, selected device, clip notes](#patches-for-max-nothing-to-install) | Max, nothing to install |
 | [Tempo, track 1, scenes](#a-patch-for-max-with-the-ossia-package) | Max, with the ossia package |
-| [Live in TouchDesigner](#ableton-live-in-touchdesigner) | TouchDesigner, nothing to install |
+| [What you choose in Live, as channels, both ways](#what-you-choose-in-live-as-channels-in-touchdesigner) | TouchDesigner, nothing to install |
+| [The mixer of Live, as channels](#ableton-live-in-touchdesigner) | TouchDesigner, nothing to install |
+| [Everything Live tells, on a TouchDesigner screen](#everything-live-tells-on-a-touchdesigner-screen) | TouchDesigner, nothing to install |
 | [A board: song, clips, faders](#a-board-in-processing) | Processing, nothing to install |
 | [A fade](#a-fade-in-python) | Python |
 | [A clip that changes by itself](#a-clip-that-changes-by-itself-in-python) | Python |
@@ -181,11 +183,66 @@ time. A work build of the ossia package, with Max 9.2.1, refused a tree of
 268.8 MB on 2026-12-21; the package from the Package Manager was not tried on
 a tree of that size.
 
+## What you choose in Live, as channels in TouchDesigner
+
+[`touchdesigner/live_channels.py`](touchdesigner/live_channels.py): the set is
+in a window, by its names. Type a few letters, press Enter, and the value is a
+CHOP channel. Nothing goes in the Live set: no device to add, nothing to map, and
+Live sends what you chose and nothing else.
+
+<img src="img/live_channels.png" width="880" alt="The window of the component, three times. First the set: the song, the scenes, then the tracks by name, Bass open with its volume and its level chosen, its clips, and the parameters of its Auto Filter. Then freq typed, and the sixteen parameters that have these letters. Then the six channels chosen, among them bass/volume at 0.850 and drums/auto_filter/frequency at 2000, each with its value.">
+
+1. Drop the file in a network. It becomes a Text DAT.
+2. Right-click it, **Run Script**. The component `live_channels` appears, and its
+   window opens.
+3. **Type**, `bass freq`, then Enter for the first one or a click for another. Or
+   open a track and click. Or press **Grab** and move a knob in Live: it comes.
+
+**From Live**: the output has one channel for each thing chosen, with a name one
+can read, `drums/auto_filter/frequency`. The values are in the units of Live, or
+from 0 to 1, as you choose in its parameters. The song gives its beat and its bar
+from 0 to 1, its position, its section and its tempo.
+
+**To Live**, three ways:
+
+- **its page Channels**: each thing chosen is a parameter there. Drop a CHOP on it,
+  write an expression, or turn it by hand. When nothing drives it, it follows Live;
+- **its input**: a channel with the same name moves Live each time it changes.
+  Wiring it does not make a fader jump;
+- **its window**: in the tab **Channels**, drag a channel from left to right.
+
+A clip and a scene start when their channel goes above 0.5. A whole move is one Undo
+in Live, whether a hand or an LFO makes it.
+
+**When the set changes**, the channels stay. A track you move or rename in Live
+keeps its channel. A track you delete leaves its channel with its last value, so
+that nothing breaks after it, and takes it back with an Undo. What you chose is
+saved with the project, and found again by its names.
+
+**Two Lives**: copy the component, and type the address of the second computer in
+the copy. Each has its own set, in the same network.
+
+From a script:
+
+```python
+live = op('live_channels/logic').module
+live.give('drums/volume', 0.5)
+live.choose('/live/tracks/0/mixer_device/volume/value')
+live.write('/live/scenes/0/fire')       # any address of LiveOSCQuery
+```
+
+At most: 64 tracks with 16 devices each, 256 parameters a device, 64 clips a
+track. The devices inside a rack are not in the list, its macros are.
+
+If you use TDAbleton: [what replaces what, and what it does that this does
+not](../docs/coming-from-tdableton.md).
+
 ## Ableton Live in TouchDesigner
 
 [`touchdesigner/live_touchdesigner.py`](touchdesigner/live_touchdesigner.py)
-builds a component, `live`, out of TouchDesigner's own OSC operators. Nothing
-goes in the Live set: no Max for Live, no device on the tracks.
+builds a smaller component, `live`, out of TouchDesigner's own OSC operators: the
+mixer of every track, with no choice to make, and the other addresses typed. Read it
+to build your own. Nothing goes in the Live set.
 
 1. Drop the file in a network. It becomes a Text DAT.
 2. Right-click it, **Run Script**. The component `live` appears beside it.
@@ -218,8 +275,47 @@ go at the next reading, and those of the other tracks go on without a break.
 For Live on another computer, type its address in the component's parameters.
 A value written comes back on the output, as every value of Live does.
 
-If you use TDAbleton: [what replaces what, and what it does that this does
-not](../docs/coming-from-tdableton.md).
+## Everything Live tells, on a TouchDesigner screen
+
+[`touchdesigner/live_on_screen.py`](touchdesigner/live_on_screen.py) builds a
+component, `live_screen`: a picture of the whole set, and a hand on it.
+
+<img src="img/live_on_screen.png" width="880" alt="A circle with one part for each of eight tracks, in its colour: its clips near the centre, then one bar for each value it has, and dashed lines from the centre to those that move. On the left, the value that moved last, Track Volume of Pad at 0.84, and the list of the addresses. Under it, the song as a line, with its locators and the playhead.">
+
+1. Drop the file in a network. It becomes a Text DAT.
+2. Right-click it, **Run Script**. The component `live_screen` appears beside it.
+3. To touch it, press **Open in a window** in its parameters, or make its viewer
+   active with the small button at its lower right.
+
+One part of the circle for each track, in its colour. From the centre:
+
+- **its clips**, the one that plays bright: a click launches it;
+- **one bar for each value**: volume, pan, sends, every parameter of every device,
+  then mute, solo and arm. Drag a bar, Live moves.
+
+Time is not in the circle. It has **a line of its own, under it**: the song from left
+to right, its locators and the playhead. A click goes to the locator.
+
+A value that moves in Live runs out from the centre, in the colour of its track. A
+value given from here runs back in, orange. On the left, each address with its
+value, and the way it went. A track added, deleted, renamed or moved is drawn at
+once: LiveOSCQuery says so on the WebSocket, nothing is asked again and again.
+
+Any address can be written, from any script, a CHOP Execute DAT for instance:
+
+```python
+screen = op('live_screen/logic').module
+screen.write('/live/tracks/0/mixer_device/volume/value', 0.5)
+screen.write('/live/tracks/0/clip_slots/0/fire')
+screen.jump('Drop')                     # a locator, by its name
+```
+
+`live_screen/out` is the picture. The table `live_screen/section` has the name of the
+section of the song that plays, its number, and how far in it one is, 0 to 1.
+
+At most: 64 tracks with 16 devices each and 256 parameters a device, 8 scenes. With
+more bars than the circle holds, the last ones of the longest tracks are followed
+and not drawn. The devices inside a rack are not shown, its macros are.
 
 ## A board in Processing
 
