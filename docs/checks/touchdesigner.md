@@ -17,8 +17,12 @@ pictures of the screen show:
 | `live_on_screen.py` | the circle with the tracks of the set by name and in their colours, the parameters of the two return devices, the position of Live, the list of what moved. That version had the song around the circle; it has a line of its own since, seen in a rendering of the shader and not yet in TouchDesigner |
 | `live_channels.py` | the component built, its window drawn; four values of a Drift chosen, out as four channels; a Noise CHOP wired into its input with a channel of the same kind of name. The second channel read 0.131 while Live showed 49.5 Hz for the frequency of the filter: 20 Hz to 20 kHz, 0.131 of the way is 49.4 Hz |
 
-Not seen yet in TouchDesigner: the parameters of the page Channels, added after,
-the mouse wheel, and TouchDesigner 2025. The logic of both files is tested against
+The same day, at 13:55, with the page Channels: a send chosen was at once a
+parameter of the component, at 0.255 as in the window and on the output, while
+the level and the bar of the song, which are only read, had none. Julien Bayle
+reports that all of it works.
+
+Not noted: the mouse wheel, and TouchDesigner 2025. The logic of both files is tested against
 the whole script on a fake set (`tests/test_live_channels.py`,
 `tests/test_live_on_screen.py`).
 
