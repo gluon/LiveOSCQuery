@@ -802,7 +802,7 @@ void main()
             vec4 clip = number(int(own.x), 4 + int(along));
             float edge = min(across - own.y, own.z - across) * pixel;
             float cell = inside(fract(along) * 6.0, 0.5, 5.0) * clamp(edge, 0.0, 1.0);
-            float lit = clip.w > 2.5 ? step(0.5, fract(whole.w * 4.0)) : clip.w > 1.5 ? 0.85 + 0.5 * track.w : 0.34;
+            float lit = clip.w > 2.5 ? step(0.5, fract(whole.w * 4.0)) : clip.w > 1.5 ? 1.0 + 0.5 * track.w : 0.5;
             color = mix(color, clip.w > 0.5 ? clip.rgb * lit : vec3(0.075), cell);
         }
         if (far >= BARS.x && far < BARS.y) {
