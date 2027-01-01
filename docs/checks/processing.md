@@ -13,4 +13,7 @@ plays: 8 tracks, 6 scenes, an arrangement of 256 beats, 6 locators.
 - [x] Mute, solo, stop, play.
 - [x] A track renamed; three tracks deleted, then back: followed.
 - [x] The device closed, then opened: the sketch says so, and connects again.
-- [ ] In Live, on macOS and on Windows: not tried.
+- [x] In Live, on macOS, 2027-01-01, by hand, on a set of six tracks: the names,
+      colours and clips, the clip that plays and how far it is, the volumes in dB,
+      the tempo and the position, as Live shows them. Its arrangement was empty.
+- [ ] On Windows: not tried.

@@ -65,7 +65,7 @@ void transport() {
   write(playing ? "Stop" : "Play", EDGE + 48, 35, 90, CENTER, playing ? NIGHT : WHITE, large);
   float beats = live.number("/live/current_song_time", 0), bar = max(1, live.number("/live/signature_numerator", 4));
   write(floor(beats / bar) + 1 + " . " + (floor(beats % bar) + 1), EDGE + 124, 35, 120, LEFT, WHITE, large);
-  write(nf(live.number("/live/tempo", 120), 0, 1) + " bpm", EDGE + 230, 35, 140, LEFT, GREY, large);
+  write(String.format(Locale.US, "%.1f bpm", live.number("/live/tempo", 120)), EDGE + 230, 35, 140, LEFT, GREY, large);
   if (on("/live/back_to_arranger")) {
     fill(ORANGE);
     rect(width - EDGE - 200, 18, 200, 34);
@@ -89,9 +89,11 @@ void song() {
   noStroke();
   fill(PANEL);
   rect(EDGE, SONG, width - 2 * EDGE, LANE * COLUMNS + 2);
+  boolean empty = true;
   for (int n = first; n < min(first + COLUMNS, live.tracks.size()); n++) {
     Track track = live.tracks.get(n);
     JSONArray clips = arrangement(track);
+    if (clips.size() > 0) empty = false;
     for (int i = 0; i < clips.size(); i++) {
       JSONObject clip = clips.getJSONObject(i);
       float x = at(clip.getFloat("start_time")), x2 = at(clip.getFloat("end_time"));
@@ -99,6 +101,7 @@ void song() {
       rect(x, SONG + 2 + (n - first) * LANE, max(1, x2 - x - 1), LANE - 2);
     }
   }
+  if (empty) write("No clip in the arrangement", width / 2, SONG + LANE * COLUMNS / 2, 400, CENTER, GREY, small);
   for (int n = 0; n < live.locators.size(); n++) {
     Locator mark = live.locators.get(n);
     float x = at(mark.time), next = n + 1 < live.locators.size() ? at(live.locators.get(n + 1).time) : width - EDGE;

@@ -290,8 +290,8 @@ void mousePressed() {
 ```
 
 `write` takes any address. What is followed is in three lists at the top of the
-file: add yours. For Live on another computer, change `ADDRESS`. Not tried in Live
-yet ([docs/checks/processing.md](../docs/checks/processing.md)).
+file: add yours. For Live on another computer, change `ADDRESS`. Tried in Live on
+macOS, not on Windows yet ([docs/checks/processing.md](../docs/checks/processing.md)).
 
 ## A fade in Python
 
