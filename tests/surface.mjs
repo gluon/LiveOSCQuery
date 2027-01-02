@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // The tests of web/layout.js and web/browse.js, run by test_surface.py. Prints the addresses browse.js gives.
 import assert from "node:assert/strict";
-import { macro, pad, nextAxis, COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, fromSet, namesIn, parse, ready, spot } from "../web/layout.js";
+import { macro, pad, nextAxis, COLUMNS, ROWS, SIZES, Names, add, blank, block, find, fits, fromSet, namesIn, parse, ready, spot, toSet, writable } from "../web/layout.js";
 import { Targets, movable, placeOf, valueAt } from "../web/macro.js";
 import { browse, colorOf, everything } from "../web/browse.js";
 import { Held, chosen, follow, put } from "../web/live.js";
@@ -120,11 +120,19 @@ for (const kind of Object.keys(SIZES)) assert.equal(add(blank("x"), 0, block(kin
   add(mine, 0, { ...one, w: 2, h: 1 });
   add(mine, 0, block("mixer"));
   const kept = fromSet(JSON.stringify({ format: 1, surfaces: [all, mine, 7, { pages: "no" }, null] }));
-  assert.deepEqual(kept, { format: 1, surfaces: [all, mine] });
+  assert.deepEqual(kept, { format: 1, surfaces: [all, mine], unread: [{ pages: "no" }] });
   assert.equal(kept.surfaces[0].pages.flatMap(({ items }) => items).filter(item => item.block).length, 7);
-  assert.deepEqual(fromSet(""), { format: 1, surfaces: [] });
-  assert.deepEqual(fromSet("not json"), { format: 1, surfaces: [] });
+  assert.deepEqual(fromSet(""), { format: 1, surfaces: [], unread: [] });
+  assert.deepEqual(fromSet("not json"), { format: 1, surfaces: [], unread: [] });
   assert.equal(fromSet(JSON.stringify({ surfaces: Array(150).fill(mine) })).surfaces.length, 100);
+  // what a later version of the app made is given back whole, though it is not shown
+  const later = { format: 2, id: "x", layers: [1] }, wheel = { block: "wheel", x: 0, y: 0, w: 1, h: 1, speed: 3 };
+  const mixed = { ...mine, pages: [{ name: "1", items: [{ ...one, x: 2, y: 0, w: 1, h: 1 }, wheel] }] };
+  const back = JSON.parse(toSet(fromSet(JSON.stringify({ format: 1, surfaces: [later, mixed] }))));
+  assert.deepEqual(back, { format: 1, surfaces: [{ ...mixed, pages: [{ name: "1", items: [mixed.pages[0].items[0]], later: [wheel] }] }, later] });
+  assert.deepEqual(fromSet(JSON.stringify(back)).surfaces[0].pages[0].later, [wheel], "again");
+  assert.equal(JSON.parse(toSet(fromSet(JSON.stringify({ surfaces: Array(150).fill(mine) })))).surfaces.length, 150);
+  assert.deepEqual(["", "{}", "not json", '{"format":1}', '{"format":2}'].map(writable), [true, true, true, true, false]);
 }
 assert.equal(parse(JSON.stringify({ format: 1, pages: [{ items: [{ block: "constructor", x: 0, y: 0, w: 1, h: 1 }] }] })).pages[0].items.length, 0);
 

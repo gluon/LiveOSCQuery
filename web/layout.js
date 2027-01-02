@@ -47,14 +47,27 @@ export function ready(kind, name) {
 }
 
 /** The surfaces a set keeps, from the text of /live/surfaces, {format: 1, surfaces: [...]}: whole, blocks
- * included, as parse() reads each; what is not a surface is left out, and 100 at most are kept. */
+ * included, as parse() reads each, and 100 at most. What a later version of the app made and this one cannot
+ * read is in `unread`, as it came, for toSet() to give it back: a set is not to lose it here. */
 export function fromSet(text) {
   let from = {};
   try { from = text ? JSON.parse(text) : {}; } catch { /* none */ }
-  const surfaces = (Array.isArray(from?.surfaces) ? from.surfaces : []).slice(0, 100).map(one => {
-    try { return parse(JSON.stringify(one)); } catch { return undefined; }
-  });
-  return { format: 1, surfaces: surfaces.filter(Boolean) };
+  const surfaces = [], unread = [];
+  for (const one of Array.isArray(from?.surfaces) ? from.surfaces : []) {
+    let read;
+    try { if (surfaces.length < 100) read = parse(JSON.stringify(one)); } catch { /* not one this version reads */ }
+    if (read) surfaces.push(read);
+    else if (one && typeof one === "object") unread.push(one);
+  }
+  return { format: 1, surfaces, unread };
+}
+
+/** The text of /live/surfaces for what fromSet() gave, once changed. */
+export const toSet = ({ surfaces, unread }) => JSON.stringify({ format: 1, surfaces: [...surfaces, ...unread] });
+
+/** Whether this version can write the surfaces of a set: a later one may have put them in another form, to be left as it is. */
+export function writable(text) {
+  try { return !text || (JSON.parse(text)?.format ?? 1) === 1; } catch { return true; }
 }
 
 /** Whether `place` ({x, y, w, h}) is inside the page and on none of `items`, `but` apart. */
@@ -88,8 +101,9 @@ export function parse(text) {
   if (/^[0-9a-f]{16}$/.test(from.id)) surface.id = from.id;
   if (Number.isSafeInteger(from.at)) surface.at = from.at;        // when it was last changed, ms
   for (const page of from.pages.slice(0, 100)) {
-    const items = [];
-    for (const o of Array.isArray(page?.items) ? page.items : []) {
+    const items = [], later = [];           // later: the blocks of a later version, not shown here, kept as they came
+    for (const o of [page?.items, page?.later].filter(Array.isArray).flat()) {
+      if (typeof o?.block === "string" && !Object.hasOwn(SIZES, o.block)) { if (later.length < 100) later.push(o); continue; }
       const place = { x: o?.x, y: o?.y, w: o?.w, h: o?.h };
       if (!Object.values(place).every(Number.isInteger) || !fits(items, place)) continue;
       if (Object.hasOwn(SIZES, o.block)) {
@@ -111,7 +125,7 @@ export function parse(text) {
       if (o.button === true) item.button = true;
       items.push(item);
     }
-    surface.pages.push({ name: text_(page?.name, 40) || String(surface.pages.length + 1), items });
+    surface.pages.push({ name: text_(page?.name, 40) || String(surface.pages.length + 1), items, ...(later.length ? { later } : {}) });
   }
   if (!surface.pages.length) surface.pages.push({ name: "1", items: [] });
   return surface;

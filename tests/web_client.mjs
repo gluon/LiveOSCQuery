@@ -8,6 +8,7 @@
 //
 //     node tests/web_client.mjs <python> < messages.json
 
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -16,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OSCQuery, decode, encode } from "../web/oscquery.js";
 
-const python = process.argv[2], tools = new URL("../tools/", import.meta.url).pathname;
+const python = process.argv[2], tools = fileURLToPath(new URL("../tools/", import.meta.url));
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const freePort = () => new Promise(done => {
   const server = createServer().listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => done(port)); });

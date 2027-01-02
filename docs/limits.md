@@ -149,6 +149,9 @@ in Live.
   with two computers on one network (in a test on one machine, the second name is
   `myliveset-2`). Its message in Live's status bar was not seen: Live's own
   notice of an update was there.
+- On Windows 11, outside Live, `myliveset.local` was reported to take 7 to 10 s to
+  be found. The address by number, which the button **Phone / Tablet** gives, does
+  not wait.
 - From another machine, only a Mac reading and writing a Live on Windows
   over HTTP and OSC is checked. TouchDesigner was tried on the Mac that runs
   Live, not from another machine.

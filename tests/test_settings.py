@@ -40,7 +40,7 @@ class Read(unittest.TestCase):
     def test_no_file_gives_the_defaults_and_says_so(self):
         found, notes = settings.read(self.path)
         self.assertEqual(found, settings.DEFAULTS)
-        self.assertEqual(notes, [f"settings: no file at {self.path}, defaults used"])
+        self.assertEqual(notes, [f"settings: no file at {settings.shown(self.path)}, defaults used"])
 
     def test_each_key_is_read(self):
         found, notes = self.given({"name": "Studio A", "http_port": 7220, "osc_port": 7221,

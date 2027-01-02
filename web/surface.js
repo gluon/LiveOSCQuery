@@ -12,7 +12,7 @@ import { BLOCKS } from "./blocks.js";
 import { browse, colorOf, everything } from "./browse.js";
 import { Macro, movable } from "./macro.js";
 import { XY } from "./xy.js";
-import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, fromSet, macro, namesIn, nextAxis, parse, ready } from "./layout.js";
+import { COLUMNS, ROWS, Names, add, blank, copy, find, fits, fromSet, macro, namesIn, nextAxis, parse, ready, toSet, writable } from "./layout.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, className, text) => Object.assign(document.createElement(tag), { className: className ?? "", textContent: text ?? "" });
@@ -43,10 +43,10 @@ const local = {
   },
   remove(key) { try { localStorage.removeItem(`liveoscquery.${key}`); } catch { /* nothing was kept */ } },
 };
-let inSet = null, written = "";             // the set's surfaces, {format, surfaces}, null when kept here; what was last sent
+let inSet = null, written = "";             // the set's surfaces, as fromSet() gives them, null when kept here; what was last sent
 
 function send() {
-  written = JSON.stringify(inSet);
+  written = toSet(inSet);
   live.set(SET, written);
 }
 
@@ -58,7 +58,7 @@ const store = {
   },
   save(surface) {
     surface.at = Math.max(Date.now(), (surface.at ?? 0) + 1);     // later than what it was made from, whatever the clock of each machine
-    local.write("sets", { ...local.read("sets", {}), [setName]: surface.id });
+    local.write("sets", { ...local.read("sets", {}), [setName]: surface.id, ...(otherName ? { [otherName]: surface.id } : {}) });
     if (inSet) {
       inSet.surfaces = [structuredClone(surface), ...inSet.surfaces.filter(({ id }) => id !== surface.id)];
       copyHere(surface);
@@ -92,6 +92,7 @@ function copyHere(surface) { if (setFile) local.write(`file.${setFile}`, surface
 function heard(text) {
   if (text === written || !inSet) return;
   written = text;
+  if (!writable(text)) { inSet = null; surfaces(); return; }
   inSet = fromSet(text);
   const now = store.load(surface.id);
   if (now && (now.at ?? 0) >= (surface.at ?? 0) && JSON.stringify(now) !== JSON.stringify(surface) && !document.querySelector(".moving")) {
@@ -105,7 +106,9 @@ function heard(text) {
   surfaces();
 }
 
-let isLive = false, setName = "", setFile = "", surface = blank("Surface"), page = 0, editing = false, chosen = null, history = [];
+// setName: what this browser files its surfaces under, the name of the set; for a device that is not Live, its name and
+// its address. otherName: its name alone, for the day its address changes; "" for Live
+let isLive = false, setName = "", otherName = "", setFile = "", surface = blank("Surface"), page = 0, editing = false, chosen = null, history = [];
 
 /** One change to the surface: kept, shown, and undone by "Undo edit". */
 function change(what, { bindAgain = true } = {}) {
@@ -640,15 +643,18 @@ live.addEventListener("open", async () => { // also when Live opens another set
   stopSet = inSet = null;
   if (await live.node(SET).catch(() => undefined)) {
     written = await live.get(SET).catch(() => "") ?? "";
-    inSet = fromSet(written);
+    if (writable(written)) inSet = fromSet(written);
     stopSet = live.listen(SET, heard);
   }
   const mine = inSet && setFile ? stored(`file.${setFile}`) : undefined, theirs = mine && store.load(mine.id);
   const newer = mine && (theirs ? (mine.at ?? 0) > (theirs.at ?? 0) : !inSet.surfaces.length);
-  const last = local.read("sets", {})[setName] ?? store.list[0]?.id;
+  let answered = true;
+  isLive = await live.get("/live/tempo").catch(() => { answered = false; }) !== undefined;
+  otherName = answered && !isLive && !inSet && !setName ? `device ${live.info.NAME ?? ""}` : "";
+  if (otherName) setName = `${otherName} at ${HOST}`;
+  const sets = local.read("sets", {}), last = sets[setName] ?? (otherName ? sets[otherName] : store.list[0]?.id);   // never the surface of another device
   // a surface made for this set before it kept any: shown, and kept in the set at its first change
   const next = last && (store.load(last) ?? (inSet && !inSet.surfaces.length ? stored(`surface.${last}`) : undefined));
-  isLive = await live.get("/live/tempo").catch(() => undefined) !== undefined;
   $("transport").hidden = !isLive;
   strict = true;
   trail = [];
@@ -725,8 +731,15 @@ $("playLive").onclick = () => {
   $("playLive").ariaPressed = on;           // no echo comes back for one's own write
   live.set(on ? "/live/start_playing" : "/live/stop_playing");
 };
-const lost = () => { if (!live.connected) { draws++; clear(); $("empty")?.remove(); say(`Nothing answers on ${HOST}. Open Live, with LiveOSCQuery. ` +
-                                                                                         "This page connects by itself.", true); } };
+const forLive = !new URLSearchParams(location.search).has("host");     // else the address is of any OSCQuery device
+const lost = () => {
+  if (live.connected) return;
+  draws++;
+  clear();
+  $("empty")?.remove();
+  say(`Nothing answers on ${HOST}. ${isLive || forLive ? "Open Live, with LiveOSCQuery." : "Check that it is running, on this network."} ` +
+      "This page connects by itself.", true);
+};
 live.addEventListener("close", lost);
 setTimeout(lost, 3000);
 let again;

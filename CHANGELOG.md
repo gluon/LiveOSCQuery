@@ -6,6 +6,28 @@ Every notable change of LiveOSCQuery. Format:
 
 ## [Unreleased]
 
+### Changed
+
+- In the app, a device that is not Live has its own surface in this browser, under
+  its name and its address. A surface made before for such a device is still in
+  the list **Surfaces**, to open once (`web/surface.js`).
+
+### Fixed
+
+- In the app, a second OSCQuery device that is not Live opened with the surface of
+  the first one (`web/surface.js`).
+- In the app, a surface kept in the set by a later version, which this one cannot
+  read, was erased at the next change. It is given back as it came, and so are the
+  blocks this version does not know. A set whose surfaces are in another form is
+  left as it is, and the surface is kept in the browser (`web/layout.js`).
+- In the app, when another device than Live does not answer, the message no longer
+  says to open Live.
+- A Looper cleared, halved, doubled or exported to a clip by a client is called in
+  an undo step of its own, as the other functions that change the set
+  (`app/live.py`). Not tried in Live yet.
+- Three tests failed or never ended on Windows, for reasons of their own. Reported,
+  as the Looper, by @ntworm.
+
 ## [0.5.2] - 2027-01-01
 
 ### Added

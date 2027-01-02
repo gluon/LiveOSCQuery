@@ -70,7 +70,7 @@ GESTURES = ("begin_gesture", "end_gesture")
 # Live's functions that change the content of the set: each is called in an undo step of its own.
 # Called from the script's timer without one, Live does not record them, and no Undo takes them back
 EDITS = re.compile(r"(add|apply|clear|copy|create|delete|duplicate|insert|recall|remove|replace)_"
-                   r"|(capture_and_insert_scene|capture_midi|crop|move_device|move_slice|move_warp_marker|quantize"
+                   r"|(capture_and_insert_scene|capture_midi|clear|crop|double_length|export_to_clip_slot|half_length|move_device|move_slice|move_warp_marker|quantize"
                    r"|quantize_pitch|randomize_macros|store_variation|reset_slices|reverse|set_modulation_value|set_notes"
                    r"|set_or_delete_cue|warp_as|warp_double|warp_half)$")
 

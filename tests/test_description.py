@@ -23,6 +23,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
 import live as livectl  # noqa: E402
 
 livectl.vendor_paths()
@@ -32,7 +33,7 @@ from websockets.sync.client import connect  # noqa: E402
 from app.introspect import class_name  # noqa: E402
 from app.lom import Model  # noqa: E402
 from app.server import LiveServer  # noqa: E402
-from tests.test_recall_writes import Obj, prop  # noqa: E402
+from test_recall_writes import Obj, prop  # noqa: E402
 
 
 class Song(Obj):

@@ -81,7 +81,7 @@ class Gesture(unittest.TestCase):
     def test_the_functions_that_edit(self):
         from app.live import EDITS
         for name in ("create_clip", "delete_track", "duplicate_clip_to", "insert_device", "capture_midi", "crop", "remove_notes",
-                     "clear_all_envelopes", "add_new_notes", "store_variation", "move_device", "set_or_delete_cue"):
+                     "clear_all_envelopes", "clear", "export_to_clip_slot", "add_new_notes", "store_variation", "move_device", "set_or_delete_cue"):
             self.assertTrue(EDITS.match(name), name)
         for name in ("fire", "stop", "start_playing", "undo", "redo", "tap_tempo", "jump_by", "scrub", "move_playing_pos",
                      "select_device", "begin_undo_step", "store_chosen_bank", "set_fire_button_state", "cropped"):

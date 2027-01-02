@@ -42,6 +42,15 @@ class Surface(unittest.TestCase):
                 owner = table[next((CLASSES[part] for part in reversed(path) if part in CLASSES), "Song.Song")]
                 self.assertTrue(leaf in owner["properties"] or leaf in owner["functions"])
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
+    def test_every_script_is_read_as_a_module(self):
+        """As a browser does: a name declared twice stops the whole page there, and nowhere else."""
+        for name in sorted(n for n in os.listdir(WEB) if n.endswith(".js")):
+            with self.subTest(name):
+                done = subprocess.run(["node", "--input-type=module", "--check"], input=read(name), capture_output=True,
+                                      text=True, encoding="utf-8", timeout=60)
+                self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_nothing_is_written_in_the_page(self):
         """No script, style or handler in the HTML, so that a strict Content-Security-Policy can serve it."""
         page = read("surface.html")
